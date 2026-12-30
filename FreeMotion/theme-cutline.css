@@ -889,6 +889,8 @@ html[data-ui="cutline"]:not([data-home="light"]):not(.splash-on):where(:has(#hom
 [data-ui="cutline"] #save-alarm:focus-visible { outline: 2px solid #f5f0e8; }
 [data-ui="cutline"] #toast { background: var(--panel-3); color: var(--text); border: 1px solid var(--accent); border-radius: 9px; box-shadow: 0 10px 30px rgba(10,9,8,.45); }
 [data-ui="cutline"] #toast.toast-tap { border-color: var(--accent); background: var(--panel-2); box-shadow: 0 10px 30px rgba(10,9,8,.45), 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+[data-ui="cutline"] #toast.toast-x { -webkit-tap-highlight-color: transparent; }
+[data-ui="cutline"] #toast.toast-x::before { background: currentColor; }
 @media (max-width: 700px) {
   [data-ui="cutline"] #stage { box-shadow: inset 0 -1px 0 var(--line); }
   [data-ui="cutline"] #inspector-panel { border-left: none; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -10px 34px rgba(10,9,8,.413); background: var(--panel); }

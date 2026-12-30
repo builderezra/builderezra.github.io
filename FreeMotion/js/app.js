@@ -1068,6 +1068,9 @@ window.FM = window.FM || {};
   };
   FM.modalFocus.held = () => modalSession && { dialog: modalSession.dialog, back: modalSession.back };
   let toastFrame = 0, toastSpoken = '', toastSpokenAt = 0;
+  const TOAST_STAY = 2200, TOAST_SHORT = 2800, TOAST_SEE = 1800, TOAST_LETTER = 55, TOAST_NEW = 450;
+  let toastLine = '', toastPress = null, toastShut = null, toastSoon = 0;
+  const wordsOnly = s => String(s).replace(/[\d\s%.,:]+/g, ''), toastPut = new Set();
   FM.saveAlarm = function (on) {
     const was = document.getElementById('save-alarm'), stage = document.getElementById('stage');
     if (!on) { if (was) was.remove(); return; }
@@ -1080,9 +1083,11 @@ window.FM = window.FM || {};
   };
   FM.toast = function (msg, ms, onTap) {
     const t = document.getElementById('toast'); if (!t) return;
-    const wasHidden = t.classList.contains('hidden'), now = performance.now();
+    const wasHidden = t.classList.contains('hidden'), now = performance.now(), offers = typeof onTap === 'function', text = FM.lineWords ? FM.lineWords(String(msg)) : String(msg);
+    if (toastShut && ms === 0 && !offers && /\d/.test(text) && wordsOnly(text) === wordsOnly(toastShut.line) && now - toastShut.at < 10000) { toastShut.at = now; return; }
+    toastShut = null;
     if (FM.lineInto) FM.lineInto(t, msg); else t.textContent = msg;
-    const sr = document.getElementById('toast-sr'), text = FM.lineWords ? FM.lineWords(String(msg)) : String(msg);
+    const sr = document.getElementById('toast-sr');
     const relabel = text.replace(/\d+/g, '') === toastSpoken.replace(/\d+/g, '');
     if (sr && (wasHidden || !relabel || (text !== toastSpoken && now - toastSpokenAt >= 1000))) {
       toastSpoken = text; toastSpokenAt = now;
@@ -1101,6 +1106,11 @@ window.FM = window.FM || {};
         else if (k === 'Escape' || k === 'Esc') { e.preventDefault(); FM.hideToast(); }
       };
     }
+    if (ms === undefined) ms = TOAST_STAY;
+    if (!offers && ms > TOAST_STAY) ms = Math.max(TOAST_STAY, Math.min(ms, TOAST_SEE + TOAST_LETTER * text.length));
+    t.classList.toggle('toast-x', offers || !ms || ms > TOAST_SHORT);
+    if (wasHidden || wordsOnly(text) !== wordsOnly(toastLine)) { clearTimeout(toastSoon); t.classList.add('toast-new'); toastSoon = setTimeout(() => t.classList.remove('toast-new'), TOAST_NEW); }
+    toastLine = text;
     if (t.classList.contains('hidden')) {
       if (!t._fmToastIn) {
         t._fmToastIn = true;
@@ -1112,7 +1122,6 @@ window.FM = window.FM || {};
     }
     t.classList.remove('hidden');
     const my = ++toastSeq;
-    if (ms === undefined) ms = 2200;
     if (ms) {
       const expire = function () {
         if (my !== toastSeq) return;
@@ -1209,7 +1218,46 @@ window.FM = window.FM || {};
     const sr = document.getElementById('toast-sr');
     if (sr) sr.textContent = '';
     const t = document.getElementById('toast');
-    if (t) { t.classList.add('hidden'); t.onclick = null; t.onkeydown = null; t.classList.remove('toast-tap', 'toast-in'); }
+    if (t) { t.classList.add('hidden'); t.onclick = null; t.onkeydown = null; t.classList.remove('toast-tap', 'toast-in', 'toast-x', 'toast-new'); }
+    toastShut = null;
+  };
+  function putToastAway(words) {
+    const t = document.getElementById('toast'), line = toastLine;
+    if (!t || t.classList.contains('hidden') || wordsOnly(line) !== words) return;
+    FM.hideToast(); toastPut.add(line); toastShut = { line: line, at: performance.now() };
+  }
+  FM.toastPutAway = line => toastPut.has(line);
+  FM.toastTakes = function (e) {
+    const t = document.getElementById('toast'), up = !!t && !t.classList.contains('hidden'), p = toastPress, on = up && !!e.target && !!e.target.nodeType && t.contains(e.target);
+    const offer = up && t.classList.contains('toast-tap'), far = p ? Math.hypot(e.clientX - p.x, e.clientY - p.y) : 0;
+    if (e.type === 'pointerdown') {
+      if (p && !p.up && e.pointerId !== p.id && !e.isPrimary) return false;
+      toastPress = null;
+      if (!up) return false;
+      const r = t.getBoundingClientRect();
+      if (!on) {
+        if (!t.classList.contains('toast-x') && !t.classList.contains('toast-new') && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) FM.hideToast();
+        return false;
+      }
+      if (offer && e.clientX < r.right - 44) return false;
+      toastPress = { id: e.pointerId, x: e.clientX, y: e.clientY, words: wordsOnly(toastLine), up: false };
+      return true;
+    }
+    if (e.type === 'contextmenu') { if (!p && !on) return false; e.preventDefault(); return true; }
+    if (e.type === 'click') {
+      if (!p) { if (!on || offer) return false; putToastAway(wordsOnly(toastLine)); return true; }
+      if (far > 40 && !on) return false;
+      toastPress = null; putToastAway(p.words); return true;
+    }
+    if (!p) return false;
+    if (e.type === 'mousedown') { e.preventDefault(); return true; }
+    if (e.type === 'mouseup') return true;
+    if (e.pointerId !== p.id) return false;
+    if (e.type === 'pointercancel') { toastPress = null; return true; }
+    p.up = true;
+    const slid = e.button > 0 || far > 10; if (slid) putToastAway(p.words);
+    setTimeout(() => { if (toastPress !== p) return; toastPress = null; if (!slid) putToastAway(p.words); }, 350);
+    return true;
   };
   FM.updateReadout = () => updateReadout();
   FM.toggleMarkerAtPlayhead = function (at) {

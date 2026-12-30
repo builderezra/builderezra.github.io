@@ -216,4 +216,5 @@ window.FM = window.FM || {};
     el.appendChild(line);
     return el;
   };
+  ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click', 'contextmenu'].forEach(function (k) { window.addEventListener(k, function (e) { if (FM.toastTakes && FM.toastTakes(e)) e.stopImmediatePropagation(); }, true); });
 })(window.FM);

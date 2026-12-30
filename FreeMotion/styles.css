@@ -2363,6 +2363,7 @@ body.lib-edit #save-alarm { top: 54px; }
   border: 1px solid var(--accent); border-radius: 9px;
   padding: 10px 18px; font-size: 12.5px; box-shadow: 0 10px 30px rgba(0,0,0,.6);
   font-variant-numeric: tabular-nums;
+  width: max-content; max-width: max(50vw, min(360px, 100vw - 24px));
 }
 body.home-open #toast { z-index: 205; }
 @media (min-width: 701px) {
@@ -2375,6 +2376,11 @@ body.home-open #toast { z-index: 205; }
 }
 #toast.toast-tap::after { content: '›'; font-size: 17px; line-height: 1; opacity: .8; }
 #toast.toast-tap:active { transform: translateX(-50%) scale(.97); }
+#toast.toast-x { display: flex; align-items: center; gap: 12px; padding-right: 12px; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#toast.toast-x::before { content: ''; order: 2; flex: none; width: 20px; height: 20px; margin: -3px 0; background: currentColor; opacity: .55;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath fill-rule='evenodd' d='M11 0A11 11 0 1 1 11 22A11 11 0 1 1 11 0ZM12.414 11L15.107 13.693A1 1 0 0 1 13.693 15.107L11 12.414L8.307 15.107A1 1 0 0 1 6.893 13.693L9.586 11L6.893 8.307A1 1 0 0 1 8.307 6.893L11 9.586L13.693 6.893A1 1 0 0 1 15.107 8.307Z'/%3E%3C/svg%3E") center / 100% no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath fill-rule='evenodd' d='M11 0A11 11 0 1 1 11 22A11 11 0 1 1 11 0ZM12.414 11L15.107 13.693A1 1 0 0 1 13.693 15.107L11 12.414L8.307 15.107A1 1 0 0 1 6.893 13.693L9.586 11L6.893 8.307A1 1 0 0 1 8.307 6.893L11 9.586L13.693 6.893A1 1 0 0 1 15.107 8.307Z'/%3E%3C/svg%3E") center / 100% no-repeat; }
+#toast.toast-x:active::before { opacity: .9; }
 #preview, #canvas-wrap, .sb-handle, .clip, .clip-grip, #tl-ruler, .kf-dot {
   touch-action: none;
 }
@@ -6435,8 +6441,7 @@ body.set-open #toast { z-index: 225; }
   color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important;
 }
 .cs-copywrap.cs-veiled > .cs-copyfield::selection { background: transparent; }
-body.collab-card-open #toast:not(.toast-tap) { pointer-events: none; }
-#toast:not(.toast-tap) { pointer-events: none; }
+#toast:not(.toast-tap):not(.toast-x), #toast.toast-new:not(.toast-tap) { pointer-events: none; }
 .cs-vstatus { margin-top: 4px; font-weight: 600; color: var(--text); }
 .cs-vstatus.warn { color: #ffb347; }
 .collab-scrim.collab-light .cs-slabel { color: #10151f; }

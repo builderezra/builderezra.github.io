@@ -80,7 +80,7 @@ window.FM = window.FM || {};
     FM.toast(line, 8000);
     due.forEach(d => _listTold.set(d[0], d[1]));
     if (due.length) setTimeout(() => {
-      const t = document.getElementById('toast'), up = !!t && !t.classList.contains('hidden') && t.textContent === line && !pageHidden();
+      const t = document.getElementById('toast'), up = !!t && (t.classList.contains('hidden') ? !!(FM.toastPutAway && FM.toastPutAway(line)) : t.textContent === line) && !pageHidden();
       due.forEach(d => { if (_listTold.get(d[0]) !== d[1]) return; if (up) seenPut(d[0], true); else _listTold.delete(d[0]); });
     }, SEEN_MS);
   }

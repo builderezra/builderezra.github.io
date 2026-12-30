@@ -505,10 +505,7 @@ window.FM = window.FM || {};
     if (FM.inspector) {
       if (FM.inspector.openCategory) FM.inspector.openCategory('effects');
       else FM.inspector.refresh();
-      requestAnimationFrame(() => {
-        const open = document.querySelector('.fx-row.fx-open');
-        if (open && open.scrollIntoView) open.scrollIntoView({ block: 'nearest' });
-      });
+      FM.inspector.showOpen();
     }
     if (FM.timeline) FM.timeline.rebuild();
     if (FM.requestRender) FM.requestRender();
@@ -961,6 +958,7 @@ window.FM = window.FM || {};
     if (FM.inspector) { if (FM.inspector.openCategory) FM.inspector.openCategory('effects'); else FM.inspector.refresh(); }
     }
     if (FM.refreshAll) FM.refreshAll();
+    if (added && !stay && FM.inspector) FM.inspector.showOpen();
     if (FM.history && FM.history.commit) FM.history.commit();
     if (mask && !stay && !tail && list.length === 1 && FM.maskTool && FM.maskTool.open) { FM.maskTool.open(on, mask); return; }
     if (FM.toast && added) FM.toast(added === 1 ? 'Added 1 effect' : 'Added ' + added + ' effects', 1500);

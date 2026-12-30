@@ -20,9 +20,9 @@ window.FM = window.FM || {};
     collabCodesOnly: false,
     addMenuGrow: true,
     sharpTop: false,
-    newLook: '',
+    newLook: 'cutline',
     oldColours: false,
-    settingsRev: 2,
+    settingsRev: 3,
     simpleTransitionExtras: true,
     oldShapes: false,
   };
@@ -35,13 +35,13 @@ window.FM = window.FM || {};
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     state = Object.assign({}, DEFAULTS);
+    if (FM.newLook && FM.newLook.chosen) state.newLook = FM.newLook.chosen(saved && typeof saved === 'object' ? saved : null);
     if (saved && typeof saved === 'object') {
       if (saved.sort === 'name' || saved.sort === 'date') state.sort = saved.sort;
       if (['auto', 'smooth', 'detail'].indexOf(saved.playbackQuality) >= 0) state.playbackQuality = saved.playbackQuality;
       ['demoMode', 'showTouches', 'systemFonts', 'homeLight', 'collabLabs', 'collabCursors', 'collabSelections', 'collabCodesOnly', 'addMenuGrow', 'oldShapes'].forEach(k => { if (typeof saved[k] === 'boolean') state[k] = saved[k]; });
       if (typeof saved.simpleTransitionExtras === 'boolean') state.simpleTransitionExtras = saved.simpleTransitionExtras;
       if (typeof saved.sharpTop === 'boolean') state.sharpTop = saved.sharpTop;
-      if (saved.newLook === 'cutline' || saved.newLook === 'light') state.newLook = saved.newLook;
       if (saved.oldColours === true) state.oldColours = true;
       const d = +saved.layerDuration;
       if (isFinite(d) && d > 0 && d <= 60) state.layerDuration = d;
@@ -403,7 +403,7 @@ window.FM = window.FM || {};
       save(); apply();
       if (lookSeg && lookSeg._fmSync) lookSeg._fmSync();
     });
-    lookSeg = segmentRow('New look (preview)', 'newLook', [{ label: 'Off', value: '' }, { label: 'Dark', value: 'cutline' }, { label: 'Light', value: 'light' }],
+    lookSeg = segmentRow('New look', 'newLook', [{ label: 'Off', value: '' }, { label: 'Dark', value: 'cutline' }, { label: 'Light', value: 'light' }],
       () => { if (darkRow._fmSync) darkRow._fmSync(); oldSync(); });
     const oldRow = switchRow('Old colours', '', () => state.oldColours, () => { state.oldColours = !state.oldColours; save(); apply(); });
     const oldSync = () => { if (!lookHalf()) oldRow.remove(); else if (lookSeg.parentNode && lookSeg.nextElementSibling !== oldRow) lookSeg.after(oldRow); };
@@ -899,6 +899,7 @@ window.FM = window.FM || {};
     ['files', 'Files and backup', 1], ['keys', 'Keyboard shortcuts', 1], ['reports', 'Reports', 1], ['more', 'More', 1]];
   const IX_BY_LABEL = {
     'Save a project file': 'project', 'Reports from this device': 'project', 'What’s slow': 'project',
+    'New look': 'look',
     'Project sorting': 'look', 'Toggle dark mode': 'look', 'Sharp top buttons': 'look', 'New look (preview)': 'look', 'Old colours': 'look',
     'Hide my photos in the Add menu': 'recording', 'Show touches': 'recording',
     'Add menu grows from your tap': 'editing', 'Show system fonts': 'editing', 'Old shapes': 'editing', 'Default layer duration': 'editing', 'Default shape colour': 'editing',
@@ -906,6 +907,7 @@ window.FM = window.FM || {};
     'Import a project file': 'files', 'Remove the blur at the top of the screen': 'files', 'Back up every project': 'files', 'Restore from a backup': 'files',
     'Keyboard shortcuts': 'keys',
   };
+  delete IX_BY_LABEL['New look (preview)'];
   function ixValue(k) {
     if (k === 'friends') return state.collabLabs ? 'On' : 'Off';
     if (k === 'look') return state.newLook === 'light' ? 'Light' : 'Dark';

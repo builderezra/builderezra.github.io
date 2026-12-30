@@ -843,6 +843,8 @@ html[data-ui="light"] { background: var(--bg); }
 [data-ui="light"] #save-alarm:focus-visible { outline: 2px solid #1e1a15; }
 [data-ui="light"] #toast { background: var(--panel-3); color: var(--text); border: 1px solid var(--accent); box-shadow: 0 10px 30px rgba(60,40,20,.189); }
 [data-ui="light"] #toast.toast-tap { border-color: var(--accent); background: var(--panel-2); box-shadow: 0 10px 30px rgba(60,40,20,.189), 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+[data-ui="light"] #toast.toast-x { -webkit-tap-highlight-color: transparent; }
+[data-ui="light"] #toast.toast-x::before { background: currentColor; }
 @media (max-width: 700px) {
   [data-ui="light"] #stage { box-shadow: inset 0 -1px 0 var(--line); }
   [data-ui="light"] #inspector-panel { border-left: none; border-top: 1px solid var(--line); box-shadow: 0 -10px 34px rgba(60,40,20,.173); background: var(--panel); }

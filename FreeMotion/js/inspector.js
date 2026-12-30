@@ -2412,7 +2412,7 @@ window.FM = window.FM || {};
       });
       fx._expanded = !expanded;
       kfNavSync();
-      FM.inspector.refresh();
+      heldRow(head, fx);
     };
     head.addEventListener('click', (e) => { if (e.target.closest('.fx-icon-btn')) return; toggle(); });
     if (listOf().length > 1) head.appendChild(emIco(el('span', 'fx-grip', '⠿'), 'grip'));
@@ -3005,6 +3005,24 @@ window.FM = window.FM || {};
     if (top._fltSpy) top._fltSpy();
   }
   FM._fltJump = fltJump;
+  function heldRow(head, of) {
+    const sc = fltScroller(head), was = sc ? sc.clientHeight - headTop(sc, head) : 0;
+    FM.inspector.refresh();
+    if (!sc) return;
+    const put = () => placeRow(sc, Array.from(root.querySelectorAll('.fx-row')).find(r => (r._of || r._fx) === of), () => sc.clientHeight - was);
+    put(); Promise.resolve().then(put); requestAnimationFrame(put);
+  }
+  const headTop = (sc, h) => h.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+  function placeRow(sc, row, want) {
+    const h = row && row.querySelector('.fx-head'); if (!h) return;
+    const foot = sc.clientHeight - (parseFloat(getComputedStyle(root).paddingBottom) || 0), tall = row.classList.contains('fx-open') ? row.getBoundingClientRect().bottom - h.getBoundingClientRect().top : 0;
+    const go = headTop(sc, h) - Math.max(0, Math.min(want(h), foot - tall));
+    if (Math.abs(go) >= 1) sc.scrollTop += go;
+  }
+  function showOpen() {
+    const put = () => { const rows = root.querySelectorAll('.fx-row.fx-open'), row = rows[rows.length - 1], sc = row && fltScroller(row); if (sc) placeRow(sc, row, h => headTop(sc, h)); };
+    requestAnimationFrame(() => { put(); requestAnimationFrame(put); });
+  }
   function compareButton(layer) {
     const b = el('button', 'flt-cmp');
     b.type = 'button';
@@ -3206,6 +3224,7 @@ window.FM = window.FM || {};
     const reg = (FM.audioFxRegistry && FM.audioFxRegistry.get(fx.type)) || { label: fx.type, params: [] };
     const expanded = !!fx._expanded, off = fx.enabled === false;
     const row = el('div', 'fx-row' + (off ? ' fx-off' : '') + (expanded ? ' fx-open' : ''));
+    row._of = fx;
     const head = el('div', 'fx-head');
     const disc = el('button', 'fx-disc'); disc.innerHTML = FX_CHEVRON;
     disc.setAttribute('aria-expanded', expanded ? 'true' : 'false');
@@ -3218,7 +3237,7 @@ window.FM = window.FM || {};
       fx._expanded = !expanded;
       kfNavSync();
       if (expanded && FM.audioFxLive && FM.audioFxLive.stopAudition) FM.audioFxLive.stopAudition();
-      FM.inspector.refresh();
+      heldRow(head, fx);
     };
     head.addEventListener('click', (e) => { if (e.target.closest('.fx-icon-btn')) return; toggle(); });
     if ((layer.audioFx || []).length > 1) head.appendChild(emIco(el('span', 'fx-grip', '⠿'), 'grip'));
@@ -3572,6 +3591,7 @@ window.FM = window.FM || {};
       const idx = masks.indexOf(mask);
       const expanded = !!mask._expanded;
       const item = el('div', 'fx-row mask-item' + (mask.enabled === false ? ' fx-off mask-off' : '') + (expanded ? ' fx-open' : ''));
+      item._of = mask;
       const head = el('div', 'fx-head mask-item-head');
       const disc = el('button', 'fx-disc'); disc.innerHTML = FX_CHEVRON;
       disc.setAttribute('aria-expanded', expanded ? 'true' : 'false');
@@ -3582,7 +3602,7 @@ window.FM = window.FM || {};
         foldRows(layer);
         mask._expanded = !expanded;
         kfNavSync();
-        FM.inspector.refresh();
+        heldRow(head, mask);
       };
       head.addEventListener('click', (e) => { if (e.target.closest('.fx-icon-btn')) return; toggleMask(); });
       if ((rowCount != null ? rowCount : masks.length) > 1) head.appendChild(emIco(el('span', 'fx-grip', '\u283f'), 'grip'));
@@ -3934,7 +3954,7 @@ window.FM = window.FM || {};
     }
   }
   function pageSig(layer) {
-    const open = view === 'effects' ? [].map.call(root.querySelectorAll('.fx-row'), (r, i) => r.classList.contains('fx-open') ? i : -1).filter(i => i >= 0) : [];
+    const open = [];
     const part = view === 'effects' ? fxTabFor(layer) + ':' + open.join() : view === 'cameraopts' ? (FM._camTab || '') + (FM._camHelp ? '?' : '') : view === 'border' ? (FM._bsPage || '') : view === 'element' ? ptsTab : '';
     return [layer.id, view, part, root.querySelector('.es-inline') ? 'curve' : ''].join('/');
   }
@@ -6813,6 +6833,7 @@ window.FM = window.FM || {};
     syncKeyframeNames() { if (!root || FM.playing) return; root.querySelectorAll('.kf-btn,.fx-kf,.mt-kf,.mt-vbox-kf,.fill-kf').forEach(b => { if (b._fmKeyframeName) b._fmKeyframeName(); }); },
     currentView() { return view; },
     page() { return pageDrawn; },
+    showOpen: showOpen,
     _full: { ask: function () { if (fullWanted()) fullAsk(true); }, leave: function () { if (_fullOn && !_fullPress && fullWanted()) fullGhostTake(document.getElementById('inspector-panel')); }, tall: function (layer) { return tallPage(layer); }, on: function () { return _fullOn; }, held: function () { return _fullPress && _fullWant != null; }, holds: function (layer) { return fullHolds(layer); }, settle: function () { _fullAnims.slice().forEach(a => { try { a.finish(); } catch (e) {} }); fullGhostLiveDrop(); fullGhostDrop(); }, ghost: function () { return _fullGhostLive || _fullGhost; },
       down: function () { if (!_fullOn || tallPage(FM.selectedLayer(FM.scene))) return; fullStop(); fullGhostDrop(); _fullWant = null; _fullOn = false; document.body.classList.remove('insp-full-open'); } },
     _frameToggles: function (box) { frameToggles(box); },
