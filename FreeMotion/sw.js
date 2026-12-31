@@ -449,12 +449,14 @@ self.addEventListener('fetch', (e) => {
       let ready = null;
       store.then((c) => { ready = c; });
       let fresh = await inTime(attempts.then((r) => r || failed)), cached = null;
+      const home = new URL('./', self.location.href || url.href).pathname, fails = (r) => !!r && r.status >= 400 && (url.pathname === home || url.pathname === home + 'index.html');
       const late = !fresh;
-      if (late || fresh === failed) {
+      if (late || fresh === failed || fails(fresh)) {
         turning = null;
         let copy = null;
         const held = inTime(store.then(async (c) => (copy = c && (await stored(c, 'index-fallback') || await stored(c, req)) || null)), 4);
-        const got = await firstOf(held, attempts);
+        let got = fails(fresh) ? fresh : await firstOf(held, attempts);
+        if (fails(got)) got = (await held) || got;
         if (got && got === copy) cached = got;
         fresh = cached ? null : got;
       }

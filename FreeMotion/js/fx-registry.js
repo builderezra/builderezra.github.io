@@ -94,6 +94,7 @@ window.FM = window.FM || {};
     filter: 'stylize',
     ownriso: 'stylize', ownthermal: 'stylize', ownchrome: 'stylize', ownlines: 'stylize', ownpaper: 'stylize', ownbricks: 'stylize',
     hit: 'move',
+    cartoonwobble: 'distort',
   };
   const CATEGORY_LABELS = {
     color: 'Colouring',
@@ -275,6 +276,7 @@ window.FM = window.FM || {};
     bend: 'Curves the layer as though it were printed on a page being bent.',
     glass: 'Refracts the picture through rippled glass: sharp edges break up, colour stays.',
     curl: 'Swirls the picture in rings around a point, like a slow whirlpool.',
+    cartoonwobble: 'Redraws every outline a few times a second, like a hand-drawn film.',
     fractalwarp: 'Pushes the picture around with fractal noise, organic, not geometric.',
     turbulentdisplace: 'The same idea with more control: Detail sets whether it is a slow churn or a fine crawl.',
     hextiles: 'Rebuilds the picture out of flat hexagons, turned to any angle.',
@@ -398,6 +400,7 @@ window.FM = window.FM || {};
     stretchseg:        ['stretch axis', 'stretch segment'],
     shake:             ['auto shake', 'camera shake'],
     wiggle:            ['random jitter', 'jitter'],
+    cartoonwobble:     ['boil', 'boiling line', 'line boil', 'hand drawn', 'hand-drawn', 'wiggle', 'wiggly', 'squiggle', 'sketchy', 'on threes', 'animated line'],
     starfield:         ['simple starfield', 'stars'],
     lightning:         ['bolt', 'lightning'],
     weather:           ['snow', 'rain', 'weather', 'snowfall', 'rainfall', 'storm', 'confetti', 'embers', 'ash', 'dust', 'petals', 'blossom', 'bubbles'],

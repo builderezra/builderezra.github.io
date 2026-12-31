@@ -4517,8 +4517,8 @@ window.FM = window.FM || {};
     const M = plMul(round(z[2] * s), [1 + (own[0] - 1) * s, own[1] * s, own[2] * s, 1 + (own[3] - 1) * s, 0, 0]), p = plPut(M, c);
     return [M[0], M[1], M[2], M[3], c[0] + (to[0] - c[0]) * s - p[0], c[1] + (to[1] - c[1]) * s - p[1]];
   };
-  function linkDrive(pl, at, t, scene, calm) {
-    const Pj = scene && scene.project, fxs = effectiveFx(pl, t); if (!Pj || pl.type === 'group' || !moversIn(fxs)) return null;
+  function linkDrive(pl, at, t, scene, calm, seen) {
+    const Pj = scene && scene.project, fxs = seen ? pl.effects || [] : effectiveFx(pl, t), G = seen ? groupOf(pl) : null; if (!Pj || pl.type === 'group' || !moversIn(fxs)) return null;
     const lo = +pl.start || 0, hi = lo + (+pl.duration || 0), here = t >= lo && t < hi, held = Math.max(lo, Math.min(t, hi - 1 / (Pj.fps || 30))), tt = here ? t : held;
     const todo = [], add = (e, s, under) => { if (e && e.enabled !== false && e.type === 'tiles' ? Math.round(fparam(e.params || {}, 'mode', 1, tt)) !== 1 : isMover(e) && (GOES_FX[e.type] || (here && !calm))) todo.push({ e: e, s: s, under: under }); };
     fxs.forEach((e, i) => {
@@ -4528,14 +4528,14 @@ window.FM = window.FM || {};
     while (todo.length && todo[todo.length - 1].e.type === 'tiles') todo.pop();
     if (!todo.length) return null;
     const sz = shownSize(pl, tt, scene) || layerSizeAt(pl, tt) || {}, tr = pl.transform || {}, kx = sz.ax != null ? sz.ax : anchorX(tr), ky = sz.ay != null ? sz.ay : anchorY(tr), w = sz.w || 0, h = sz.h || 0;
-    const mine = { x0: -kx * w, y0: -ky * h, x1: (1 - kx) * w, y1: (1 - ky) * h }, own = plBox(plEnds(mine).map(q => plPut(at, q))), F = { x0: 0, y0: 0, x1: Pj.width, y1: Pj.height }, one = [1, 0, 0, 1, 0, 0];
-    let m = one, turn = 0, shape = [inkEnds(pl, tt, scene, mine).map(q => plPut(at, q))], lay = [[one, 1]];
+    const mine = { x0: -kx * w, y0: -ky * h, x1: (1 - kx) * w, y1: (1 - ky) * h }, own = (G && groupAABB(G, tt, scene)) || plBox(plEnds(mine).map(q => plPut(at, q))), F = { x0: 0, y0: 0, x1: Pj.width, y1: Pj.height }, one = [1, 0, 0, 1, 0, 0];
+    let m = one, turn = 0, shape = [G ? plEnds(own) : inkEnds(pl, tt, scene, mine).map(q => plPut(at, q))], lay = [[one, 1]];
     for (let n = 0; n < todo.length; n++) {
       const q = todo[n], box = layBox(shape, lay, 1), cut = plCut(box, F);
       if (q.e.type === 'tiles') { const T = placeTile(q.e, tt, Math.round(fparam(q.e.params || {}, 'source', 0, tt)) === 1 ? box : cut); if (T) { shape = [plEnds(plCut(T.all, F))]; lay = [[one, 1]]; } continue; }
       const gone = !(cut.x1 - cut.x0 > 2 && cut.y1 - cut.y0 > 2) && !wraps(q.e, tt), b = gone ? plBoth(F, box) : F, U = gone ? { x0: b.x0 - 8, y0: b.y0 - 8, x1: b.x1 + 8, y1: b.y1 + 8 } : F, L = Object.assign({}, pl, { effects: q.under }), was = _linkBox;
       let laid = null, real = null; _linkBox = { l: L, b: own };
-      try { laid = placeStamps(q.e, L, tt, scene, box, U, null, 0, true); if (n + 1 < todo.length) real = placeStamps(q.e, L, tt, scene, box, U, null, 0); } catch (err) { continue; } finally { _linkBox = was; }
+      try { laid = placeStamps(q.e, L, tt, scene, box, U, null, 0, !seen); if (n + 1 < todo.length) real = placeStamps(q.e, L, tt, scene, box, U, null, 0); } catch (err) { continue; } finally { _linkBox = was; }
       let z = laid.reduce((a, v) => (a && a[1] > v[1] ? a : v), null); if (!z) { const mx = (box.x0 + box.x1) / 2, my = (box.y0 + box.y1) / 2, k = 1e-6; z = [[k, 0, 0, k, mx * (1 - k), my * (1 - k)], 1, 0]; }
       m = plMul(plPart(z, q.s, box), m); turn += z[2] * q.s;
       if (real && real.length) { lay = [].concat.apply([], lay.map(v => real.map(r => [plMul(plPart(r, q.s, box), v[0]), v[1] * r[1]]))); if (lay.length > 48) lay = lay.sort((a, v) => v[1] - a[1]).slice(0, 48); }
@@ -11716,9 +11716,10 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const sampling = q => { const s = warpSampling(q, t); if (_sqPlate && s.edges > 1) s.edges = 0; return s; };
       const samp = sampling(pr);
       const tl =FM.fxLocalTime ? FM.fxLocalTime(layer, t) : t;
+      const since = t0 => wobPlace(layer, t, t0, scene, ps, OX, OY);
       function uniformsFor(k, params) {
-        return (k.glslPrep ? k.glslPrep(W, H, cx, cy, maxR, params, t, ps, tl)
-                           : (k.prep ? k.prep(W, H, cx, cy, maxR, params, t, ps, tl) : null)) || {};
+        return (k.glslPrep ? k.glslPrep(W, H, cx, cy, maxR, params, t, ps, tl, null, since)
+                           : (k.prep ? k.prep(W, H, cx, cy, maxR, params, t, ps, tl, null, since) : null)) || {};
       }
       let chain = null;
       if (!FM._noGLChain && mapFn.glsl && FM.glWarp && FM.glWarp.available && FM.glWarp.available()) {
@@ -11745,9 +11746,9 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       if (mapFn.needsBounds) {
         try { wbbSrc = actx.getImageData(0, 0, W, H).data; wbb = alphaBBoxExact(wbbSrc, W, H); } catch (e) { wbbSrc = null; wbb = null; }
       }
-      let pre; const ready = function () { return pre === undefined ? (pre = mapFn.prep ? mapFn.prep(W, H, cx, cy, maxR, pr, t, ps, tl, wbb) : null) : pre; };
+      let pre; const ready = function () { return pre === undefined ? (pre = mapFn.prep ? mapFn.prep(W, H, cx, cy, maxR, pr, t, ps, tl, wbb, since) : null) : pre; };
       if (!warped && mapFn.glsl && FM.glWarp) {
-        const gpre = mapFn.glslPrep ? mapFn.glslPrep(W, H, cx, cy, maxR, pr, t, ps, tl, wbb) : ready();
+        const gpre = mapFn.glslPrep ? mapFn.glslPrep(W, H, cx, cy, maxR, pr, t, ps, tl, wbb, since) : ready();
         warped = FM.glWarp.run(wA, W, H, mapFn.glsl, gpre || {}, samp);
       }
       if (!warped) {
@@ -23608,6 +23609,81 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     { key: 'seed', label: 'Pattern', min: 0, max: 999, step: 1, def: 0, overriddenBy: 'from', liveWhen: 0 },
     { key: 'base', label: 'Counted from', min: -1, max: 360000, step: 0.001, def: -1, unit: 's', retired: 1 },
   ] });
+  const WOB_LEN = [0.62, 0.8, 1, 1.35, 1.9], WOB_SHARE = [0.14, 0.17, 0.2, 0.23, 0.26], WOB_MOST = 60;
+  const wobLot = (no, seed) => { let a = Math.imul(no + 1, 0x9E3779B1) ^ Math.imul(seed + 1, 0x85EBCA77); return () => { a = (a + 0x6D2B79F5) | 0; let h = Math.imul(a ^ (a >>> 15), a | 1); h = (h + Math.imul(h ^ (h >>> 7), h | 61)) ^ h; return ((h ^ (h >>> 14)) >>> 0) / 4294967296; }; };
+  function wobWaves(size, no, seed) {
+    const lot = wobLot(no, seed || 0), out = [];
+    for (let half = 0; half < 2; half++) { const r = Math.floor(lot() * 5); for (let j = 0; j < 5; j++) { const a = Math.PI * ((j * 2 + r) % 5 + lot()) / 5, k = 2 * Math.PI / (WOB_LEN[j] * size); out.push([k * Math.cos(a), k * Math.sin(a), 2 * Math.PI * lot()]); } }
+    return out;
+  }
+  FM.wobble = function (amount, size, no, seed) {
+    if (!(amount > 0) || !(size > 0) || !isFinite(amount) || !isFinite(size)) return null;
+    const w = wobWaves(size, no, seed), sum = (h, x, y) => { let s = 0; for (let j = 0; j < 5; j++) { const q = w[h + j]; s += WOB_SHARE[j] * Math.sin(q[0] * x + q[1] * y + q[2]); } return s * amount; };
+    return { at: (x, y) => [sum(0, x, y), sum(5, x, y)] };
+  };
+  const wobRate = (rate, t) => twNum(FM.evalProp(rate, t), 0, WOB_MOST, 0);
+  FM.wobbleNo = (rate, t) => Math.floor((FM.isAnimated(rate) ? FM.integrateProp(rate, 0, t, u => wobRate(rate, u)) : wobRate(rate, 0) * t) + 1e-9);
+  function wobBegan(rate, t) {
+    if (!FM.isAnimated(rate)) { const r = wobRate(rate, 0); return r > 0 ? FM.wobbleNo(rate, t) / r : null; }
+    const no = FM.wobbleNo(rate, t), then = u => FM.wobbleNo(rate, u) >= no; let far = 0.125; while (far < t && then(t - far)) far *= 2;
+    let a = 0, b = Math.min(far, t); for (let i = 0; i < 26; i++) { const m = (a + b) / 2; if (then(t - m)) a = m; else b = m; }
+    return t - a;
+  }
+  function wobPlace(layer, t, t0, scene, ps, OX, OY) {
+    const x0 = OX + 0.5 / ps, y0 = OY + 0.5 / ps, stay = [1 / ps, 0, 0, 1 / ps, x0, y0, 1, 0, 0, 1], own = layer._ofGroup || layer, lo = +(layer._clipStart != null ? layer._clipStart : layer.start) || 0, len = +(layer._clipDuration != null ? layer._clipDuration : own.duration) || 0, far = t0 == null ? 64 : 2;
+    const at = t0 == null ? lo + len / 2 : t0; if (Math.abs(at - t) < 1e-9) return stay;
+    const me = own === layer ? layer : Object.assign({}, layer, { start: lo, duration: len });
+    const there = tau => { const M = pictureCTM(own, tau, scene); if (!M) return null; const m = [M.a, M.b, M.c, M.d, M.e, M.f], D = linkDrive(me, m, tau, scene, false, true); return D ? plMul(D.m, m) : m; };
+    let A = null, B = null; try { A = there(t); B = there(at); } catch (e) { return stay; }
+    const I = A && B ? plBack(A) : null, R = I && plMul(B, I), det = R ? R[0] * R[3] - R[1] * R[2] : 0; if (!(det > 1e-9) || !R.every(isFinite)) return stay;
+    const sq = R[0] * R[0] + R[1] * R[1] + R[2] * R[2] + R[3] * R[3], most = Math.sqrt((sq + Math.sqrt(Math.max(0, sq * sq - 4 * det * det))) / 2), least = det / most; if (most > least * far * far) return stay;
+    const k = most > far ? far / most : least * far < 1 ? 1 / (far * least) : 1, a = R[0] * k, b = R[1] * k, c = R[2] * k, d = R[3] * k, D = det * k * k, e = B[4] - a * A[4] - c * A[5], f = B[5] - b * A[4] - d * A[5];
+    return [a / ps, b / ps, c / ps, d / ps, a * x0 + c * y0 + e, b * x0 + d * y0 + f, d / D, -b / D, -c / D, a / D];
+  }
+  FM._wobPlace = wobPlace; FM._wobBegan = wobBegan;
+  function wobBend(p, t, ps, place) {
+    const amt = twNum(fparam(p, 'amount', 12, t), 0, 1000, 0), size = twNum(fparam(p, 'size', 150, t), 4, 1e5, 150), rate = p.rate == null ? 8 : p.rate; if (!(amt > 0)) return null;
+    const z = ps || 1, m = place ? place(wobBegan(rate, t)) : [1 / z, 0, 0, 1 / z, 0.5 / z, 0.5 / z, 1, 0, 0, 1], k = amt * z;
+    return { w: wobWaves(size, FM.wobbleNo(rate, t), 0).map(q => [q[0] * m[0] + q[1] * m[1], q[0] * m[2] + q[1] * m[3], q[0] * m[4] + q[1] * m[5] + q[2]]), p: k * m[6], q: k * m[7], r: k * m[8], s: k * m[9] };
+  }
+  POSTFX.cartoonwobble = 1; OVER_FX.cartoonwobble = 1;
+  FM.EFFECTS.push({ type: 'cartoonwobble', label: 'Cartoon Wobble', params: [
+    { key: 'amount', label: 'Amount', min: 0, max: 80, step: 1, def: 12, unit: 'px' },
+    { key: 'size', label: 'Wave size', min: 10, max: 600, step: 1, def: 150, unit: 'px' },
+    { key: 'rate', label: 'Drawings a second', min: 0, max: 30, step: 1, def: 8 },
+    { key: 'edges', label: 'Edges', def: 3, legacy: 0, options: [[0, 'Stretch'], [1, 'Transparent'], [2, 'Wrap'], [3, 'Mirror']] },
+    { key: 'smooth', label: 'Smooth sampling', def: 1, legacy: 0, options: [[0, 'Off'], [1, 'On']] },
+  ] });
+  WARP_FX.cartoonwobble = function (x, y, W, H, cx, cy, maxR, p, t, ps, pre) {
+    const C = pre || wobBend(p, t, ps); if (!C || C.off) return [x, y];
+    const X = C.X, Y = C.Y, i = x * 20, j = y * 20; let u = X ? 0 : NaN, v = u;
+    if (X) for (let n = 0; n < 10; n += 2) { u += X[i + n] * Y[j + n] + X[i + n + 1] * Y[j + n + 1]; v += X[i + n + 10] * Y[j + n + 10] + X[i + n + 11] * Y[j + n + 11]; }
+    if (u !== u || v !== v) { u = v = 0; C.w.forEach((q, n) => { const s = WOB_SHARE[n % 5] * Math.sin(q[0] * x + q[1] * y + q[2]); if (n < 5) u += s; else v += s; }); }
+    return [x + C.p * u + C.r * v, y + C.q * u + C.s * v];
+  };
+  WARP_FX.cartoonwobble.prep = function (W, H, cx, cy, maxR, p, t, ps, tl, bb, place) {
+    const C = wobBend(p, t, ps, place); if (!C) return { off: 1 };
+    const X = C.X = new Float64Array(W * 20), Y = C.Y = new Float64Array(H * 20);
+    C.w.forEach((q, n) => {
+      const s = WOB_SHARE[n % 5], o = n * 2;
+      for (let x = 0; x < W; x++) { const a = q[0] * x + q[2]; X[x * 20 + o] = s * Math.sin(a); X[x * 20 + o + 1] = s * Math.cos(a); }
+      for (let y = 0; y < H; y++) { const b = q[1] * y; Y[y * 20 + o] = Math.cos(b); Y[y * 20 + o + 1] = Math.sin(b); }
+    });
+    return C;
+  };
+  WARP_FX.cartoonwobble.glslPrep = function (W, H, cx, cy, maxR, p, t, ps, tl, bb, place) {
+    const C = wobBend(p, t, ps, place), u = { p: C ? C.p : 0, q: C ? C.q : 0, r: C ? C.r : 0, s: C ? C.s : 0 };
+    for (let n = 0; n < 10; n++) { const q = C ? C.w[n] : [0, 0, 0]; u['a' + n] = q[0]; u['b' + n] = q[1]; u['c' + n] = q[2]; }
+    return u;
+  };
+  WARP_FX.cartoonwobble.glsl = (() => {
+    const sum = h => WOB_SHARE.map((s, j) => s.toFixed(2) + ' * sin(u_a' + (h + j) + ' * xy.x + u_b' + (h + j) + ' * xy.y + u_c' + (h + j) + ')').join(' + ');
+    return 'float u = ' + sum(0) + ';\nfloat v = ' + sum(5) + ';\nreturn xy + vec2(u_p * u + u_r * v, u_q * u + u_s * v);';
+  })();
+  WARP_REF.cartoonwobble = function (x, y, W, H, cx, cy, maxR, p, t, ps) {
+    const bend = FM.wobble(fparam(p, 'amount', 12, t), fparam(p, 'size', 150, t), FM.wobbleNo(p.rate == null ? 8 : p.rate, t)); if (!bend) return [x, y];
+    const z = ps || 1, d = bend.at((x + 0.5) / z, (y + 0.5) / z); return [x + d[0] * z, y + d[1] * z];
+  };
   FM._FX_TABLES = { POSTFX, PIXEL_FX, WARP_FX, CANVAS_FX, TEXT_FX, PIXEL_ADJ, BOUNDED_FX, CFX_NO_BBOX, COPYBG_FX, BG_SNAP_FX, KEY_FNS: Object.assign(Object.create(null), { chromaKey, lumaKey }) };
   function resolveFxColors(p, t) {
     let out = null;

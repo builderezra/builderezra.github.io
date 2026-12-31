@@ -846,7 +846,6 @@ window.FM = window.FM || {};
     for (let t = t0; t <= Math.min(dur, win.b) + 1e-6; t += tickStep) { html += '<div class="tick" style="left:' + (PAD + t * pps) + 'px"></div>'; }
     rulerEl.innerHTML = html;
     if (markH) rulerEl.style.setProperty('--tl-mark-h', markH + 'px');
-    syncMarkerClip();
     (FM.scene.project.markers || []).forEach(mk => {
       const el = document.createElement('div');
       el.className = 'tl-marker' + (mk.thumb ? ' thumb' : '');
@@ -3771,6 +3770,7 @@ window.FM = window.FM || {};
         buildTracks();
         this.updateLoopRegion();
         this.updatePlayhead();
+        syncMarkerClip();
       } finally { _laneFrozen = 0; _laneW = 0; }
       let want = sTop;
       if (!soloNow && preSoloScroll !== null) { want = preSoloScroll; preSoloScroll = null; }

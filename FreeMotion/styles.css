@@ -1864,7 +1864,7 @@ html.fm-classic-sb #timeline:has(.tl-addrow--empty)::-webkit-scrollbar { display
 .cap-close { margin-top: 7px; width: 100%; justify-content: center; }
 .cap-close > svg { flex: none; width: 18px; height: 18px; }
 .cap-close:disabled { opacity: .45; cursor: default; }
-@media (max-width: 700px) { [data-pull], [data-pull] * { overscroll-behavior-y: none !important; } }
+@media (max-width: 700px) { [data-pull] { overscroll-behavior-y: none !important; } }
 .cap-detect { display: flex; gap: 6px; align-items: center; margin-top: 9px; }
 .fx-cue { display: contents; }
 .fx-cue-head { margin: 12px 0 6px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: var(--text-dim); border-top: 1px solid var(--line); padding-top: 10px; }

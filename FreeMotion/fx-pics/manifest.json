@@ -61,7 +61,8 @@
   "tiles-aud-2.js",
   "tiles-aud-3.js",
   "tiles-c27.js",
-  "tiles-c28.js"
+  "tiles-c28.js",
+  "tiles-c29.js"
  ],
  "v": {
   "kit.js": "6345f27d5d",
@@ -126,6 +127,7 @@
   "tiles-aud-2.js": "11cf211b85",
   "tiles-aud-3.js": "a5fc89598b",
   "tiles-c27.js": "18e0c41b66",
-  "tiles-c28.js": "3a533e19e4"
+  "tiles-c28.js": "3a533e19e4",
+  "tiles-c29.js": "ef6e221f0f"
  }
 }

@@ -676,19 +676,33 @@ window.FM = window.FM || {};
     try {
       const alone = file.size >= SOUND_ALONE_FROM ? await FM.soundAlone(file) : null;
       if (!alone && file.size >= SOUND_ALONE_FROM && await FM.soundTrackInFile(file) === false) return null;
-      const buf = await (alone || file).arrayBuffer();
       const AC = window.AudioContext || window.webkitAudioContext;
       const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
       ctx = (opts.rate && OAC) ? new OAC(1, Math.ceil(opts.rate), opts.rate) : new AC();
-      if (!alone) return await ctx.decodeAudioData(buf);
-      try { return await ctx.decodeAudioData(buf); }
-      catch (e) { if (file.size > WAVE_MAX_BYTES && !opts.whole) throw e; return await ctx.decodeAudioData(await file.arrayBuffer()); }
+      const read = async f => { try { return await ctx.decodeAudioData(await f.arrayBuffer()); } catch (e) { return null; } };
+      let got = await read(alone || file);
+      if (got) return got;
+      const own = alone || await soundOf(file), m4a = own && own.m4a;
+      if (m4a || (own && !alone)) got = await read(m4a || own);
+      if (!got && alone && (opts.whole || file.size <= WAVE_MAX_BYTES)) got = await read(file);
+      if (!got && m4a) got = await packetsDecoded(m4a, ctx.sampleRate);
+      if (!got) _why.set(file, await kindOf(file));
+      return got;
     } catch (e) {
       return null;
     } finally {
       if (ctx && ctx.close) { try { ctx.close(); } catch (e2) {} }
     }
   };
+  const _why = new WeakMap();
+  FM.soundWhy = function (file) { return (file && typeof file === 'object' && _why.get(file)) || ''; };
+  async function kindOf(file) {
+    const M = await moovOf(file), top = M && M.kids(0, M.b.length), down = (k, path) => path.reduce((x, n) => x && (M.kids(x.at, x.end) || []).find(c => c.type === n), k);
+    return [file.type || 'no type', (file.size / 1e6).toFixed(1) + ' MB'].concat(!top ? 'no list of tracks' : top.some(k => k.type === 'mvex') ? 'in pieces' : [], (top || []).filter(k => k.type === 'trak').map(k => {
+      const s = down(k, ['mdia', 'minf', 'stbl', 'stsd']), h = down(k, ['tkhd']);
+      return handlerOf(M, k) + (s ? ' ' + tag(M.b, s.at + 12) + ' ' + M.b[s.at + 25] : '') + (h && M.b[h.at + 3] & 1 ? '' : ' off');
+    })).join(', ');
+  }
   const soundReads = new Map();
   FM.wholeSound = async function (rec) {
     if (!rec || rec.audioBuffer !== undefined || !rec.file) return (rec && rec.audioBuffer) || null;
@@ -766,17 +780,19 @@ window.FM = window.FM || {};
   const SOUND_ALONE_FROM = 16e6;
   const PLAIN_SOUND = ['lpcm', 'sowt', 'twos', 'in24', 'in32', 'fl32', 'raw '];
   const _alone = new WeakMap();
-  FM.soundAlone = function (file) {
+  function soundOf(file) {
     if (!file || typeof file !== 'object') return Promise.resolve(null);
     if (!_alone.has(file)) _alone.set(file, soundAloneOf(file).catch(() => null));
     return _alone.get(file);
-  };
+  }
+  FM.soundAlone = function (file) { return soundOf(file).then(a => a && !a.most ? a : null); };
   async function soundAloneOf(file) {
     const M = await moovOf(file), top = M && M.kids(0, M.b.length);
     if (!top || top.some(k => k.type === 'mvex')) return null;
     const b = M.b, one = (list, type) => (list || []).find(k => k.type === type), kidsOf = k => k ? M.kids(k.at, k.end) : null;
     const on = t => { const h = one(kidsOf(t), 'tkhd'); return !!h && !!(b[h.at + 3] & 1); };
-    const trak = top.filter(k => k.type === 'trak').find(t => handlerOf(M, t) === 'soun' && on(t));
+    const codecOf = t => { const s = ['mdia', 'minf', 'stbl', 'stsd'].reduce((k, n) => one(kidsOf(k), n), t); return s ? tag(b, s.at + 12) : ''; };
+    const sounds = top.filter(k => k.type === 'trak' && handlerOf(M, k) === 'soun' && on(k)), trak = sounds.find(k => codecOf(k) === 'mp4a') || sounds[0];
     const inTrak = kidsOf(trak), mdia = one(inTrak, 'mdia'), inMdia = kidsOf(mdia), minf = one(inMdia, 'minf');
     const inMinf = kidsOf(minf), stbl = one(inMinf, 'stbl'), T = kidsOf(stbl);
     const stsd = one(T, 'stsd'), stsc = one(T, 'stsc'), stsz = one(T, 'stsz'), stco = one(T, 'stco') || one(T, 'co64'), mdhd = one(inMdia, 'mdhd');
@@ -801,16 +817,32 @@ window.FM = window.FM || {};
       if (last && last.end === at) last.end = at + len; else pieces.push({ at: at, end: at + len });
       starts.push(total); total += len;
     }
-    if (packet !== packets || total * 2 > file.size || total > 0xf0000000) return null;
+    if (packet !== packets || total > 0xf0000000) return null;
     const be = n => [n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255], code = s => [0, 1, 2, 3].map(i => s.charCodeAt(i));
     const join = parts => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; parts.forEach(p => { out.set(p, o); o += p.length; }); return out; };
     const box = (type, parts) => { const body = join(parts); return join([be(body.length + 8), code(type), body]); };
     const asIs = k => b.subarray(k.at - 8, k.end), swap = (list, type, made) => list.map(k => k.type === type ? made : asIs(k));
     const ftyp = M.ftyp ? new Uint8Array(await file.slice(M.ftyp.at, M.ftyp.end).arrayBuffer()) : box('ftyp', [code('qt  '), be(0), code('qt  ')]);
-    const moovAt = from => {
+    const two = n => [n >>> 8 & 255, n & 255], none = n => new Uint8Array(n), said = [];
+    const edts = one(inTrak, 'edts'), stts = one(T, 'stts'), mvhd = one(top, 'mvhd'), smhd = one(inMinf, 'smhd');
+    let words = null, rate = 0, ch = 0;
+    for (let e = d, i = u32(b, stsd.at + 4); codec === 'mp4a' && i > 0 && e + 44 <= stsd.end; i--) {
+      const end = Math.min(stsd.end, e + u32(b, e)), v = (b[e + 16] << 8) | b[e + 17]; let w = e + 36;
+      while (w + 8 < end && tag(b, w + 4) !== 'esds') w++;
+      if (tag(b, e + 4) !== 'mp4a' || w + 8 >= end) { said.length = 0; break; }
+      const esds = b.subarray(w, w + u32(b, w)), hz = v === 2 ? new DataView(b.buffer, e + 40).getFloat64(0) : (b[e + 32] << 8) | b[e + 33], n = v === 2 ? u32(b, e + 48) : (b[e + 24] << 8) | b[e + 25];
+      if (!words) { words = esds; rate = hz; ch = n; }
+      said.push(box('mp4a', [none(6), two(1), none(8), two(n), two(16), none(4), two(hz > 65535 ? 0 : hz), none(2), esds]));
+      e = end;
+    }
+    const m4aOf = table => box('moov', [asIs(mvhd), box('trak', [asIs(one(inTrak, 'tkhd')), edts ? asIs(edts) : [], box('mdia', [asIs(mdhd),
+      box('hdlr', [none(8), code('soun'), none(13)]), box('minf', [smhd ? asIs(smhd) : box('smhd', [none(8)]), box('dinf', [box('dref', [be(0), be(1), box('url ', [be(1)])])]),
+        box('stbl', [box('stsd', [be(0), be(said.length)].concat(said)), asIs(stts), asIs(stsc), asIs(stsz), table])])])])]);
+    const moovAt = (from, plain) => {
       const places = new Uint8Array(chunks * 4);
       starts.forEach((s, c) => places.set(be(s + from), c * 4));
       const table = box('stco', [be(0), be(chunks), places]);
+      if (plain) return m4aOf(table);
       const track = box('trak', swap(inTrak.filter(k => k.type !== 'tref'), 'mdia', box('mdia', swap(inMdia, 'minf', box('minf', swap(inMinf, 'stbl', box('stbl', swap(T, stco.type, table))))))));
       return box('moov', top.filter(k => k.type !== 'trak' || k === trak).map(k => k === trak ? track : asIs(k)));
     };
@@ -818,7 +850,44 @@ window.FM = window.FM || {};
     const out = new Blob([ftyp, moov, new Uint8Array(be(total + 8).concat(code('mdat')))].concat(pieces.map(p => file.slice(p.at, p.end))), { type: 'audio/mp4' });
     const v1 = b[mdhd.at] === 1, scale = u32(b, mdhd.at + (v1 ? 20 : 12)), span = v1 ? u32(b, mdhd.at + 24) * 4294967296 + u32(b, mdhd.at + 28) : u32(b, mdhd.at + 16);
     out.secs = scale ? span / scale : 0;
+    out.most = total * 2 > file.size;
+    if (said.length && stts && mvhd) {
+      const head = box('ftyp', [code('M4A '), be(0), code('M4A '), code('mp42'), code('isom')]), plain = moovAt(head.length + moovAt(0, true).length + 8, true);
+      out.m4a = new Blob([head, plain, out.slice(ftyp.length + moov.length)], { type: 'audio/mp4' });
+      const asc = FM._dsiOfEsDescriptor && FM._dsiOfEsDescriptor(words, 12, words.length), elst = one(kidsOf(edts), 'elst');
+      let lead = 0;
+      if (elst) for (let i = u32(b, elst.at + 4), long = b[elst.at], o = elst.at + 8; i > 0; i--, o += long ? 20 : 12) { const m = o + (long ? 8 : 4); if (!(b[m] & 128)) { lead = long ? u32(b, m) * 4294967296 + u32(b, m + 4) : u32(b, m); break; } }
+      if (asc && scale) out.m4a.aac = { asc: asc, rate: rate || scale, ch: ch, secs: out.secs, lead: lead / scale, from: head.length + plain.length + 8, n: packets, size: i => each || u32(b, stsz.at + 12 + i * 4) };
+    }
     return out;
+  }
+  async function packetsDecoded(m4a, wanted) {
+    const a = m4a.aac, D = window.AudioDecoder, OAC = window.OfflineAudioContext;
+    if (!a || !D || !OAC || a.secs * a.rate * a.ch * 4 > 250e6) return null;
+    let dec = null, buf = null, bad = null, seen = 0, lead = 0;
+    try {
+      const kind = a.asc[0] >> 3, how = { codec: 'mp4a.40.' + (kind === 31 ? 32 + ((a.asc[0] & 7) << 3 | a.asc[1] >> 5) : kind), sampleRate: a.rate, numberOfChannels: a.ch, description: a.asc };
+      if (!(await D.isConfigSupported(how)).supported) return null;
+      const bytes = new Uint8Array(await m4a.slice(a.from).arrayBuffer());
+      dec = new D({ error: e => { bad = e; }, output: x => {
+        try {
+          const n = x.numberOfFrames, hz = x.sampleRate;
+          if (!buf) { lead = Math.round(a.lead * hz); buf = new AudioBuffer({ numberOfChannels: x.numberOfChannels, length: Math.max(1, Math.round(a.secs * hz) - lead), sampleRate: hz }); }
+          const skip = Math.min(n, Math.max(0, lead - seen)), to = seen + skip - lead, some = Math.min(n - skip, buf.length - to);
+          for (let c = 0; c < buf.numberOfChannels && some > 0; c++) x.copyTo(buf.getChannelData(c).subarray(to, to + some), { planeIndex: c, frameOffset: skip, frameCount: some, format: 'f32-planar' });
+          seen += n;
+        } catch (e) { bad = e; }
+        x.close();
+      } });
+      dec.configure(how);
+      for (let i = 0, at = 0; i < a.n; i++) { const l = a.size(i); dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round(i * 1024e6 / a.rate), data: bytes.subarray(at, at + l) })); at += l; }
+      await dec.flush();
+      if (bad || !buf || seen <= lead) return null;
+      if (buf.sampleRate === wanted) return buf;
+      const out = new OAC(buf.numberOfChannels, Math.ceil(buf.duration * wanted), wanted), src = out.createBufferSource();
+      src.buffer = buf; src.connect(out.destination); src.start();
+      return await out.startRendering();
+    } catch (e) { return null; } finally { if (dec && dec.state !== 'closed') dec.close(); }
   }
   FM.soundTooBig = async function (file, rate) {
     if (!file || !(file.size > WAVE_MAX_BYTES)) return false;

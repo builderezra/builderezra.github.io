@@ -4,9 +4,9 @@ You'll be able to trim, split and move clips.
 
 1. Tap a clip.
 2. Slide the timeline until the middle line (the playhead) is over your clip.
-3. With the playhead inside the clip, the panel shows three icon buttons. The left one trims the start, the middle one splits (a line with arrows pointing out), the right one trims the end.
-4. Tap the middle one to split the clip at the playhead. The right-hand piece is now selected, with the playhead on its very start, so the three buttons swap for two others.
-5. To trim, slide the timeline a little so the playhead is inside the selected clip again. The left one cuts away what comes before the playhead, the right one what comes after.
+3. With the playhead inside the clip, the panel shows three buttons for cutting. The one with a left bracket trims the start, the one with arrows pointing out splits, the one with a right bracket trims the end.
+4. Tap the one with the arrows to split the clip at the playhead. The right-hand piece is now selected, with the playhead on its very start, so the three buttons swap for two others.
+5. To trim, slide the timeline a little so the playhead is inside the selected clip again. The left bracket cuts away what comes before the playhead, the right bracket what comes after.
 6. To trim by hand, first slide the timeline until the end you want is on screen (right after a split the right-hand handle can sit off the edge). Then hold the handle at either end of the selected clip. When the handle changes colour, drag.
 7. To move a clip, press it (not on the small swap-arrows button, if there is one), keep still for half a second, then drag. It follows your finger.
 

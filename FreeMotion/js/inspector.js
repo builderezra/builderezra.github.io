@@ -3476,9 +3476,8 @@ window.FM = window.FM || {};
   const ICO_PRESETS = lg('fm-ci-pre', 4, 20, 20, 4, [
       ['0', '#FFB03A'], ['.55', '#FFD84D'], ['1', '#FFF0A6']]) +
     '<path d="M6.6 3.2h10.8a1.2 1.2 0 0 1 1.2 1.2v16.4a.6.6 0 0 1-.95.49L12 16.6l-5.65 4.69A.6.6 0 0 1 5.4 20.8V4.4a1.2 1.2 0 0 1 1.2-1.2z" fill="url(#fm-ci-pre)"/>';
-  const ICO_BEAT = lg('fm-ci-beat', 5, 21, 19, 3, [
-      ['0', '#FF8A3D'], ['.5', '#FFB03A'], ['1', '#FFD84D']]) +
-    '<path d="M8.4 3h7.2L19 21H5zM12 16.5L18.5 6M6.3 14h11.4" stroke="url(#fm-ci-beat)" stroke-width="2"/>';
+  const ICO_BEAT = lg('fm-ci-beat', 2, 12, 22, 12, [['0', '#4FC3FF'], ['.5', '#A96BFF'], ['1', '#FF4FA3']]) +
+    '<path d="M2.6 10.3v3.4M6.4 7.7v8.6M10.1 9.5v5M17.6 8.5v7M21.4 10.3v3.4" stroke="url(#fm-ci-beat)" stroke-width="2.2"/><path d="M13.9 2.7v18.6" stroke="#FF4B54" stroke-width="2.2"/>';
   const CAT_HUES = {
     color:     ['#9B5CFF', '#E255D8', '#FF6FB5'],
     border:    ['#6FE3FF', '#4F9DFF', '#7C6BFF'],
@@ -3492,7 +3491,7 @@ window.FM = window.FM || {};
     captions:  ['#7CC6FF', '#4F9DFF', '#9B8CFF'],
     editgroup: ['#8CE86B', '#3FD8B0', '#4FC3FF'],
     cameraopts:['#6FE3FF', '#4F9DFF', '#7C6BFF'],
-    beat:      ['#FF8A3D', '#FFB03A', '#FFD84D'],
+    beat:      ['#4FC3FF', '#A96BFF', '#FF4FA3'],
   };
   Object.setPrototypeOf(CAT_HUES, null);
 
@@ -6232,6 +6231,7 @@ window.FM = window.FM || {};
       if (spdDial) spCenter.appendChild(speedDial(() => (FM.evalProp(layer.speed, FM.time) || 1) * 100, setSpdPct, () => { commitH(); FM.inspector.refresh(); }, SPD_MIN * 100, SPD_MAX * 100));
       else spCenter.appendChild(rangeRow('Speed %', spdPct, setSpdPct, smSpeed ? 25 : SPD_MIN * 100, smSpeed ? 400 : SPD_MAX * 100, 5, () => FM.inspector.refresh(), 5));
       spRow.appendChild(spCenter);
+      if (spdDial && FM.speedWheel) spCenter.querySelector(':scope > .spd-dial').replaceWith(FM.speedWheel(() => (FM.evalProp(layer.speed, FM.time) || 1) * 100, setSpdPct, () => { commitH(); FM.inspector.refresh(); }, SPD_MIN * 100, SPD_MAX * 100));
       body.appendChild(spRow);
       if (layer.type === 'video') {
         if (layer.frameBlend == null) layer.frameBlend = false;

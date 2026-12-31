@@ -18,4 +18,8 @@ On a computer: the same. Click the clip first. The panel is at the bottom left. 
 
 Tip: A filter is a group of ordinary effects. Open it to retune any of them, or tap **+ Add effect to this filter**.
 
+Tip: **Cartoon Wobble** makes anything look drawn by hand: a title, a shape, a photo, a whole group.
+
+Tip: On a phone, pull the effects menu down to close it. What you have numbered is added.
+
 If it doesn't work: If nothing changes, that effect has nothing to work on in this clip. Pick another one.

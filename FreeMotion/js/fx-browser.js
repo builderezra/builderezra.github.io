@@ -365,12 +365,22 @@ window.FM = window.FM || {};
     try { await FM.timeline.clipKey(k, true); }
     finally { _cutting = false; if (on) on(); }
   };
+  const RESTED = 340;
+  function pulls(root) {
+    if (FM.sheetPull) FM.sheetPull(root, {
+      open: () => !root.classList.contains('hidden'),
+      list: () => Array.from(root.querySelectorAll('.fxb-catview-scroll')).pop() || root.querySelector('.fxb-scroll'),
+      free: (t, ms) => ms < RESTED || !t.closest('.fxb-tile, .fxb-card'),
+      begin: () => { const page = document.getElementById('inspector'); if (page && page.getAnimations) page.getAnimations().forEach(a => { if (a.id === 'mo1r-list') a.cancel(); }); },
+      close: () => { if (root.classList.contains('hidden')) return; root.classList.remove('fxb-mo1r'); if (root._fxExit) root._fxExit(); },
+    });
+  }
   FM.fxSheet = function (root, on) {
     if (!root) return false;
     const sheet = on !== false;
     root.classList.toggle('fxb-sheet', sheet);
     if (FM._mo1rSeam) FM._mo1rSeam.browser(root, sheet);
-    if (sheet) { sheetRoots.add(root); if (b4rWanted()) b4r(root, true); placeSheet(root); watchSheet(root); }
+    if (sheet) { sheetRoots.add(root); pulls(root); if (b4rWanted()) b4r(root, true); placeSheet(root); watchSheet(root); }
     else {
       sheetRoots.delete(root);
       unwatchSheet(root);
@@ -557,7 +567,7 @@ window.FM = window.FM || {};
   let _m5 = null;
   function m5Look() { const look = (FM.newLook && FM.newLook.on) ? FM.newLook.on() : ''; return look === 'cutline' || look === 'light'; }
   function m5Desk() { return !!(root && root.classList.contains('fxb-b4r')); }
-  function m5Up() { return !!(root && root.isConnected && !root.classList.contains('hidden')); }
+  function m5Up() { return !!(root && root.isConnected && !root.classList.contains('hidden') && !root.style.translate); }
   function m5Stage(reg, kind) {
     const box = el('div', 'fxb-m5-stage'); box.setAttribute('aria-hidden', 'true');
     const live = el('span', 'fxb-m5-live'); live.appendChild(el('i', null)); live.appendChild(document.createTextNode('Trying ' + reg.label));

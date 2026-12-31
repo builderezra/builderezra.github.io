@@ -7048,6 +7048,7 @@ window.FM = window.FM || {};
         ' #ar-sheet, #msx-sheet,' +
         ' #fx-browser, #afx-browser, #el-browser,' +
         ' .np-fn4p,' +
+        ' #card-resizer,' +
         ' #topbar, #topbar-m, .sb-handle, button, input, select, textarea, label, a, option, [contenteditable],' +
         ' #ed-overlay, #ed-bar, #crop-overlay, #crop-bar, #touchup-overlay, #touchup-bar, #fd-overlay,' +
         ' .media-info,' +

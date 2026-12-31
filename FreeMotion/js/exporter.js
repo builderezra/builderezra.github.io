@@ -384,7 +384,8 @@ window.FM = window.FM || {};
       catch (e) { if (m.audioBuffer === undefined) m.audioBuffer = null; dropped.push(nameOf(layer) + ' (its audio would not decode: ' + (e && e.message ? e.message : e) + ')'); continue; }
       if (!ab) {
         if (FM.soundTrackInFile && (await FM.soundTrackInFile(m.file)) === false) continue;
-        dropped.push(nameOf(layer) + ' (its audio would not decode)'); continue;
+        const why = FM.soundWhy ? FM.soundWhy(m.file) : '';
+        dropped.push(nameOf(layer) + ' (its audio would not decode' + (why ? ': ' + why : '') + ')'); continue;
       }
       if (FM.loudness && FM.loudness.uses(layer)) {
         try { await FM.loudness.prepare(layer, m); } catch (e) { console.warn('loudness measurement failed', layer.id, e); }
@@ -647,6 +648,7 @@ window.FM = window.FM || {};
     if (n < 0 || i + n > dcEnd) return null;
     return b.slice(i, i + n);
   }
+  FM._dsiOfEsDescriptor = dsiOfEsDescriptor;
   function aacAscFor(desc, sampleRate, channels) {
     if (desc == null) return null;
     const b = bytesOf(desc);

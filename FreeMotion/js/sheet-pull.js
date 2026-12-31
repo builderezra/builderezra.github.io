@@ -16,6 +16,11 @@ window.FM = window.FM || {};
     }
     return false;
   }
+  function calm(t, sheet) {
+    for (let n = t; n && n.nodeType === 1; n = n === sheet ? null : n.parentElement) {
+      if (n.scrollHeight - n.clientHeight > 1 && !n.matches(FIELD) && /auto|scroll/.test(getComputedStyle(n).overflowY)) n.style.overscrollBehaviorY = 'none';
+    }
+  }
 
   FM.sheetPull = function (host, o) {
     let p = null;
@@ -28,8 +33,9 @@ window.FM = window.FM || {};
       if (p) { const q = drop(); if (q.on) back(q); return; }
       if (!e.touches || e.touches.length !== 1 || !phone() || (o.can && !o.can())) return;
       const sheet = o.sheet ? o.sheet() : host, k = e.touches[0];
-      if (!sheet || !sheet.contains(e.target) || taken(e.target, sheet)) return;
-      p = { t: e.target, id: k.identifier, x: k.clientX, y: k.clientY, last: k.clientY, at: e.timeStamp, v: 0, on: false, dy: 0, sheet: sheet, move: (o.move && o.move()) || sheet };
+      if (!sheet || !sheet.contains(e.target)) return;
+      calm(e.target, sheet); if (taken(e.target, sheet)) return;
+      p = { t: e.target, id: k.identifier, x: k.clientX, y: k.clientY, last: k.clientY, at: e.timeStamp, born: e.timeStamp, v: 0, on: false, dy: 0, sheet: sheet, move: (o.move && o.move()) || sheet };
       ears(p.t, 'addEventListener');
     }
     function moved(e) {
@@ -38,8 +44,9 @@ window.FM = window.FM || {};
       if (!p.on) {
         if (Math.abs(dx) > SET_OUT && Math.abs(dx) >= Math.abs(dy) || dy < -SET_OUT / 2) { drop(); return; }
         if (dy <= SET_OUT || dy <= Math.abs(dx)) return;
+        if (o.free && !o.free(p.t, e.timeStamp - p.born)) { drop(); return; }
         p.on = true; p.y += SET_OUT; p.high = p.sheet.getBoundingClientRect().height;
-        p.move.style.transition = 'none'; p.move.style.willChange = 'translate';
+        p.move.style.transition = 'none'; p.move.style.willChange = 'translate'; if (o.begin) o.begin();
       }
       if (e.cancelable) e.preventDefault();
       const dt = e.timeStamp - p.at;
@@ -76,8 +83,10 @@ window.FM = window.FM || {};
       }, ms);
     }
     if (host._pull) host._pull();
-    host.addEventListener('touchstart', down, { passive: true }); host.addEventListener('touchmove', early, HOLD);
+    const keep = on => host[on ? 'addEventListener' : 'removeEventListener']('touchmove', early, HOLD), tops = () => { const l = o.list && o.list(); keep(!l || !(l.scrollTop > 0)); };
+    host.addEventListener('touchstart', down, { passive: true }); tops();
+    let pages = null; if (o.list) { host.addEventListener('scroll', tops, { capture: true, passive: true }); pages = new MutationObserver(tops); pages.observe(host, { childList: true }); }
     host.setAttribute('data-pull', '');
-    return (host._pull = () => { const q = drop(); if (q) clear(q.move); host.removeEventListener('touchstart', down); host.removeEventListener('touchmove', early, HOLD); host.removeAttribute('data-pull'); });
+    return (host._pull = () => { const q = drop(); if (q) clear(q.move); host.removeEventListener('touchstart', down); keep(false); if (pages) { pages.disconnect(); host.removeEventListener('scroll', tops, true); } host.removeAttribute('data-pull'); });
   };
 })(window.FM);
