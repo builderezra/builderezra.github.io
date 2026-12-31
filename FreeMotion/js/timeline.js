@@ -372,7 +372,7 @@ window.FM = window.FM || {};
   const EASE_LABELS = { linear: 'Linear', easeIn: 'Ease In', easeOut: 'Ease Out', easeInOut: 'Ease In-Out', overshoot: 'Overshoot', anticipate: 'Anticipate' };
   function restoreGestures() {
     const had = clipMove || trimDrag || kfDrag || slipDrag || cueDrag;
-    if (cueDrag) { cueDrag.cue.start = cueDrag.s0; cueDrag.cue.end = cueDrag.e0; cueDrag = null; }
+    if (cueDrag) { cueDrag.cue.start = cueDrag.s0; cueDrag.cue.end = cueDrag.e0; cueDrag.mates.forEach(m => { m.cue[m.k] = m.was; }); cueDrag = null; }
     if (slipDrag) { slipDrag.layer.trimStart = slipDrag.trim0; endSlipGhost(slipDrag); slipDrag = null; }
     if (clipMove) {
       clipMove.layer.start = clipMove.origStart;
@@ -1676,59 +1676,68 @@ window.FM = window.FM || {};
         chip.style.left = (seen.s * pps) + 'px';
         chip.style.width = w + 'px';
         chip.dataset.ci = ci;
+        if (wide) chip.style.setProperty('--in', Math.max(0, Math.min(8, w / 4 - 12)).toFixed(1) + 'px');
         const lbl = document.createElement('span');
         lbl.className = 'cap-cue-lbl';
         lbl.textContent = (cue.text || '').trim() || '…';
         chip.appendChild(lbl);
         chip.title = (cue.text || '(empty cue)') + '  ' + cue.start.toFixed(2) + ' to ' + cue.end.toFixed(2) + 's\nDrag to move (press-and-hold on touch) · edges to trim · double-click to type';
         const CUE_HOLD = 300;
-        const beginCue = (mode, clientX, pointerId, captureEl) => {
+        const beginCue = (mode, clientX, pointerId, captureEl, o) => {
           if (clipTap) { if (clipTap.holdTimer) clearTimeout(clipTap.holdTimer); clipTap = null; }
-          try { if (captureEl && pointerId != null) captureEl.setPointerCapture(pointerId); } catch (_) {}
-          cueDrag = { pid: (pointerId != null ? pointerId : null), layer: layer, cue: cue, ci: ci, mode: mode, startX: clientX, s0: cue.start, e0: cue.end, moved: false, chip: chip };
-          if (FM.scene.selectedId !== layer.id) FM.selectLayer(layer.id);
+          if (!o.finger && FM.scene.selectedId !== layer.id) FM.selectLayer(layer.id);
           if (FM.playing) FM.pause();
+          try { if (pointerId != null) (captureEl && captureEl.isConnected ? captureEl : innerEl).setPointerCapture(pointerId); } catch (_) {}
+          touchGesture();
+          cueDrag = { pid: (pointerId != null ? pointerId : null), layer: layer, cue: cue, mode: mode, startX: clientX, s0: cue.start, e0: cue.end, moved: false, mates: o.free ? [] : cueMates(layer, cue, mode), left: {}, finger: !!o.finger };
+          lightCue(layer, cue, mode, cueDrag.mates, true);
         };
-        const seekToCue = () => {
-          seekCue(layer, cue);
+        const seekToCue = (x) => {
+          const inside = q => { const r = q.getBoundingClientRect(); return x >= r.left && x < r.right; }, other = x == null || inside(chip) ? null : Array.from(clip.querySelectorAll('.cap-cue')).find(inside);
+          seekCue(layer, other ? FM.captions.cues(layer)[+other.dataset.ci] || cue : cue);
         };
         const startCue = (e, mode) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return;
           if (pinch) return;
           const captureEl = mode === 'move' ? chip : e.currentTarget;
           if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-            const x0 = e.clientX, y0 = e.clientY, pid = e.pointerId;
+            const x0 = e.clientX, y0 = e.clientY, pid = e.pointerId, mine = !roNow();
+            const seen = mine && mode !== 'move' && chip.classList.contains('live'), clock = q => q.timeStamp || performance.now(), t0 = clock(e);
             let armed = true, timer = 0;
             const unwatch = () => {
-              armed = false; clearTimeout(timer);
+              armed = false; clearTimeout(timer); if (seen) unlightCues();
               window.removeEventListener('pointermove', watch, true);
               window.removeEventListener('pointerup', release, true);
               window.removeEventListener('pointercancel', unwatch, true);
             };
             const watch = (ev) => {
               if (ev.pointerId !== pid) return;
-              if (Math.abs(ev.clientX - x0) > 8 || Math.abs(ev.clientY - y0) > 8) unwatch();
+              const ax = Math.abs(ev.clientX - x0), ay = Math.abs(ev.clientY - y0);
+              if (seen && ax >= 4 && ax >= ay && clock(ev) - t0 >= (FM.scene.selectedId === layer.id ? 30 : 80)) { unwatch(); if (!pinch && chip.isConnected) beginCue(mode, x0, pid, captureEl, { finger: true }); return; }
+              if (seen ? (ax > 4 && ax > ay) || ax >= 8 || ay >= 8 : ax > 8 || ay > 8) unwatch();
             };
             const release = (ev) => {
               if (ev.pointerId !== pid) return;
               const clean = armed && Math.abs(ev.clientX - x0) <= 8 && Math.abs(ev.clientY - y0) <= 8;
               unwatch();
-              if (clean) seekToCue();
+              if (clean) seekToCue(ev.clientX);
             };
             timer = setTimeout(() => {
               if (!armed) return;
               unwatch();
-              if (pinch) return;
-              beginCue(mode, x0, pid, captureEl);
+              if (pinch || !mine || !chip.isConnected) return;
+              beginCue(mode, x0, pid, captureEl, { finger: true });
               if (navigator.vibrate) { try { navigator.vibrate(10); } catch (err) {} }
             }, CUE_HOLD);
             window.addEventListener('pointermove', watch, true);
             window.addEventListener('pointerup', release, true);
             window.addEventListener('pointercancel', unwatch, true);
+            if (seen) lightCue(layer, cue, mode, cueMates(layer, cue, mode), false);
             return;
           }
           e.stopPropagation(); e.preventDefault();
-          beginCue(mode, e.clientX, e.pointerId, captureEl);
+          if (roNow()) { FM.selectLayer(layer.id); seekToCue(); return; }
+          beginCue(mode, e.clientX, e.pointerId, captureEl, { free: !!e.shiftKey });
         };
         chip.addEventListener('pointerdown', (e) => {
           if (e.target && e.target.closest && e.target.closest('.cap-cue-grip')) return;
@@ -2972,6 +2981,51 @@ window.FM = window.FM || {};
     const seen = cueSeen(layer, cue);
     if (FM.scrubTime) FM.scrubTime((+layer.start || 0) + seen.s + Math.min(0.05, (seen.e - seen.s) / 2), exact);
   }
+  const cueChip = (L, cue) => { const clip = tracksEl && tracksEl.querySelector('.clip[data-id="' + L.id + '"]'); return clip ? clip.querySelector('.cap-cue[data-ci="' + FM.captions.cues(L).indexOf(cue) + '"]') : null; };
+  function cueMates(L, cue, mode) {
+    if (!snapping || mode === 'move') return [];
+    const k = mode === 'trimL' ? 'end' : 'start', at = mode === 'trimL' ? cue.start : cue.end;
+    if (!(at > 0 && at < (L.duration > 0 ? L.duration : Infinity))) return [];
+    return FM.captions.cues(L).filter(c => c !== cue && Math.abs(c[k] - at) * fps() < 1).map(c => ({ cue: c, k: k, was: c[k] }));
+  }
+  function lightCue(L, cue, mode, mates, held) {
+    const lit = (c, k) => { const q = cueChip(L, c), a = q && q.querySelector('.cap-cue-grip.' + (k === 'start' ? 'l' : 'r')); if (a) a.classList.add('armed'); };
+    if (mode !== 'move') { lit(cue, mode === 'trimL' ? 'start' : 'end'); mates.forEach(m => lit(m.cue, m.k)); }
+    if (held) { const q = cueChip(L, cue); if (q) q.classList.add('held'); }
+  }
+  function unlightCues() { if (tracksEl) tracksEl.querySelectorAll('.cap-cue-grip.armed, .cap-cue.held').forEach(q => q.classList.remove('armed', 'held')); }
+  function cueCatch(g, was, t, lo, hi, pps, free) {
+    const L = g.layer, F = FM.frames, line = q => F.time(F.at(q)) - L.start, out = { t: t >= hi ? hi : t <= lo ? lo : Math.min(hi, Math.max(lo, line(L.start + t))), on: false };
+    if (Math.abs(t - was) * pps > 12) g.left[was] = true;
+    if (free || !snapping) return out;
+    const lay = c => !g.left[was] && Math.abs(c - was) * fps() < 0.5; let near = Infinity;
+    const ask = (c, reach) => { const d = Math.abs(t - c) * pps; if (d <= reach && d < near && c >= lo && c <= hi && !lay(c)) { near = d; out.t = c; out.on = true; } };
+    FM.captions.cues(L).forEach(c => { if (c !== g.cue && !g.mates.some(m => m.cue === c)) { ask(c.start, 10); ask(c.end, 10); } });
+    ask(0, 7); ask(L.duration, 7); ask(F.time(F.first(FM.time)) - L.start, 7);
+    (FM.scene.project.markers || []).forEach(m => ask(line(m.t), 7));
+    if (!out.on && FM.beat) { const b = FM.beat.catches([L.start + t], 7 / pps, pps, L, null, q => lay(q - L.start)); if (b) ask(line(b.t), 7); }
+    return out;
+  }
+  function dragCue(x, free) {
+    const g = cueDrag, L = g.layer, cue = g.cue, pps = pxPerSec(), by = (x - g.startX) / pps, MIN = FM.captions.MIN_CUE, D = L.duration > 0 ? L.duration : Infinity; let hit;
+    if (Math.abs(x - g.startX) < 3) { cue.start = g.s0; cue.end = g.e0; g.mates.forEach(m => { m.cue[m.k] = m.was; }); hit = { on: false }; }
+    else if (g.mode === 'move') {
+      const len = g.e0 - g.s0, lo = Math.min(0, g.s0), hi = isFinite(D) ? Math.max(0, D - len, g.s0) : Infinity;
+      const to = Math.min(hi, Math.max(lo, g.s0 + by)), a = cueCatch(g, g.s0, to, lo, hi, pps, free), b = cueCatch(g, g.e0, to + len, lo + len, hi + len, pps, free);
+      const tail = b.on && (!a.on || Math.abs(b.t - to - len) < Math.abs(a.t - to));
+      cue.start = tail ? b.t - len : a.t; cue.end = tail ? b.t : a.t + len; hit = tail ? b : a;
+    } else {
+      const left = g.mode === 'trimL', from = cueSeen(L, { start: g.s0, end: g.e0 }), was = left ? from.s : from.e;
+      let lo = left ? 0 : from.s + MIN, hi = left ? from.e - MIN : D;
+      g.mates.forEach(m => { if (left) lo = Math.max(lo, Math.max(0, m.cue.start) + MIN); else hi = Math.min(hi, Math.min(D, m.cue.end) - MIN); });
+      lo = Math.min(lo, was); hi = Math.max(hi, was);
+      const past = left ? g.s0 < 0 && by <= 0 : g.e0 > D && by >= 0;
+      hit = past ? { t: left ? g.s0 : g.e0, on: false } : cueCatch(g, was, was + by, lo, hi, pps, free);
+      cue[left ? 'start' : 'end'] = hit.t; g.mates.forEach(m => { m.cue[m.k] = hit.t; });
+    }
+    [cue].concat(g.mates.map(m => m.cue)).forEach(c => { const q = cueChip(L, c), seen = cueSeen(L, c); if (q) { q.style.left = (seen.s * pps) + 'px'; q.style.width = Math.max(4, (seen.e - seen.s) * pps) + 'px'; } });
+    if (hit.on) showSnap(L.start + hit.t); else hideSnap();
+  }
   function shiftCues(caps, delta) {
     if (!Array.isArray(caps)) return null;
     return caps.map(c => {
@@ -3386,39 +3440,9 @@ window.FM = window.FM || {};
         if (pinch) return;
         if (foreignPointer(e)) return;
         if (cueDrag) {
-          const pps = pxPerSec(), f = FM.scene.project.fps || 30;
-          let dt = Math.round(((e.clientX - cueDrag.startX) / pps) * f) / f;
+          if (e.buttons !== 0) touchGesture();
           if (!cueDrag.moved && Math.abs(e.clientX - cueDrag.startX) < 3) return;
-          cueDrag.moved = true;
-          const L = cueDrag.layer, cue = cueDrag.cue;
-          const MIN = (FM.captions && FM.captions.MIN_CUE) || 0.1;
-          const dur = L.duration > 0 ? L.duration : Infinity;
-          if (cueDrag.mode === 'move') {
-            const len = cueDrag.e0 - cueDrag.s0;
-            let s = cueDrag.s0 + dt;
-            if (isFinite(dur)) s = Math.min(s, Math.max(0, dur - len, cueDrag.s0));
-            s = Math.max(Math.min(0, cueDrag.s0), s);
-            cue.start = s; cue.end = s + len;
-          } else if (cueDrag.mode === 'trimL') {
-            const from = cueSeen(L, { start: cueDrag.s0, end: cueDrag.e0 });
-            let s = cueDrag.s0 < 0 && dt <= 0 ? cueDrag.s0 : Math.max(0, from.s + dt);
-            s = Math.min(s, from.e - MIN);
-            cue.start = s;
-          } else {
-            const from = cueSeen(L, { start: cueDrag.s0, end: cueDrag.e0 });
-            let en = cueDrag.e0 > dur && dt >= 0 ? cueDrag.e0 : Math.min(from.e + dt, dur);
-            en = Math.max(en, from.s + MIN);
-            cue.end = en;
-          }
-          if (!cueDrag.chip || !cueDrag.chip.isConnected) {
-            const liveClip = tracksEl && tracksEl.querySelector('.clip[data-id="' + cueDrag.layer.id + '"]');
-            cueDrag.chip = liveClip ? liveClip.querySelector('.cap-cue[data-ci="' + cueDrag.ci + '"]') : null;
-          }
-          if (cueDrag.chip) {
-            const seen = cueSeen(L, cue);
-            cueDrag.chip.style.left = (seen.s * pps) + 'px';
-            cueDrag.chip.style.width = Math.max(4, (seen.e - seen.s) * pps) + 'px';
-          }
+          cueDrag.moved = true; dragCue(e.clientX, !!e.shiftKey);
           FM.requestRender();
           return;
         }
@@ -3547,7 +3571,7 @@ window.FM = window.FM || {};
         if (trimScrollRAF) { cancelAnimationFrame(trimScrollRAF); trimScrollRAF = 0; }
         endClipEdgeScroll();
         if (cueDrag) {
-          const cd = cueDrag; cueDrag = null;
+          const cd = cueDrag; cueDrag = null; hideSnap(); unlightCues();
           if (cd.moved) {
             if (FM.captions) FM.captions.normalize(cd.layer);
             FM.timeline.rebuild();
@@ -3555,7 +3579,13 @@ window.FM = window.FM || {};
             if (FM.textEdit && FM.textEdit.cuesChanged) FM.textEdit.cuesChanged();
             if (FM.history) FM.history.commit();
           } else {
+            if (cd.finger) {
+              shieldClicks(300);
+              if (FM.selectMode && FM.toggleSelect) { FM.toggleSelect(cd.layer.id, true); if (!oneIsOne()) FM.refreshAll(); }
+              else if (FM.scene.selectedId !== cd.layer.id) FM.selectLayer(cd.layer.id);
+            }
             seekCue(cd.layer, cd.cue);
+            if (rebuildPending) FM.timeline.rebuild();
           }
           FM.requestRender();
           return;
@@ -3715,6 +3745,7 @@ window.FM = window.FM || {};
         fireRebuilt();
         return;
       }
+      if (cueDrag) { if (!gestureIsStale()) { rebuildPending = true; return; } recoverStuckGesture(); }
       if (clipMove || trimDrag || kfDrag || slipDrag || reorderActive || headPan || addDragging) {
         const stale = gestureIsStale();
         if (!stale) { rebuildPending = true; return; }

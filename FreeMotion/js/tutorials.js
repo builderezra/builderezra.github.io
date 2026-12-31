@@ -424,6 +424,7 @@ window.FM = window.FM || {};
     reader.setAttribute('aria-label', it.title);
     reader.dataset.tut = it.file;
     if (sheet) el('span', 'tut-grab', reader).setAttribute('aria-hidden', 'true');
+    if (sheet && FM.sheetPull) FM.sheetPull(reader, { close: () => back.click() });
     const bar = el('div', 'tut-bar', reader);
     const back = el('button', 'tut-back', bar);
     back.type = 'button';

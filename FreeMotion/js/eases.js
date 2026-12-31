@@ -151,7 +151,7 @@ window.FM = window.FM || {};
     { key: 'bounce', label: 'Bounce', presets: [BOUNCE, ELASTIC, CYCLIC, RANDOM], more: [BALL] },
     { key: 'steps', label: 'Steps', presets: [STEPS, ELASTIC_STEPS] },
   ];
-
+  FM.EASE_FAMILIES[1].presets = [BOUNCE, CYCLIC, ELASTIC, RANDOM];
   FM.easeFamily = function (key) { return FM.EASE_FAMILIES.filter(function (f) { return f.key === key; })[0] || null; };
   FM.easePreset = function (fam, preset) {
     const F = FM.easeFamily(fam);

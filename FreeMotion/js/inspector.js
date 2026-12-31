@@ -3825,6 +3825,7 @@ window.FM = window.FM || {};
     const card = el('div', 'ps2');
     card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Paste look');
     card.appendChild(el('div', 'ps2-grab'));
+    if (FM.sheetPull) FM.sheetPull(card, { close: () => close() });
     const head = el('div', 'ps2-head'), words = el('div', 'ps2-words'), sub = el('div', 'ps2-sub');
     words.appendChild(el('div', 'ps2-title', 'Paste look'));
     sub.append('From ', el('b', null, src.name || 'the copied layer'), ' onto ', el('b', null, target.name || 'this layer'));

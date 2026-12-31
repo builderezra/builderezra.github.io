@@ -616,6 +616,7 @@ window.FM = window.FM || {};
     root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Sound effects');
     const head = el('div', 'msx-head');
     head.appendChild(el('i', 'msx-grab'));
+    if (FM.sheetPull) FM.sheetPull(root, { close: () => close() });
     const title = el('span', 'msx-title', 'Sound effects');
     const count = el('small', 'msx-count', String(SFX.length));
     title.appendChild(count);
@@ -930,11 +931,6 @@ window.FM = window.FM || {};
     const onResize = () => { place(); segsAcross(); keepRoom(); };
 
     xBtn.addEventListener('click', () => close());
-    let pull = null;
-    head.addEventListener('pointerdown', e => { if (desk || e.target.closest('button, input')) return; pull = { id: e.pointerId, y: e.clientY }; try { head.setPointerCapture(e.pointerId); } catch (err) {} });
-    head.addEventListener('pointermove', e => { if (pull && e.pointerId === pull.id) root.style.transform = 'translateY(' + Math.max(0, e.clientY - pull.y) + 'px)'; });
-    const letGo = e => { if (!pull || e.pointerId !== pull.id) return; const dy = e.clientY - pull.y; pull = null; root.style.transform = ''; if (e.type === 'pointerup' && dy > 80) close(); };
-    head.addEventListener('pointerup', letGo); head.addEventListener('pointercancel', letGo);
     qBtn.addEventListener('click', () => {
       const on = !root.classList.contains('msx-finding');
       root.classList.toggle('msx-finding', on); qBtn.setAttribute('aria-expanded', on ? 'true' : 'false');

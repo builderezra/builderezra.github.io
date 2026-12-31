@@ -40,7 +40,7 @@ window.FM = window.FM || {};
       loupe.classList.add('on');
       if (buzz && was !== i && navigator.vibrate) { try { navigator.vibrate(4); } catch (e) {} }
     }
-    function pick(i) { FM.contextMenu.hide(true); it.onPick(cells[i]); }
+    function pick(i) { it.onPick(cells[i]); }
     const cellAt = ev => { const r = dots.getBoundingClientRect(); return Math.max(0, Math.min(cells.length - 1, Math.floor((ev.clientX - r.left) / (r.width / cells.length)))); };
     let down = false;
     row.addEventListener('pointerdown', ev => { down = true; ev.preventDefault(); try { row.setPointerCapture(ev.pointerId); } catch (e) {} place(cellAt(ev), true); });
@@ -104,6 +104,7 @@ window.FM = window.FM || {};
     menu = document.createElement('div'); menu.id = 'ctx-menu'; menu.className = 'hidden';
     menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Actions'); menu.tabIndex = -1;
     menu.addEventListener('pointerdown', () => { insidePointerUntil = performance.now() + 500; });
+    menu.addEventListener('pointerup', () => { insidePointerUntil = performance.now() + 500; });
     menu.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
         e.preventDefault(); e.stopPropagation(); FM.contextMenu.hide(true); return;
@@ -155,17 +156,20 @@ window.FM = window.FM || {};
           if (it.swatchLabel) { const lb = document.createElement('div'); lb.className = 'ctx-swatch-label'; lb.textContent = it.swatchLabel; menu.appendChild(lb); }
           const row = document.createElement('div'); row.className = 'ctx-swatches'; row.setAttribute('role', 'group');
           row.setAttribute('aria-label', it.swatchLabel || 'Colours');
-          const none = document.createElement('button'); none.className = 'ctx-swatch ctx-swatch-none'; none.textContent = '✕'; none.title = 'No fill';
+          const small = hex => String(hex || '').toLowerCase();
+          const mark = hex => Array.prototype.forEach.call(row.children, b => { const on = b.dataset.hex === small(hex); b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+          const none = document.createElement('button'); none.className = 'ctx-swatch ctx-swatch-none'; none.dataset.hex = ''; none.textContent = '✕'; none.title = 'No fill';
           emMark(none, 'nofill');
           none.setAttribute('role', 'menuitem'); none.setAttribute('aria-label', 'No fill'); none.tabIndex = -1;
-          none.addEventListener('click', () => { FM.contextMenu.hide(true); it.onPick(null); });
+          none.addEventListener('click', () => { it.onPick(null); mark(null); });
           row.appendChild(none);
           it.swatches.forEach(hex => {
-            const b = document.createElement('button'); b.className = 'ctx-swatch'; b.style.background = hex; b.title = hex;
+            const b = document.createElement('button'); b.className = 'ctx-swatch'; b.style.background = hex; b.title = hex; b.dataset.hex = small(hex);
             b.setAttribute('role', 'menuitem'); b.setAttribute('aria-label', hex); b.tabIndex = -1;
-            b.addEventListener('click', () => { FM.contextMenu.hide(true); it.onPick(hex); });
+            b.addEventListener('click', () => { it.onPick(hex); mark(hex); });
             row.appendChild(b);
           });
+          mark(it.current);
           menu.appendChild(row); return;
         }
         const b = document.createElement('div'); b.className = 'ctx-item' + (it.danger ? ' danger' : '') + (it.disabled ? ' disabled' : '');

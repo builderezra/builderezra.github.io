@@ -722,17 +722,59 @@ window.FM = window.FM || {};
     const said = 'Audio extracted to its own layer — original muted';
     if (FM.toast) FM.toast(FM.noDash ? FM.noDash(said, ', ') : said);
   };
-  FM.mediaInfoToast = function (layer) {
-    const m = FM.media.get(layer.id);
-    const parts = [];
-    if (m) {
-      if (m.width || m.height) parts.push(m.width + '×' + m.height);
-      if (m.duration) parts.push(m.duration.toFixed(2) + 's');
-      if (m.file && m.file.size) parts.push((m.file.size / 1048576).toFixed(1) + ' MB');
-      if (m.file && m.file.name) parts.push(m.file.name);
-    } else if (layer.type === 'shape') parts.push('Shape ' + (layer.shape || 'rect'), (layer.shapeW || 0) + '×' + (layer.shapeH || 0));
-    parts.push('clip ' + (layer.duration || 0).toFixed(2) + 's @ ' + (FM.scene.project.fps || 30) + 'fps');
-    if (FM.toast) FM.toast(parts.join('  ·  '), 5000);
+  FM.canvasSizeOf = function (layer) {
+    const m = /^(image|video)$/.test(layer.type) && !(FM.soundOnly && FM.soundOnly(layer)) ? FM.media.get(layer.id) : null;
+    if (!m || !(m.width > 0 && m.height > 0)) return null;
+    const c = FM.cropOf(layer, FM.time), onSide = FM.quarterOf(layer, FM.time, FM.scene) % 2;
+    return FM.fitProjectSize(onSide ? c.h : c.w, onSide ? c.w : c.h);
+  };
+  function fillFrame(l) {
+    const P = FM.scene.project, T = l.transform, moves = k => FM.isAnimated(T[k]);
+    ['scaleX', 'scaleY'].forEach(k => { if (!moves(k)) T[k] = 1; });
+    const as = more => FM.maskSpace(Object.assign({}, l, { behaviors: null, wiggle: null, _calm: true, transform: Object.assign({}, T, more) }), FM.time, FM.scene);
+    const S = as({ scale: 1 }), vals = moves('scale') ? T.scale.kf.map(k => k.v) : [T.scale], top = Math.max.apply(null, vals), rest = Math.min.apply(null, vals.filter(v => v >= top / 2));
+    if (!S) { if (!moves('scale')) T.scale = FM.newPlace(l).scale; return; }
+    const o = S.map([0, 0]), out = j => { const q = S.back([o[0] + P.width / 2, o[1] + j * P.height / 2]); return 2 * Math.max(Math.abs(q[0]) / S.w, Math.abs(q[1]) / S.h); }, full = Math.max(out(1), out(-1));
+    if (!(full > 0 && rest > 0)) return;
+    const grow = (k, mid) => { const f = v => mid + (v - mid) * full / rest; if (moves(k)) T[k].kf.forEach(q => { q.v = f(q.v); }); else T[k] = f(T[k]); };
+    grow('scale', 0);
+    if (!moves('scale')) T.scale = Math.round(T.scale * 1e9) / 1e9;
+    if (moves('x') || moves('y')) { const c = FM.newPlace(l); grow('x', c.x); grow('y', c.y); return; }
+    const mid = () => as({}).map([0, 0]), way = (k, p) => { T[k] += 1; const q = mid(); T[k] -= 1; return [q[0] - p[0], q[1] - p[1]]; };
+    for (let i = 0; i < 8; i++) {
+      const p = mid(), x = P.width / 2 - p[0], y = P.height / 2 - p[1], a = way('x', p), b = way('y', p), d = a[0] * b[1] - b[0] * a[1];
+      if (Math.abs(d) < 1e-9 || Math.hypot(x, y) < 1e-6) break;
+      T.x += (b[1] * x - b[0] * y) / d; T.y += (a[0] * y - a[1] * x) / d;
+    }
+    T.x = Math.round(T.x * 1e6) / 1e6; T.y = Math.round(T.y * 1e6) / 1e6;
+  }
+  function overFrame(q) {
+    const T = q.transform, P = FM.scene.project;
+    if (q.type !== 'shape' || q.shape !== 'rect' || q.parent || typeof q.shapeW !== 'number' || typeof q.shapeH !== 'number' || ['x', 'y', 'scale', 'scaleX', 'scaleY'].some(k => FM.isAnimated(T[k])) || ['z', 'rotation', 'rotationX', 'rotationY', 'skewX', 'skewY'].some(k => T[k])) return false;
+    const S = FM.maskSpace(q, FM.time, FM.scene);
+    return !!S && [[0, 0], [P.width, 0], [0, P.height], [P.width, P.height]].every(p => { const b = S.back(p); return Math.max(Math.abs(b[0]) / S.w, Math.abs(b[1]) / S.h) <= 0.501; });
+  }
+  function canvasTo(id, to) {
+    const l = FM.layerById(FM.scene, id), P = FM.scene.project, L = FM.scene.layers;
+    if (!l) return;
+    const near = (v, n, by) => typeof v === 'number' && Math.abs(v - n) <= by;
+    const asNew = L.filter(q => { if (q === l || q.parent || !/^(image|video)$/.test(q.type)) return false; const n = FM.newPlace(q), t = q.transform; return near(t.x, n.x, 0.5) && near(t.y, n.y, 0.5) && near(t.scale, n.scale, n.scale * 0.002); });
+    const kx = to.w / P.width, ky = to.h / P.height, over = L.filter(overFrame).map(q => ({ q: q, w: q.shapeW * kx, h: q.shapeH * ky, at: { x: q.transform.x * kx, y: q.transform.y * ky, scale: q.transform.scale } }));
+    FM.rescaleProjectContents(L, P.width, P.height, to.w, to.h);
+    P.width = to.w; P.height = to.h; P.sizePicked = true;
+    over.forEach(o => { o.q.shapeW = o.w; o.q.shapeH = o.h; Object.assign(o.q.transform, o.at); });
+    asNew.forEach(q => { Object.assign(q.transform, FM.newPlace(q)); });
+    fillFrame(l);
+    FM.resizeCanvas(); FM.refreshAll(); if (FM.history) FM.history.commit();
+    if (FM.toast) FM.toast('Canvas set to ' + to.w + ' × ' + to.h);
+  }
+  FM.canvasToLayer = function (layer) {
+    const to = FM.canvasSizeOf(layer), CL = FM.collab, id = layer.id;
+    if (!to || FM.lockedNo(layer) || (CL && CL.active && CL.readOnly && CL.readOnly())) return;
+    if (!(CL && CL.othersHere && CL.othersHere() && FM.ask)) { canvasTo(id, to); return; }
+    FM.ask({ title: 'Change the canvas for everyone?', ok: 'Change it',
+      message: 'This changes the canvas to ' + to.w + ' × ' + to.h + ' for everyone in this project, not only for you.' })
+      .then(yes => { if (yes) canvasTo(id, to); });
   };
   FM.convertToOutline = function (layer) {
     if (layer.type !== 'shape') return;
@@ -780,7 +822,6 @@ window.FM = window.FM || {};
     if (hex == null) delete layer.labelColor; else layer.labelColor = hex;
     if (FM.timeline) FM.timeline.rebuild();
     if (FM.history) FM.history.commit();
-    if (FM.toast) FM.toast(hex ? 'Layer tagged' : 'Tag cleared', 900);
   };
   FM.openParentPicker = function (layer, x, y, at) {
     if (FM.lockedNo(FM.heldAround(layer))) return;
@@ -5260,8 +5301,10 @@ window.FM = window.FM || {};
         } });
       }
       if (sel.type === 'video' && !snd) items.push({ label: 'Extract Audio', disabled: lk, action: () => FM.extractAudio(sel) });
-      if (FM.media && FM.media.get && FM.media.get(sel.id)) items.push({ label: 'Media Info', action: () => FM.mediaInfoToast(sel) });
-      items.push({ swatchLabel: 'Layer Colour Tag', swatches: ['#ff2d1e', '#e0245e', '#ff8b3d', '#ffd93d', '#2bd9c7', '#3d7bff', '#9b5cff'], current: sel.labelColor || null, onPick: (hex) => FM.setLayerLabel(sel, hex) });
+      const cs = FM.canvasSizeOf(sel), CL = FM.collab;
+      if (cs) items.push({ label: 'Set Canvas to ' + cs.w + ' × ' + cs.h, disabled: lk || (cs.w === FM.scene.project.width && cs.h === FM.scene.project.height) || !!(CL && CL.active && CL.readOnly && CL.readOnly()), action: () => FM.canvasToLayer(sel) });
+      if (FM.media && FM.media.get && FM.media.get(sel.id)) items.push({ label: 'Media Info', action: () => FM.mediaInfo.show(sel) });
+      items.push({ swatchLabel: 'Layer Colour Tag', swatches: ['#ff2d1e', '#e0245e', '#ff8b3d', '#ffd93d', '#2bd9c7', '#3d7bff', '#9b5cff'], current: sel.labelColor || null, onPick: (hex) => FM.setLayerLabel(FM.layerById(FM.scene, sel.id) || sel, hex) });
       return items;
     };
     FM.cogTurn = function (btn) {
@@ -6343,6 +6386,7 @@ window.FM = window.FM || {};
           if (b && b.focus) { try { b.focus({ preventScroll: true }); } catch (e) {} }
         };
         const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        if (!reduce && FM._fc3Turn && cvDialog.classList.contains('fc3')) { FM._fc3Turn(to === 'none', () => { cvPairApply(to); cvPairSettle(); cvAim(); refocus(); }); return; }
         if (reduce || !cvCard || !cvFr || !cvCard.animate) { cvPairApply(to); cvPairSettle(); cvAim(); refocus(); return; }
         const KEY = new Map([[cvCard, 'canvas'], [cvFr, 'friends']]); if (cvEd) KEY.set(cvEd, 'editor'); if (cvApp) KEY.set(cvApp, 'app');
         const blocks = [cvCard, cvFr, cvEd, cvApp].filter(Boolean);
@@ -6458,6 +6502,7 @@ window.FM = window.FM || {};
         cvPlace(o.from || (FM.settings && FM.settings.lastCanvasOpener) || document.getElementById('btn-settings'));
         cvWatchWidth(true);
         cvRoleNote();
+        if (FM._fc3Here) FM._fc3Here();
         cvDialog.classList.remove('cv-leaving');
         cvDialog.classList.remove('hidden');
         cvStagger();
@@ -6478,6 +6523,7 @@ window.FM = window.FM || {};
         FM.modalFocus(cvDialog, null);
       };
       FM.closeCanvasDialog = cvClose;
+      const cvAway = () => { if (FM._fc3Leave) FM._fc3Leave(cvClose); else cvClose(); };
       let cvStaggerN = 0;
       const cvStagger = (leaving) => {
         const up = document.body.classList.contains('cv-anchored') && document.body.classList.contains('cv-up');
@@ -6552,7 +6598,7 @@ window.FM = window.FM || {};
       cvDialog.addEventListener('click', (e) => {
         const began = cvDownOnScrim; cvDownOnScrim = false;
         if (e.target !== cvDialog || !began) return;
-        cvClose();
+        cvAway();
       });
       document.getElementById('cv-cancel').addEventListener('click', () => cvClose());
       let cvPicked = false;
@@ -6579,7 +6625,7 @@ window.FM = window.FM || {};
         if (kept && (s.w !== P0w || s.h !== P0h)) kept();
         resizeCanvas(); refreshAll();
         if (FM.history) FM.history.commit();
-        cvClose();
+        cvAway();
       };
       document.getElementById('cv-go').addEventListener('click', () => {
         const s = cvCompute(); s.picked = cvPicked;
@@ -6603,7 +6649,7 @@ window.FM = window.FM || {};
       const fc3Cog = () => ['m-settings', 'btn-settings'].map(id => document.getElementById(id)).find(b => b && b.getClientRects().length) || null;
       const fc3Done = document.createElement('button');
       fc3Done.type = 'button'; fc3Done.id = 'fc3-done'; fc3Done.className = 'btn btn-accent'; fc3Done.textContent = 'Done';
-      fc3Done.addEventListener('click', () => { if (FM.closeCanvasDialog) FM.closeCanvasDialog(); });
+      fc3Done.addEventListener('click', () => { if (FM.closeCanvasDialog) fc3Down(FM.closeCanvasDialog); });
       const fc3Pv = document.createElement('div'); fc3Pv.id = 'fc3-pv'; fc3Pv.setAttribute('aria-hidden', 'true'); fc3Pv.hidden = true;
       const fc3CanvasUp = () => { const b = document.getElementById('cv-mini-exp'); return !cvDialog.classList.contains('cv-none') && !!(b && b.getAttribute('aria-expanded') === 'true'); };
       const fc3Pend = () => { const m = /(\d+)\s*\D\s*(\d+)/.exec((document.getElementById('cv-size') || {}).textContent || ''); return m ? { w: +m[1], h: +m[2] } : null; };
@@ -6673,6 +6719,29 @@ window.FM = window.FM || {};
         }
         fc3Was = now;
       };
+      let fc3Stop = null;
+      const fc3Calm = () => !cvDialog.animate || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      const fc3Play = (frames, ms, then) => {
+        const a = cvDialog.animate(frames, { duration: ms, easing: 'ease-in', fill: 'forwards' }); let done = false;
+        const end = go => { if (done) return; done = true; fc3Stop = null; if (go && !cvDialog.classList.contains('hidden')) then(); a.cancel(); };
+        fc3Stop = () => end(false); a.finished.then(() => end(true), () => end(true)); setTimeout(() => end(true), ms + 120);
+      };
+      const fc3Down = then => {
+        if (fc3Stop) return;
+        if (fc3Calm() || cvDialog.classList.contains('hidden') || !cvDialog.classList.contains('fc3') || cvDialog.classList.contains('cv-none')) { then(); return; }
+        const down = window.innerHeight - (parseFloat(cvDialog.style.getPropertyValue('--fc3-page')) || window.innerHeight * .45);
+        fc3Play([{ transform: 'none' }, { transform: 'translateY(' + Math.max(0, Math.round(down)) + 'px)' }], 190, then);
+      };
+      const fc3In = ms => { if (!fc3Calm()) cvDialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'ease-out' }); };
+      FM._fc3Turn = (menu, change) => { if (!menu) { if (!fc3Stop) change(); return; } fc3Down(() => { change(); fc3In(140); }); };
+      FM._fc3Leave = close => fc3Down(close);
+      FM._fc3Here = () => { if (fc3Stop) fc3Stop(); };
+      const rowsLeave = FM._cvLeave;
+      FM._cvLeave = () => {
+        if (fc3Stop || fc3Calm() || !cvDialog.classList.contains('fc3') || cvDialog.classList.contains('hidden')) { if (rowsLeave) rowsLeave(); return; }
+        cvDialog.classList.add('cv-leaving');
+        fc3Play([{ opacity: 1 }, { opacity: 0 }], 140, () => { cvDialog.classList.remove('cv-leaving'); FM.closeCanvasDialog(); });
+      };
       const fitRow = document.getElementById('cv-scale-row'), fitBox = document.getElementById('cv-scale'), fitSw = document.createElement('span');
       fitSw.className = 'set-switch'; fitSw.setAttribute('aria-hidden', 'true'); fitSw.appendChild(document.createElement('span')).className = 'set-knob';
       const fitSync = () => {
@@ -6695,6 +6764,7 @@ window.FM = window.FM || {};
         const open = !cvDialog.classList.contains('hidden'), on = fc3On(), lk = !!(FM.newLook && FM.newLook.on && FM.newLook.on());
         ['cv-mini-exp', 'cv-fr-exp', 'cv-ed-what'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.toggle('is-open', lk && b.getAttribute('aria-expanded') === 'true'); });
         fitSync(); fc3Order(on);
+        if (open && cvDialog.classList.contains('fc3') !== on) fc3In(200);
         cvDialog.classList.toggle('fc3', on);
         document.body.classList.toggle('fc3-up', on && open);
         fc3ChipsOn(on && open);
@@ -6717,10 +6787,17 @@ window.FM = window.FM || {};
       if (fc3Mq) { if (fc3Mq.addEventListener) fc3Mq.addEventListener('change', fc3Sync); else if (fc3Mq.addListener) fc3Mq.addListener(fc3Sync); }
       window.addEventListener('resize', () => { if (cvDialog.classList.contains('fc3') && !cvDialog.classList.contains('hidden')) fc3Place(); });
       ['cv-mini-exp', 'cv-fr-exp'].forEach(id => { const b = document.getElementById(id); if (b) new MutationObserver(fc3Sync).observe(b, { attributes: true, attributeFilter: ['aria-expanded'] }); });
+      if (FM.sheetPull) FM.sheetPull(cvDialog, {
+        sheet: () => { const b = cvDialog.querySelector('.cv-mini-exp.is-open'); let n = b; while (n && n.parentElement !== cvDialog) n = n.parentElement; return n; },
+        move: () => cvDialog,
+        can: () => cvDialog.classList.contains('fc3') && !cvDialog.classList.contains('hidden') && !cvDialog.classList.contains('cv-none'),
+        close: () => FM.closeCanvasDialog(),
+      });
       { const sz = document.getElementById('cv-size'); if (sz) new MutationObserver(() => { if (cvDialog.classList.contains('fc3') && !cvDialog.classList.contains('hidden')) fc3Place(); }).observe(sz, { childList: true, characterData: true, subtree: true }); }
       fc3Sync();
     }
     document.getElementById('exp-cancel').addEventListener('click', hideExportDialog);
+    { const c = document.querySelector('#export-dialog .export-card'); if (c && FM.sheetPull) FM.sheetPull(c, { can: () => !!c.closest('[data-n-full]') && !FM._exporting, close: () => document.getElementById('exp-cancel').click() }); }
     document.getElementById('exp-go').addEventListener('click', runExport);
     { const ef = document.getElementById('exp-format'); if (ef) ef.addEventListener('change', syncExportFormat); }
     document.getElementById('export-cancel').addEventListener('click', () => { FM._exportCancel = true; });
@@ -6973,6 +7050,7 @@ window.FM = window.FM || {};
         ' .np-fn4p,' +
         ' #topbar, #topbar-m, .sb-handle, button, input, select, textarea, label, a, option, [contenteditable],' +
         ' #ed-overlay, #ed-bar, #crop-overlay, #crop-bar, #touchup-overlay, #touchup-bar, #fd-overlay,' +
+        ' .media-info,' +
         ' #shape-dots,' +
         ' #sm-marks,' +
         ' #pe-overlay, #pe-bar,' +

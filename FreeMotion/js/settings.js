@@ -279,6 +279,7 @@ window.FM = window.FM || {};
 
     const head = el('div', 'set-head');
     head.appendChild(el('div', 'set-title', 'Settings'));
+    if (FM.sheetPull) FM.sheetPull(panel, { can: () => panel.classList.contains('set-ix-on'), close: () => FM.settings.close() });
     const close = el('button', 'set-close', '✕');
     close.type = 'button'; close.setAttribute('aria-label', 'Close settings');
     if (FM.drawnX) FM.drawnX(close, 28);
@@ -1131,6 +1132,7 @@ window.FM = window.FM || {};
     sh.append(top, el('h2', 'set-ksheet-title', 'Your Anthropic key'), ks);
     scrim.appendChild(sh);
     const vv = window.visualViewport;
+    if (FM.sheetPull) FM.sheetPull(sh, { close: () => shut(true) });
     const lift = () => { if (vv) sh.style.setProperty('--ks-kb', Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) + 'px'); };
     const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(true); } };
     const wide = window.matchMedia ? window.matchMedia('(min-width: 701px)') : null;

@@ -17790,13 +17790,14 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     });
     if (total <= 0) return subs;
     const from = a * total, to = b * total;
+    if (!(to > from)) return [];
     const lerp = (p1, p2, f) => [p1[0] + (p2[0] - p1[0]) * f, p1[1] + (p2[1] - p1[1]) * f];
 
     const out = [];
     let walked = 0;
     for (let s = 0; s < subs.length; s++) {
       const pts = subs[s], seg = lens[s];
-      let run = [];
+      let run = [], last = 0;
       for (let i = 0; i < seg.length; i++) {
         const segStart = walked, segEnd = walked + seg[i];
         walked = segEnd;
@@ -17805,11 +17806,11 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         const f0 = Math.max(0, (from - segStart) / seg[i]);
         const f1 = Math.min(1, (to - segStart) / seg[i]);
         const p1 = pts[i], p2 = pts[i + 1];
-        if (!run.length) run.push(f0 <= 0 ? [p1[0], p1[1], p1[2]] : lerp(p1, p2, f0));
-        run.push(f1 >= 1 ? [p2[0], p2[1], p2[2]] : lerp(p1, p2, f1));
-        if (f1 < 1) { if (run.length >= 2) { out.push(run); if (srcOf) srcOf.push(s); } run = []; }
+        if (!run.length) { run.push(f0 <= 0 ? [p1[0], p1[1], p1[2]] : lerp(p1, p2, f0)); run.cut = i > 0 || f0 > 0 ? 1 : 0; }
+        run.push(f1 >= 1 ? [p2[0], p2[1], p2[2]] : lerp(p1, p2, f1)); last = i + 1;
+        if (f1 < 1) { run.cut |= 2; if (run.length >= 2) { out.push(run); if (srcOf) srcOf.push(s); } run = []; }
       }
-      if (run.length >= 2) { out.push(run); if (srcOf) srcOf.push(s); }
+      if (run.length >= 2) { if (last < seg.length) run.cut |= 2; out.push(run); if (srcOf) srcOf.push(s); }
     }
     out.forEach(run => { if (run[0]) run[0] = [run[0][0], run[0][1]]; const e = run[run.length - 1]; if (e) run[run.length - 1] = [e[0], e[1]]; });
     return out;
@@ -18069,6 +18070,40 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     try { if (calls) calls.forEach(c => M[c[0]].apply(M, c[1])); else FM.traceShapePath(M, layer, ox, oy, sw, sh, t); } catch (e) { return 0; }
     return isFinite(L) ? L : 0;
   }
+  const bezAt = (A, u) => { const m = 1 - u; return m * m * m * A[0] + 3 * m * m * u * A[1] + 3 * m * u * u * A[2] + u * u * u * A[3]; };
+  const bezArm = (A, u) => { const m = 1 - u; return m * m * (A[1] - A[0]) + 2 * m * u * (A[2] - A[1]) + u * u * (A[3] - A[2]); };
+  function linePart(trace, L, at, vis, ends) {
+    const calls = [], cuts = [], from = ((at % L) + L) % L; let cx = 0, cy = 0, d = 0, on = false;
+    const lift = () => { if (on && ends) cuts.push([cx, cy]); on = false; d = 0; };
+    const walk = (X, Y, n) => {
+      const spot = u => [bezAt(X, u), bezAt(Y, u)], was = on, cum = [0]; let x = cx, y = cy, joined = false;
+      for (let i = 1; i <= n; i++) { const a = bezAt(X, i / n), b = bezAt(Y, i / n); cum.push(cum[i - 1] + Math.hypot(a - x, b - y)); x = a; y = b; }
+      cx = x; cy = y; const len = cum[n]; if (!(len > 1e-6)) return;
+      const share = s => { let i = 1; while (i < n && cum[i] < s) i++; return (i - 1 + (s - cum[i - 1]) / (cum[i] - cum[i - 1])) / n; };
+      on = false;
+      [from - L, from].forEach(w => {
+        const a = Math.max(0, w - d), b = Math.min(len, w + vis - d); if (!(b - a > 1e-6)) return;
+        const u = a > 1e-6 ? share(a) : 0, v = b < len - 1e-6 ? share(b) : 1, k = v - u, p = spot(u), q = spot(v);
+        if (was && !u) joined = true; else { calls.push(['moveTo', p]); if (u || d || ends) cuts.push(p); }
+        calls.push(n === 1 ? ['lineTo', q] : ['bezierCurveTo', [p[0] + bezArm(X, u) * k, p[1] + bezArm(Y, u) * k, q[0] - bezArm(X, v) * k, q[1] - bezArm(Y, v) * k, q[0], q[1]]]);
+        if (v < 1) cuts.push(q); else on = true;
+      });
+      if (was && !joined) cuts.push(spot(0));
+      d += len;
+    };
+    const g = {
+      beginPath() {},
+      moveTo(x, y) { lift(); cx = x; cy = y; },
+      lineTo(x, y) { walk([cx, (2 * cx + x) / 3, (cx + 2 * x) / 3, x], [cy, (2 * cy + y) / 3, (cy + 2 * y) / 3, y], 1); },
+      bezierCurveTo(x1, y1, x2, y2, x, y) { walk([cx, x1, x2, x], [cy, y1, y2, y], 16); },
+      ellipse(x, y, rx, ry, rot, a0, a1) {
+        const h = (a1 - a0) / 16, k = Math.tan(h / 4) * 4 / 3; g.moveTo(x + rx * Math.cos(a0), y + ry * Math.sin(a0));
+        for (let i = 1; i <= 16; i++) { const b = a0 + h * i, a = b - h, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b); g.bezierCurveTo(x + rx * (ca - k * sa), y + ry * (sa + k * ca), x + rx * (cb + k * sb), y + ry * (sb - k * cb), x + rx * cb, y + ry * sb); }
+      },
+    };
+    trace(g); lift(); return { calls: calls, cuts: cuts };
+  }
+  FM._linePart = linePart;
   function safeDash(pat) {
     if (!pat || !pat.length) return null;
     let allZero = true;
@@ -19008,7 +19043,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const sw = layer.shapeW || 400, sh = layer.shapeH || 300;
       const ox = -sw * anchorX(tr), oy = -sh * anchorY(tr);
       const stk = layer.stroke;
-      let strokeDash = null, strokeDashOff = 0, skipStroke = false, trimParts = null;
+      let strokeDash = null, strokeDashOff = 0, skipStroke = false, trimParts = null, trimWin = null;
       const _trim = layer.trimPath;
       if (_trim && _trim.enabled) {
         const L = shapeOutlineLenPx(layer, ox, oy, sw, sh, t);
@@ -19023,6 +19058,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
             strokeDash = safeDash([vis, L - vis]);
             strokeDashOff = -((s + offN) * L);
             if (!isFinite(strokeDashOff)) strokeDashOff = 0;
+            trimWin = { L: L, at: -strokeDashOff, vis: vis };
             const parts = layer.shape === 'path' && layer.closed === false ? [] : outlineParts(layer, ox, oy, sw, sh, t);
             if (parts.length > 1) trimParts = parts.map(c => { const l = shapeOutlineLenPx(layer, ox, oy, sw, sh, t, c), at = -((s + offN) * l); return { calls: c, dash: safeDash([frac * l, l - frac * l]), off: isFinite(at) ? at : 0 }; });
           }
@@ -19067,16 +19103,31 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         const aX = anchorX(_rep), aY = anchorY(_rep);
         pvx = ox + aX * sw; pvy = oy + aY * sh;
       }
+      const partOf = [];
+      const lineShown = (run, i) => {
+        if (strokeDash) return;
+        if (!partOf[i]) {
+          const subs = run ? run.subs : layer.shape === 'path' ? FM.trimSubs(FM.evalShapeSubs(layer, t), layer, t) : [], cuts = [];
+          subs.forEach(p => { if (p.cut & 1) cuts.push(p[0]); if (p.cut & 2) cuts.push(p[p.length - 1]); });
+          partOf[i] = trimWin ? linePart(g => { if (run) traceBrushRun(g, run, ox, oy, sw, sh); else FM.traceShapePath(g, layer, ox, oy, sw, sh, t); }, trimWin.L, trimWin.at, trimWin.vis, cuts.length > 0)
+            : { cuts: cuts.map(p => [ox + p[0] * sw, oy + p[1] * sh]) };
+        }
+        const part = partOf[i];
+        if (part.calls) { ctx.beginPath(); part.calls.forEach(c => ctx[c[0]].apply(ctx, c[1])); }
+        part.cuts.forEach(p => { ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0] + 0.01, p[1]); });
+      };
       const drawUnit = () => {
         const mode = FM.traceShapePath(ctx, layer, ox, oy, sw, sh, t);
         if (mode === 'stroke') {
           if (skipStroke) return;
+          if (trimWin) strokeDash = null;
           const lw = (stk && stk.width != null) ? (FM.evalProp(stk.width, t) || 8) : 8;
           const lineCol = FM.evalProp(layer.fill, t) || '#ffffff';
           const runs = FM.pathBrushRuns(layer, t);
+          if (!runs) lineShown(null, 0);
           const eachRun = (paint) => {
             if (!runs) { paint(lineCol, lw); return; }
-            runs.forEach(r => { traceBrushRun(ctx, r, ox, oy, sw, sh); paint(r.c || lineCol, r.w != null ? r.w : lw); });
+            runs.forEach((r, i) => { traceBrushRun(ctx, r, ox, oy, sw, sh); lineShown(r, i); paint(r.c || lineCol, r.w != null ? r.w : lw); });
           };
           if (stk && stk.enabled && stk.color != null) {
             const bcol = FM.evalProp(stk.color, t) || '#fff';

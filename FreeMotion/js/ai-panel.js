@@ -39,7 +39,7 @@ window.FM = window.FM || {};
     grab.appendChild(el('span', 'grab-bar'));
     grab.addEventListener('click', hide);
     panelEl.appendChild(grab);
-
+    if (FM.sheetPull) FM.sheetPull(panelEl, { open: function () { return panelEl.classList.contains('open'); }, close: hide });
     var head = el('div', 'ai-head');
     var titleWrap = el('div', 'ai-title');
     { const sp = el('span', 'ai-spark'); sp.innerHTML = '<svg class="ai-spark-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 5.5c.7 4.3 2.7 6.3 7 7-4.3.7-6.3 2.7-7 7-.7-4.3-2.7-6.3-7-7 4.3-.7 6.3-2.7 7-7z"/><path d="M18.5 2.8c.25 1.4.9 2.05 2.3 2.3-1.4.25-2.05.9-2.3 2.3-.25-1.4-.9-2.05-2.3-2.3 1.4-.25 2.05-.9 2.3-2.3z"/></svg>'; titleWrap.appendChild(sp); }

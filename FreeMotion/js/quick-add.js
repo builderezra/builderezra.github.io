@@ -28,12 +28,18 @@
       svg: '<path d="M3.9 8.7H7.2L12.5 4.2V19.8L7.2 15.3H3.9A1.5 1.5 0 0 1 2.4 13.8V10.2A1.5 1.5 0 0 1 3.9 8.7Z"/>' + line('M15.5 9A4.4 4.4 0 0 1 15.5 15M18.3 6A8.7 8.7 0 0 1 18.3 18', 2.1) },
     { key: 'voice', name: 'Voice', said: 'Record your voice', tab: 'audio', tile: 'Record voice…',
       svg: '<rect x="8.1" y="2.2" width="7.8" height="12" rx="3.9"/>' + line('M4.9 11.3A7.1 7.1 0 0 0 19.1 11.3M12 18.6V21.4M8.6 21.6H15.4', 2.1) },
+    { key: 'ask', name: 'Ask & edit', said: 'Ask & edit', tab: 'media', tile: 'Ask & edit',
+      svg: fill('M12 3.7C6.6 3.7 2.3 7.1 2.3 11.5C2.3 13.6 3.3 15.5 4.9 16.8L4 20.8L8.3 18.9C9.5 19.2 10.7 19.3 12 19.3C17.4 19.3 21.7 15.9 21.7 11.5C21.7 7.1 17.4 3.7 12 3.7ZM6.5 11.5A1.35 1.35 0 1 0 9.2 11.5A1.35 1.35 0 1 0 6.5 11.5ZM10.65 11.5A1.35 1.35 0 1 0 13.35 11.5A1.35 1.35 0 1 0 10.65 11.5ZM14.8 11.5A1.35 1.35 0 1 0 17.5 11.5A1.35 1.35 0 1 0 14.8 11.5Z') },
     { key: 'paste', name: 'Paste', said: 'Paste', run: paste, off: () => !(FM.clipboard && FM.clipboard.length),
       svg: fill('M5.6 4.1H6.9V6.4A2 2 0 0 0 8.9 8.4H15.1A2 2 0 0 0 17.1 6.4V4.1H18.4A2 2 0 0 1 20.4 6.1V19.7A2 2 0 0 1 18.4 21.7H5.6A2 2 0 0 1 3.6 19.7V6.1A2 2 0 0 1 5.6 4.1ZM7.3 11.6V13.6H16.7V11.6ZM7.3 15.5V17.5H13.3V15.5Z') + '<path d="M9.7 2H14.3A1.3 1.3 0 0 1 15.6 3.3V5.6A1.3 1.3 0 0 1 14.3 6.9H9.7A1.3 1.3 0 0 1 8.4 5.6V3.3A1.3 1.3 0 0 1 9.7 2Z"/>' },
     { key: 'square', name: 'Square', said: 'Add a square', tab: 'shape', tile: 'Square', svg: '<rect x="3.4" y="3.4" width="17.2" height="17.2" rx="2.6"/>' },
     { key: 'circle', name: 'Circle', said: 'Add a circle', tab: 'shape', tile: 'Ellipse', svg: '<circle cx="12" cy="12" r="9.2"/>' },
     { key: 'star', name: 'Star', said: 'Add a star', tab: 'shape', tile: 'Star', svg: soft('M12 3L14.7 8.9L21.1 9.7L16.4 14.1L17.6 20.4L12 17.3L6.4 20.4L7.6 14.1L2.9 9.7L9.3 8.9Z') },
     { key: 'arrow', name: 'Arrow', said: 'Add an arrow', tab: 'shape', tile: 'Arrow', svg: soft('M3.3 9.4H12.3V4.9L20.7 12L12.3 19.1V14.6H3.3Z') },
+    { key: 'triangle', name: 'Triangle', said: 'Add a triangle', tab: 'shape', tile: 'Triangle', svg: soft('M12 4L20.8 19.4H3.2Z') },
+    { key: 'heart', name: 'Heart', said: 'Add a heart', tab: 'shape', tile: 'Heart', svg: soft('M12 20.1C7.4 16.8 3.5 13.5 3.5 9.3C3.5 6.5 5.6 4.6 8 4.6C9.7 4.6 11.2 5.5 12 7.1C12.8 5.5 14.3 4.6 16 4.6C18.4 4.6 20.5 6.5 20.5 9.3C20.5 13.5 16.6 16.8 12 20.1Z') },
+    { key: 'line', name: 'Line', said: 'Add a line', tab: 'shape', tile: 'Line', svg: line('M4.4 19.6L19.6 4.4', 3) },
+    { key: 'import', name: 'Import audio', said: 'Import audio', tab: 'audio', tile: 'Import audio', svg: line('M12 3.2V13.6M7.5 9.3L12 13.8L16.5 9.3', 2.4) + line('M3.5 14.6V18.3A2.3 2.3 0 0 0 5.8 20.6H18.2A2.3 2.3 0 0 0 20.5 18.3V14.6', 2.4) },
   ];
   const START = ['media', 'text', 'shape', 'sound'], SLOTS = START.length;
   function thing(key) {

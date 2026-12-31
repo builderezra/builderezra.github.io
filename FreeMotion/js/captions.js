@@ -135,6 +135,14 @@ window.FM = window.FM || {};
       C.normalize(layer);
       return layer.captions.indexOf(nc);
     },
+    closeGaps(layer, look) {
+      const dur = layer && layer.duration > 0 ? layer.duration : Infinity; let n = 0, to = -Infinity, last = null;
+      C.cues(layer).filter(c => c.end > 0 && c.start < dur).sort((a, b) => a.start - b.start || a.end - b.end).forEach(c => {
+        if (last && c.start - to > 1e-6) { n++; to = c.start; if (!look) last.end = c.start; }
+        if (c.end > to) { to = c.end; last = c; }
+      });
+      return n;
+    },
     makeTrack(layer) {
       const dur = layer.duration > 0 ? layer.duration : DEFAULT_CUE;
       layer.captions = [{ start: 0, end: Math.min(DEFAULT_CUE, dur), text: layer.text || '' }];
@@ -387,6 +395,13 @@ window.FM = window.FM || {};
         refreshAll(container, layer); commitH();
       });
       container.appendChild(add);
+      if (layer.captions.length > 1 && FM.fullEditor()) {
+        const close = el('button', 'btn cap-close'); close.type = 'button'; close.disabled = !C.closeGaps(layer, true);
+        close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 5v14M20.5 5v14M6.5 12h4M8.4 9.6l2.4 2.4-2.4 2.4M17.5 12h-4M15.6 9.6 13.2 12l2.4 2.4"/></svg>';
+        close.appendChild(el('span', '', 'Close gaps'));
+        close.addEventListener('click', () => { if (C.closeGaps(layer)) { refreshAll(container, layer); commitH(); } });
+        container.appendChild(close);
+      }
     },
     detectRow(layer, rerender) {
       const wrap = el('div', 'cap-detect');

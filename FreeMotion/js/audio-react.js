@@ -674,6 +674,7 @@ window.FM = window.FM || {};
     root.appendChild(card);
     const head = ar2El('div', 'ar2-head');
     head.appendChild(ar2El('i', 'ar2-grab'));
+    if (FM.sheetPull) FM.sheetPull(card, { close: () => closeSheet(root) });
     head.appendChild(ar2El('span', 'ar2-title', 'Audio → keyframes'));
     const src = ar2El('span', 'ar2-src');
     const srcDot = ar2El('i');

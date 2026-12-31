@@ -1861,6 +1861,10 @@ html.fm-classic-sb #timeline:has(.tl-addrow--empty)::-webkit-scrollbar { display
 .cap-del { flex: 0 0 auto; width: 30px; height: 34px; background: transparent; border: 1px solid var(--line); color: var(--text-dim); border-radius: 6px; cursor: pointer; font-size: 11px; }
 .cap-del:hover { color: #ff6b6b; border-color: #ff6b6b; }
 .cap-add, .cap-make { margin-top: 9px; width: 100%; justify-content: center; }
+.cap-close { margin-top: 7px; width: 100%; justify-content: center; }
+.cap-close > svg { flex: none; width: 18px; height: 18px; }
+.cap-close:disabled { opacity: .45; cursor: default; }
+@media (max-width: 700px) { [data-pull], [data-pull] * { overscroll-behavior-y: none !important; } }
 .cap-detect { display: flex; gap: 6px; align-items: center; margin-top: 9px; }
 .fx-cue { display: contents; }
 .fx-cue-head { margin: 12px 0 6px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: var(--text-dim); border-top: 1px solid var(--line); padding-top: 10px; }
@@ -1896,6 +1900,16 @@ html.fm-classic-sb #timeline:has(.tl-addrow--empty)::-webkit-scrollbar { display
 .cap-cue.live .cap-cue-grip.r { background: linear-gradient(to left, rgba(255,255,255,.18), rgba(255,255,255,0)); }
 .cap-cue-grip:hover { background: rgba(255,255,255,.35); }
 .cap-cue-grip:hover::before { opacity: 1; }
+.cap-cue-grip.l { border-radius: 3px 0 0 3px; } .cap-cue-grip.r { border-radius: 0 3px 3px 0; }
+.cap-cue.held { outline: 2px solid var(--accent); outline-offset: -1px; }
+.cap-cue.cap-cue--wide > .cap-cue-grip.armed { background: var(--accent); }
+.cap-cue.cap-cue--wide > .cap-cue-grip.armed::before { opacity: 1; border-color: #06212a; }
+@media (max-width: 700px), (hover: none), (pointer: coarse) {
+  .cap-cue--wide.live { overflow: visible; z-index: 4; }
+  .cap-cue--wide.live > .cap-cue-grip::after { content: ''; position: absolute; top: -8px; bottom: -8px; }
+  .cap-cue--wide.live > .cap-cue-grip.l::after { left: -16px; right: calc(var(--in, 0px) * -1); }
+  .cap-cue--wide.live > .cap-cue-grip.r::after { right: -16px; left: calc(var(--in, 0px) * -1); }
+}
 .te-cue-nav { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .te-cue-btn { min-width: 38px; height: 34px; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; font-size: 15px; cursor: pointer; }
 .te-cue-btn:active { background: var(--line); }
@@ -3363,6 +3377,7 @@ body.drawing #canvas-wrap { max-width: 96%; max-height: 100%; }
 .ctx-swatch { width: 26px; height: 26px; border-radius: 7px; border: 1px solid rgba(255,255,255,.14); cursor: pointer; padding: 0; }
 .ctx-swatch:hover { transform: scale(1.12); }
 .ctx-swatch-none { background: var(--panel-2); color: var(--text-faint); font-size: 13px; line-height: 1; }
+.ctx-swatch.on { box-shadow: 0 0 0 2px var(--panel-2), 0 0 0 4px var(--text); }
 #btn-parent.active, #m-dup.active { color: var(--accent); }
 .th-stripe { position: absolute; left: 0; top: 3px; bottom: 3px; width: 3px; border-radius: 0 2px 2px 0; transition: opacity .15s; pointer-events: none; }
 .ctx-swatch-label { font-size: 11px; color: var(--text-faint); padding: 6px 12px 2px; }
@@ -5998,6 +6013,25 @@ body.group-editing .track-head.in-group { padding-left: 8px; }
   .collab-knock { left: auto; right: 12px; top: 12px; width: 320px; }
   .collab-media { left: auto; right: 12px; bottom: 12px; width: 300px; }
 }
+.media-info { --mi-top: 8px; position: absolute; top: var(--mi-top); right: 8px; z-index: 39; box-sizing: border-box; width: max-content; min-width: 176px; max-width: min(256px, calc(100% - 16px));
+  max-height: calc(100% - var(--mi-top) - 8px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 11px; border: 1px solid var(--line); border-radius: 12px; outline: none;
+  background: var(--panel); box-shadow: 0 10px 26px rgba(0, 0, 0, .45); color: var(--text); font-size: 12px; line-height: 1.35; }
+#view-bar:not(.hidden) ~ .media-info { right: calc(54px + env(safe-area-inset-right, 0px)); }
+@media (max-width: 700px) { #stage:has(> :is(.collab-live, .collab-cmt)) > .media-info { --mi-top: 42px; } }
+#stage:has(> #collab-banner) > .media-info { --mi-top: 44px; }
+body.lib-edit #stage > .media-info { --mi-top: 54px; }
+#stage:has(> #save-alarm) > .media-info { --mi-top: 62px; }
+#stage:has(> #collab-banner):has(> #save-alarm) > .media-info { --mi-top: 134px; }
+.media-info > .mi-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; gap: 6px; margin: 0 -12px; padding: 3px 3px 2px 12px; background: inherit; }
+.media-info .mi-name { flex: 1 1 0; width: 0; min-width: 0; margin: 8px 0 6px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 13px; font-weight: 700; }
+.media-info .mi-close { flex: none; position: relative; width: 34px; height: 34px; margin: 0; padding: 0; border: 0; border-radius: 9px; background: transparent; color: inherit; cursor: pointer; }
+.media-info .mi-close::after { content: ''; position: absolute; inset: -3px -3px -8px -8px; }
+.media-info .mi-close:focus-visible { outline: 2px solid var(--n-focus, var(--accent)); outline-offset: -5px; }
+.media-info > .mi-list { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; margin: 0; line-height: 16px; }
+.media-info > .mi-list > dt { color: var(--text-dim); white-space: nowrap; }
+.media-info > .mi-list > dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) { .media-info { animation: mi-in .14s ease-out; } }
+@keyframes mi-in { from { opacity: 0; } }
 .collab-card.pop-card { position: fixed; }
 #collab-layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 #collab-layer.cl-hidden { visibility: hidden; }
@@ -6585,7 +6619,7 @@ html[data-pb-cursor="ew"], html[data-pb-cursor="ew"] * { cursor: ew-resize !impo
 }
 .fm-x { padding: 0; line-height: 0; }
 .fm-x, .set-close.fm-x, .aic-close.fm-x, .ai-close.fm-x, .fxb-close.fm-x, .vr-close.fm-x, .cap-del.fm-x, .np-del.fm-x, .fxp-del.fm-x,
-.collab-banner .cb-x.fm-x, .collab-media .cm-close.fm-x { background: transparent; border-color: transparent; box-shadow: none; }
+.collab-banner .cb-x.fm-x, .collab-media .cm-close.fm-x, .media-info .mi-close.fm-x { background: transparent; border-color: transparent; box-shadow: none; }
 .fm-x svg { display: block; margin: auto; flex: none; }
 .fm-x-disc { fill: var(--text-dim); transition: fill .12s; }
 .fm-x-cross { fill: none; stroke: var(--panel); stroke-width: 2; stroke-linecap: round; }

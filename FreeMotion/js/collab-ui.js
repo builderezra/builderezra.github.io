@@ -1333,6 +1333,7 @@ window.FM = window.FM || {};
     box.appendChild(host);
     shrFrame(box, phone);
     root.appendChild(box);
+    if (FM.sheetPull) FM.sheetPull(box, { can: function () { return box.classList.contains('shr-sheet'); }, close: shrClose });
     document.body.appendChild(root);
     const n = shrNow = { root: root, box: box, host: host, phone: phone, src: null, off: [] };
     const again = function (e) { if (shrNow !== n) return; e.preventDefault(); e.stopImmediatePropagation(); shrClose(); };
@@ -3063,6 +3064,7 @@ window.FM = window.FM || {};
     if (!title || !body || !acts || !cancel || !go) return c;
     const head = el('div', 'cj-head');
     c.insertBefore(head, title);
+    if (FM.sheetPull) FM.sheetPull(c, { can: function () { return c.classList.contains('cj-sheet'); }, close: function () { cancel.click(); } });
     const frame = function () {
       c.classList.toggle('cj-sheet', phone); c.classList.toggle('cj-pnl', !phone);
       c.querySelectorAll(':scope > .cj-grab, :scope > .cj-ptr, :scope > .cj-head > .cj-gap').forEach(function (k) { k.parentNode.removeChild(k); });

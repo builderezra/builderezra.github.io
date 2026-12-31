@@ -810,6 +810,7 @@ window.FM = window.FM || {};
       box.setAttribute('role', del ? 'alertdialog' : 'dialog'); box.setAttribute('aria-modal', 'true');
       box.setAttribute('aria-label', del ? (opts.title || 'Delete project') : 'Rename project');
       if (phone) box.appendChild(el('span', 'hx-grab')).setAttribute('aria-hidden', 'true');
+      if (phone && FM.sheetPull) FM.sheetPull(box, { close: () => cancelB.click() });
       let field = null;
       const cancelB = el('button', 'hx-btn hx-cancel', 'Cancel'); cancelB.type = 'button';
       if (shape === 'hx-pnl') { const t = hxSvg([], 'hx-ptr'); t.removeAttribute('viewBox'); t.setAttribute('viewBox', '0 0 12 9'); const NS = 'http://www.w3.org/2000/svg'; [['hx-pf', 'M0 9L6 0l6 9z'], ['hx-ps', 'M0 9L6 0l6 9']].forEach(a => { const q = document.createElementNS(NS, 'path'); q.setAttribute('class', a[0]); q.setAttribute('d', a[1]); t.appendChild(q); }); box.appendChild(t); }
@@ -2856,6 +2857,7 @@ window.FM = window.FM || {};
     const hide = n => { n.setAttribute('aria-hidden', 'true'); return n; };
     card.classList.add('np3');
     add(hide(el('span', 'np3-grab')), card, card.firstChild);
+    if (FM.sheetPull) FM.sheetPull(card, { can: () => card.classList.contains('np3'), close: () => cancel.click() });
     const x = el('button', 'np3-x'); x.type = 'button'; x.setAttribute('aria-label', 'Cancel');
     x.appendChild(hxSvg(['M7 7l10 10M17 7 7 17'], 'np3-ic'));
     x.addEventListener('click', npDismiss);

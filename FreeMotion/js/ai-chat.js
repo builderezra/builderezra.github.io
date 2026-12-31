@@ -473,7 +473,7 @@ window.FM = window.FM || {};
     grab.appendChild(el('span', 'grab-bar'));
     grab.addEventListener('click', hide);
     panelEl.appendChild(grab);
-
+    if (FM.sheetPull) FM.sheetPull(panelEl, { can: phone, open: isOpen, close: hide });
     var head = el('div', 'aic-head');
     var title = el('div', 'aic-title');
     title.appendChild(el('span', 'aic-spark', '✦'));
