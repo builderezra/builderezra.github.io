@@ -56,7 +56,7 @@ window.FM = window.FM || {};
   };
 
   const ELASTIC = {
-    key: 'elastic', label: 'Elastic', defaults: { a: 1, p: 3 },
+    key: 'elastic', label: 'Spring', defaults: { a: 1, p: 3 },
     fn: fElastic,
     points: [
       { key: 'amp', rail: 'h',
@@ -69,7 +69,7 @@ window.FM = window.FM || {};
   };
 
   const CYCLIC = {
-    key: 'cyclic', label: 'Cyclic', defaults: { c: 3, a: 0.35 },
+    key: 'cyclic', label: 'Wave', defaults: { c: 3, a: 0.35 },
     fn: fCyclic,
     points: [
       { key: 'amp', rail: 'v',
@@ -82,7 +82,7 @@ window.FM = window.FM || {};
   };
 
   const RANDOM = {
-    key: 'random', label: 'Random', defaults: { a: 0.3, j: 12, seed: 7 },
+    key: 'random', label: 'Jitter', defaults: { a: 0.3, j: 12, seed: 7 },
     fn: fRandom,
     points: [
       { key: 'amp', rail: 'v',
@@ -95,7 +95,7 @@ window.FM = window.FM || {};
   };
 
   const STEPS = {
-    key: 'steps', label: 'Steps', defaults: { n: 4 },
+    key: 'steps', label: 'Stairs', defaults: { n: 4 },
     fn: fSteps,
     points: [
       { key: 'count', rail: 'h',
@@ -105,7 +105,7 @@ window.FM = window.FM || {};
   };
 
   const ELASTIC_STEPS = {
-    key: 'elasticSteps', label: 'Elastic Steps', defaults: { n: 4, w: 0.5 },
+    key: 'elasticSteps', label: 'Soft Stairs', defaults: { n: 4, w: 0.5 },
     fn: fElasticSteps,
     points: [
       { key: 'count', rail: 'h',

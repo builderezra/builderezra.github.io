@@ -8,7 +8,7 @@ You'll be able to type a title, style it, place it, and choose when it appears.
 4. Tap the **Elements** tab (the first one), then **Text**.
 5. Type your words. "Text" is pre-selected, so typing replaces it.
 6. In the bar at the top, tap the font name. Tap one of the fonts that appear.  <!-- look instead: 6. Tap **Aa** at the left of your words, then tap one of the fonts that take the keyboard's place. -->
-7. Tap the number with **pt** and drag the slider that appears.  <!-- look instead: 7. Under the fonts, drag the **Size** ruler left to make the words bigger, or right to make them smaller. -->
+7. Tap the number with **pt** and drag the slider that appears. The box keeps its width, so bigger words go on to the next row.  <!-- look instead: 7. Under the fonts, drag the **Size** ruler left to make the words bigger, or right to make them smaller. The box keeps its width, so bigger words go on to the next row. -->
 8. Tap the small colour square at the far left of the bar. Tap the colour box to choose a colour, or type a code like #ff0000.  <!-- look instead: 8. Under that, tap one of the colours. For any other colour, tap the code at the end of the row, such as #FFFFFF. -->
 9. Tap the tick at the bar's far right.  <!-- look instead: 9. Tap the tick at the right of your words. -->
 10. To place it, drag the title on the preview.

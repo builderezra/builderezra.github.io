@@ -23,7 +23,7 @@ window.FM = window.FM || {};
     { key: 'overshoot', label: 'Overshoot' },
     { key: 'anticipate', label: 'Anticipate' },
   ];
-  const LEGACY_LABELS = { hold: 'Hold (step)', bounce: 'Bounce', elastic: 'Elastic' };
+  const LEGACY_LABELS = { hold: 'Hold (step)', bounce: 'Bounce', elastic: 'Spring' };
   const CURVE_EASES = ['bounce', 'elastic'];
   let canvas = null, presetWrap = null, hint = null, loopBtn = null, carLabel = null, famWrap = null, overBtn = null, wrapEl = null;
   let copyBtn = null, pasteBtn = null;

@@ -101,12 +101,12 @@ window.FM = window.FM || {};
     distort: 'Warping',
     proc: 'Generative',
     matte: 'Keying',
-    drawing: 'Drawing / Edge',
+    drawing: 'Lines / Edges',
     move: 'Shakes / Movement',
     repeat: 'Repetition',
     stylize: 'Stylise',
     threed: '3D',
-    opacity: 'Opacity / Visibility',
+    opacity: 'Fades / Flashes',
     text: 'Text',
   };
   const CATEGORY_ORDER = ['color', 'matte', 'blur', 'stylize', 'drawing', 'distort', 'move', 'repeat', 'proc', 'threed', 'text', 'opacity'];
@@ -473,6 +473,14 @@ window.FM = window.FM || {};
     tunnel:            ['tunnel'],
     tileshift:         ['tile shift'],
     tilerotate:        ['tile rotate'],
+    palettemap:        ['palette map', 'palette', 'game boy'],
+    bulge:             ['pinch', 'bulge', 'pinch bulge', 'bloat'],
+    stroke:            ['stroke colour', 'stroke color', 'stroke', 'sticker'],
+    halftone:          ['halftone dots', 'halftone', 'print dots', 'comic dots'],
+    squeeze:           ['squeeze', 'waist', 'barrel'],
+    channelremap:      ['channel remap', 'swap channels', 'swap colours', 'swap colors'],
+    hextiles:          ['hexagon tiles', 'hexagon', 'hexagons'],
+    polardisplace:     ['polar displacement', 'polar'],
   };
   Object.setPrototypeOf(SEARCH_ALIASES, null);
   FM.fxSearchAliases = SEARCH_ALIASES;
@@ -545,9 +553,10 @@ window.FM = window.FM || {};
     });
     return out.sort((a, b) => a.rank - b.rank || a.i - b.i);
   };
+  const CATEGORY_WAS = { drawing: 'Drawing / Edge', opacity: 'Opacity / Visibility' };
   FM.FX_CATEGORIES = CATEGORY_ORDER
     .filter(key => Object.keys(REG).some(t => REG[t].category === key && !REG[t].hidden))
-    .map(key => ({ key: key, label: CATEGORY_LABELS[key] || key }));
+    .map(key => ({ key: key, label: CATEGORY_LABELS[key] || key, was: CATEGORY_WAS[key] || '' }));
   FM.fxUnitOf = function (p) { return p && p.percent ? { k: 100, unit: '%' } : { k: 1, unit: (p && p.unit) || '' }; };
   FM.fxAliases = { types: Object.create(null), params: Object.create(null) };
   const hasOwnA = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);

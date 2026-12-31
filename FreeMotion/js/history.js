@@ -118,6 +118,7 @@ window.FM = window.FM || {};
     const canR = collabUndo && !box ? !!FM.collab.canRedo() : box ? box.canStep(1) : index < stack.length - 1;
     if (u) { u.classList.toggle('is-off', !canU); u.setAttribute('aria-disabled', canU ? 'false' : 'true'); }
     if (r) { r.classList.toggle('is-off', !canR); r.setAttribute('aria-disabled', canR ? 'false' : 'true'); }
+    if (FM.inspector && FM.inspector.syncKeyframeNames) FM.inspector.syncKeyframeNames();
   }
   function stepDone(ok, kind, meta) {
     const ran = ok === true;

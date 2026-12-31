@@ -1569,7 +1569,7 @@ window.FM = window.FM || {};
   }
   function searchFinds(q) {
     const cat = {};
-    (FM.fxRegistry.categories() || []).forEach(c => { cat[c.key] = c.label; });
+    (FM.fxRegistry.categories() || []).forEach(c => { cat[c.key] = c.label + ' ' + c.was; });
     return FM.searchRank(FM.fxRegistry.all(), q, r => ({ name: r.label, also: r.also, cat: cat[r.category], desc: r.desc }));
   }
   function maskFind(q) { const f = FM.searchRank(['Mask'], q, n => ({ name: n }))[0]; return f ? f.rank : /(^|\W)mask/i.test(q) ? 3 : 0; }
@@ -1617,7 +1617,7 @@ window.FM = window.FM || {};
     const count = {}, best = {}, near = (k, rank) => { best[k] = Math.min(best[k] || 9, rank); };
     finds.forEach(f => { const k = f.item.category; count[k] = (count[k] || 0) + 1; near(k, f.rank); });
     if (mask) { count.matte = (count.matte || 0) + 1; near('matte', mask); }
-    FM.searchRank(FM.fxRegistry.categories() || [], q, c => ({ name: c.label })).forEach(f => near(f.item.key, f.rank));
+    ['label', 'was'].forEach(k => FM.searchRank((FM.fxRegistry.categories() || []).filter(c => c[k]), q, c => ({ name: c[k] })).forEach(f => near(f.item.key, f.rank)));
     const total = regs.length + (mask ? 1 : 0);
     const said = root && root.querySelector(':scope > .fxb-sover > .fxb-sover-n');
     if (said) said.textContent = total === 1 ? '1 effect' : total + ' effects';

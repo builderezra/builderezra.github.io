@@ -217,7 +217,7 @@ window.FM = window.FM || {};
       { key: 'ink', label: 'Ink', swatch: true, def: '#000000', overriddenBy: 'mono', liveWhen: 1 },
       { key: 'paper', label: 'Paper', swatch: true, def: '#ffffff', overriddenBy: 'mono', liveWhen: 1 },
     ] },
-    { type: 'halftone', label: 'Halftone Dots', params: [
+    { type: 'halftone', label: 'Newsprint', params: [
       { key: 'size', label: 'Dot pitch', min: 2, max: 120, step: 1, def: 8, unit: 'px' },
       { key: 'angle', label: 'Screen angle', min: 0, max: 90, step: 1, def: 0, unit: '°' },
       { key: 'gain', label: 'Ink gain', min: 0.5, max: 2.5, step: 0.05, def: 1.45, unit: '×' },
@@ -253,7 +253,7 @@ window.FM = window.FM || {};
       { key: 'centery', label: 'Centre Y', min: 0, max: 100, step: 1, def: 50, unit: '%' },
       { key: 'radius', label: 'Radius', min: 5, max: 200, step: 1, def: 100, unit: '%' },
     ] },
-    { type: 'bulge', label: 'Pinch / Bulge', params: [
+    { type: 'bulge', label: 'Swell', params: [
       { key: 'amount', label: 'Amount', min: -1, max: 4, step: 0.02, def: -0.5 },
       { key: 'centerx', label: 'Centre X', min: 0, max: 100, step: 1, def: 50, unit: '%' },
       { key: 'centery', label: 'Centre Y', min: 0, max: 100, step: 1, def: 50, unit: '%' },
@@ -496,7 +496,7 @@ window.FM = window.FM || {};
       { key: 'skin', label: 'Protect skin', min: 0, max: 100, step: 1, def: 0, unit: '%', note: 'Holds the dark glow back where it spreads onto skin beside dark areas · at the starting Threshold a flat skin tone is never dark enough to glow, so there it does nothing' },
       { key: 'mix', label: 'Mix', min: 0, max: 100, step: 1, def: 100, unit: '%' },
     ] },
-    { type: 'stroke', label: 'Stroke Colour', color: true, defColor: '#ffffff', colorLabel: 'Stroke', params: [
+    { type: 'stroke', label: 'Outline', color: true, defColor: '#ffffff', colorLabel: 'Stroke', params: [
       { key: 'width', label: 'Width', min: 1, max: 60, step: 1, def: 4, unit: 'px' },
       { key: 'position', label: 'Position', def: 0, options: [[0, 'Outside'], [1, 'Centre'], [2, 'Inside']] },
       { key: 'shape', label: 'Corners', def: 0, options: [[0, 'Square'], [1, 'Round']] },
@@ -658,7 +658,7 @@ window.FM = window.FM || {};
     { type: 'unsharpmask', label: 'Unsharp Mask', params: [{ key: 'amount', label: 'Amount', min: 0, max: 3, step: 0.05, def: 1.2 }, { key: 'radius', label: 'Radius', min: 1, max: 20, step: 1, def: 3, unit: 'px' }, { key: 'threshold', label: 'Skip flat areas', min: 0, max: 64, step: 1, def: 0 }, { key: 'coloursafe', label: 'Protect colour', min: 0, max: 100, step: 1, def: 0, legacy: 0, unit: '%' },
       { key: 'skin', label: 'Protect skin', min: 0, max: 100, step: 1, def: 0, unit: '%' },
       { key: 'range', label: 'Affects', def: 0, options: [[0, 'All'], [1, 'Darks'], [2, 'Mids'], [3, 'Lights']], note: 'Lights sharpens the bright detail and leaves the shadows alone' }] },
-    { type: 'hextiles', label: 'Hexagon Tiles', color: true, defColor: '#000000', colorLabel: 'Grout colour', colorGate: { by: 'gap', deadAt: 0, deadAtText: '0%' }, params: [
+    { type: 'hextiles', label: 'Hex Mosaic', color: true, defColor: '#000000', colorLabel: 'Grout colour', colorGate: { by: 'gap', deadAt: 0, deadAtText: '0%' }, params: [
       { key: 'size', label: 'Tile size', min: 4, max: 80, step: 1, def: 20, unit: 'px' },
       { key: 'gap', label: 'Grout', min: 0, max: 40, step: 1, def: 0, unit: '%' },
       { key: 'edge', label: 'Edge shade', min: 0, max: 1, step: 0.02, def: 0, percent: true },
@@ -767,7 +767,7 @@ window.FM = window.FM || {};
       { key: 'axis', label: 'Folds on', def: 0, options: [[0, 'Both'], [1, 'Across'], [2, 'Down']] },
       { key: 'shape', label: 'Tile shape', def: 1, legacy: 0, options: [[0, 'Square'], [1, 'Like the frame']] },
     ] },
-    { type: 'channelremap', label: 'Channel Remap', params: [
+    { type: 'channelremap', label: 'Colour Swap', params: [
       { key: 'mode', label: 'Swap', def: 1, options: [[0, 'RGB (identity)'], [1, 'Swap R/B'], [2, 'Swap R/G'], [3, 'Swap G/B'], [4, 'Rotate RGB→GBR'], [5, 'Rotate RGB→BRG'], [6, 'Hue Invert'], [7, 'Swap Sat/Val']] },
       { key: 'mix', label: 'Mix', min: 0, max: 1, step: 0.02, def: 1, percent: true },
       { key: 'luma', label: 'Keep brightness', def: 0, options: [[0, 'Off'], [1, 'On']] },
@@ -1085,7 +1085,7 @@ window.FM = window.FM || {};
       { key: 'ry', label: 'Ellipse', min: 0, max: 200, step: 1, def: 100, unit: '%' },
       { key: 'depth', label: 'Depth', min: 0, max: 100, step: 1, def: 0, unit: '%' },
       { key: 'face', label: 'Face direction of travel', def: 0, options: [[0, 'Off'], [1, 'On']] }] },
-    { type: 'squeeze', label: 'Squeeze', params: [
+    { type: 'squeeze', label: 'Hourglass', params: [
       { key: 'amount', label: 'Amount', min: -1, max: 1, step: 0.02, def: 0.5 },
       { key: 'axis', label: 'Pinches', def: 0, options: [[0, 'Horizontally'], [1, 'Vertically']] },
       { key: 'position', label: 'Waist at', min: 0, max: 100, step: 1, def: 50, unit: '%' },
@@ -1214,7 +1214,7 @@ window.FM = window.FM || {};
       { key: 'scrollx', label: 'Scroll across', min: -200, max: 200, step: 5, def: 0, unit: '%/s', note: 'Keeps sliding by this share of the frame a second, a seamless loop' },
       { key: 'scrolly', label: 'Scroll down', min: -200, max: 200, step: 5, def: 0, unit: '%/s' },
     ] },
-    { type: 'palettemap', label: 'Palette Map', color: true, defColor: '#1d1b3a', colorLabel: 'Colour 1', colorGate: { by: 'mode', when: 1 }, color2: true, defColor2: '#e4572e', color2Label: 'Colour 2', color2Gate: { by: 'mode', when: 1 },
+    { type: 'palettemap', label: 'Limited Palette', color: true, defColor: '#1d1b3a', colorLabel: 'Colour 1', colorGate: { by: 'mode', when: 1 }, color2: true, defColor2: '#e4572e', color2Label: 'Colour 2', color2Gate: { by: 'mode', when: 1 },
       color3: true, defColor3: '#f3a712', color3Label: 'Colour 3', color3Gate: { by: 'mode', when: 1, also: { by: 'count', liveAbove: 2 } }, color4: true, defColor4: '#f5f1e3', color4Label: 'Colour 4', color4Gate: { by: 'mode', when: 1, also: { by: 'count', liveAbove: 3 } }, params: [
       { key: 'mode', label: 'Palette', def: 1, legacy: 0, options: [[0, 'Levels'], [1, 'Your colours']] },
       { key: 'count', label: 'Colours', min: 2, max: 8, step: 1, def: 4, note: 'Your colours uses the first 2 to 4 below; Levels makes this many steps per red, green and blue' },
@@ -1248,7 +1248,7 @@ window.FM = window.FM || {};
       { key: 'smooth', label: 'Map blur', min: 0, max: 40, step: 1, def: 0, unit: 'px' },
       { key: 'fit', label: 'Map fit', def: 0, options: [[0, 'As placed'], [1, 'Stretch to this layer']], note: 'Needs a Map layer' },
     ] },
-    { type: 'polardisplace', label: 'Polar Displacement', layer: true, layerLabel: 'Map layer', params: [
+    { type: 'polardisplace', label: 'Twist Map', layer: true, layerLabel: 'Map layer', params: [
       { key: 'radius', label: 'Radius', min: -200, max: 200, step: 1, def: 40, unit: 'px' },
       { key: 'angle', label: 'Twist', min: -180, max: 180, step: 1, def: 30, unit: '°' },
       { key: 'centerx', label: 'Centre X', min: 0, max: 100, step: 1, def: 50, unit: '%' },
@@ -2645,6 +2645,7 @@ window.FM = window.FM || {};
       chain.push(pl);
       pid = pl.parent;
     }
+    const from = linkDriven(ctx, layer, chain, t) ? sixOf(ctx) : null, back = from && plBack(from);
     let accumRot = 0;
     for (let i = chain.length - 1; i >= 0; i--) {
       const pl = chain[i], ptr = pl.transform;
@@ -2683,6 +2684,10 @@ window.FM = window.FM || {};
         if (ex.fh || ex.fv) ctx.scale(ex.fh ? -1 : 1, ex.fv ? -1 : 1);
       } else if (ps !== 1) { const cps = Math.max(0.001, ps); ctx.scale(cps, cps); }
       if (piv) ctx.translate(-piv.x, -piv.y);
+      if (back && (i ? chain[i - 1] : layer).parentFx !== false) {
+        const at = plMul(back, sixOf(ctx)), D = linkStep(pl, at, t, scene, layer._calm === true);
+        if (D) { ctx.setTransform.apply(ctx, plMul(from, plMul(D.m, at))); accumRot += D.turn; }
+      }
     }
     return accumRot;
   }
@@ -4455,20 +4460,97 @@ window.FM = window.FM || {};
   const plIn = (a, b, by) => a.x0 >= b.x0 - by && a.y0 >= b.y0 - by && a.x1 <= b.x1 + by && a.y1 <= b.y1 + by;
 
   const wraps = (e, t) => e.type === 'drift' && Math.round(fparam(e.params || {}, 'wrap', 0, t)) === 1;
-  function placeStamps(e, L, tau, scene, b, U, far, u) {
+  function placeStamps(e, L, tau, scene, b, U, far, u, link) {
     const A = { width: U.x1 - U.x0, height: U.y1 - U.y0, __fmRS: 1, __fmOX: U.x0, __fmOY: U.y0, __fmStreak: u || 0 }, out = [], was = [];
-    let m = [1, 0, 0, 1, 0, 0];
+    let m = [1, 0, 0, 1, 0, 0], turn = 0;
     const on = n => { m = plMul(m, n); };
     const pen = {
-      globalAlpha: 1, save: () => { was.push([m, pen.globalAlpha]); }, restore: () => { const w = was.pop(); if (w) { m = w[0]; pen.globalAlpha = w[1]; } },
-      translate: (x, y) => on([1, 0, 0, 1, x, y]), scale: (x, y) => on([x, 0, 0, y, 0, 0]), rotate: r => on([Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0]),
-      drawImage: (img, x, y, ...more) => { if (img !== A || more.length) throw new Error('not the layer as it stands'); out.push([plMul([1, 0, 0, 1, U.x0, U.y0], plMul(m, [1, 0, 0, 1, x - U.x0, y - U.y0])), pen.globalAlpha]); }
+      link: !!link, globalAlpha: 1, save: () => { was.push([m, pen.globalAlpha, turn]); }, restore: () => { const w = was.pop(); if (w) { m = w[0]; pen.globalAlpha = w[1]; turn = w[2]; } },
+      translate: (x, y) => on([1, 0, 0, 1, x, y]), scale: (x, y) => on([x, 0, 0, y, 0, 0]), rotate: r => { turn += r; on([Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0]); },
+      drawImage: (img, x, y, ...more) => { if (img !== A || more.length) throw new Error('not the layer as it stands'); out.push([plMul([1, 0, 0, 1, U.x0, U.y0], plMul(m, [1, 0, 0, 1, x - U.x0, y - U.y0])), pen.globalAlpha, turn]); }
     };
     const none = q => !(q.x1 - q.x0 > 2 && q.y1 - q.y0 > 2); let s = plCut(b, U); if (none(s) && far) s = plCut(b, far); if (none(s) && wraps(e, tau)) s = U;
-    if (none(s)) return [[m, 1]];
+    if (none(s)) return [[m, 1, 0]];
     CANVAS_FX[e.type](A, pen, A.width, A.height, { x: s.x0 - U.x0, y: s.y0 - U.y0, w: s.x1 - s.x0, h: s.y1 - s.y0 }, resolveFxColors(e.params || {}, tau), tau, FM.fxLocalTime(L, tau), L, 1, Object.assign(() => null, { fx: e }), scene);
     return out;
   }
+  const GOES_FX = Object.assign(Object.create(null), { drift: 1, spin: 1, orbit: 1 });
+  let _linkBox = null;
+  const sixOf = ctx => { const M = ctx.getTransform(); return [M.a, M.b, M.c, M.d, M.e, M.f]; };
+  const isMover = e => !!e && e.enabled !== false && !!MOVER_FX[e.type];
+  const moversIn = list => (list || []).some(e => isMover(e) || (!!e && e.enabled !== false && e.type === FM.FX_CONTAINER && Array.isArray(e.effects) && e.effects.some(isMover)));
+  FM.movesByFx = l => !!l && l.type !== 'group' && moversIn(l.effects);
+  function linkDriven(ctx, layer, chain, t) { return _CTM_OK && typeof ctx.getTransform === 'function' && chain.some((pl, i) => (i ? chain[i - 1] : layer).parentFx !== false && moversIn(effectiveFx(pl, t))); }
+  const _inkOf = new WeakMap();
+  const plFew = pts => pts.length < 33 ? pts : Array.from({ length: 32 }, (_, i) => { const x = Math.cos(i * Math.PI / 16), y = Math.sin(i * Math.PI / 16); return pts.reduce((m, q) => (q[0] - m[0]) * x + (q[1] - m[1]) * y > 0 ? q : m); });
+  function inkEnds(l, t, scene, b) {
+    const w = b.x1 - b.x0, h = b.y1 - b.y0, pts = [];
+    if (l.type === 'image' && !l.crop && airRound(l) < 2) {
+      const m = FM.media.get(l.id), el = m && m.el; let q = el ? _inkOf.get(el) : null;
+      if (el && !q) try {
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.min(256, m.width || 256)); c.height = Math.max(1, Math.min(256, m.height || 256)); c.getContext('2d', { willReadFrequently: true }).drawImage(el, 0, 0, c.width, c.height);
+        q = inkHull(c, 0); if (q) _inkOf.set(el, q = plFew(q[0]).map(v => [v[0] / c.width, v[1] / c.height]));
+      } catch (err) { q = null; }
+      (q || []).forEach(v => pts.push([b.x0 + v[0] * w, b.y0 + v[1] * h]));
+    } else if (l.type === 'shape' && !(l.repeater && l.repeater.enabled)) {
+      let x = 0, y = 0; const put = (p, q) => { x = p; y = q; pts.push([p, q]); }, along = (n, f) => { for (let i = 0; i <= n; i++) { const q = f(i / n); put(q[0], q[1]); } };
+      const pen = { beginPath() {}, closePath() {}, moveTo: put, lineTo: put, rect: (p, q, a, c) => { put(p, q); put(p + a, q); put(p + a, q + c); put(p, q + c); }, roundRect: (p, q, a, c) => pen.rect(p, q, a, c),
+        bezierCurveTo: (a, c, d, e, p, q) => { const x0 = x, y0 = y; along(8, u => { const v = 1 - u; return [v * v * v * x0 + 3 * v * v * u * a + 3 * v * u * u * d + u * u * u * p, v * v * v * y0 + 3 * v * v * u * c + 3 * v * u * u * e + u * u * u * q]; }); },
+        ellipse: (p, q, rx, ry, turn, from, to) => along(48, u => { const a = from + (to - from) * u; return [p + rx * Math.cos(a), q + ry * Math.sin(a)]; }) };
+      try { FM.traceShapePath(pen, l, b.x0, b.y0, w, h, t); } catch (err) { pts.length = 0; }
+    } else if (l.type === 'text' && !l.captionBg && !FM.textHasAnim(l)) {
+      const c = measureCtx(), was = [c.letterSpacing, c.wordSpacing, c.textAlign, c.textBaseline], fs = l.fontSize || 96, sz = FM.layerSize(l), tr = l.transform || {}, fx = effectiveFx(l, t);
+      const src = (l.captions && l.captions.length) ? (FM.activeCaption(l, t) || '') : (l.text || ''), te = FM.applyTextEffects(fx === l.effects ? l : Object.assign({}, l, { effects: fx }), src, l.letterSpacing || 0, t, scene);
+      if (!(Math.abs(te.curve || 0) > 0.5)) try {
+        c.font = (l.italic ? 'italic ' : '') + (l.bold ? '700 ' : '') + fs + 'px ' + (l.fontFamily || 'sans-serif'); if (textSpacingOK().letter) c.letterSpacing = te.letterSpacing + 'px'; if (textSpacingOK().word) c.wordSpacing = (te.wordSpacing || 0) + 'px'; c.textAlign = l.align || 'center'; c.textBaseline = 'middle';
+        const lines = textPlanLines(c, l, te).lines, lh = fs * (te.lineHeight || 1.15), X = (0.5 - anchorX(tr)) * sz.w, Y = (0.5 - anchorY(tr)) * sz.h - (lines.length - 1) * lh / 2;
+        lines.forEach((s, i) => { const m = c.measureText(s), q = [X - m.actualBoundingBoxLeft, X + m.actualBoundingBoxRight, Y + i * lh - m.actualBoundingBoxAscent, Y + i * lh + m.actualBoundingBoxDescent]; if (/\S/.test(s) && q.every(isFinite)) pts.push([q[0], q[2]], [q[1], q[2]], [q[1], q[3]], [q[0], q[3]]); });
+      } finally { c.letterSpacing = was[0]; c.wordSpacing = was[1]; c.textAlign = was[2]; c.textBaseline = was[3]; }
+    }
+    if (pts.length < 2) return plEnds(b);
+    const K = l.stroke, bd = K && K.enabled && K.color != null ? Math.max(0, +FM.evalProp(K.width, t) || 0) * (K.position === 'inside' ? 0 : K.position === 'center' ? 0.5 : 1) : 0, r = l.type === 'image' ? 0 : lineHalf(l, t) || bd, few = plFew(pts);
+    return r ? plFew([].concat.apply([], few.map(q => [0, 1, 2, 3, 4, 5, 6, 7].map(i => [q[0] + r * Math.cos(i * Math.PI / 4), q[1] + r * Math.sin(i * Math.PI / 4)])))) : few;
+  }
+  const plPart = (z, s, b) => {
+    if (s >= 1) return z[0];
+    const c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], to = plPut(z[0], c), round = r => [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0], own = plMul(round(-z[2]), z[0]);
+    const M = plMul(round(z[2] * s), [1 + (own[0] - 1) * s, own[1] * s, own[2] * s, 1 + (own[3] - 1) * s, 0, 0]), p = plPut(M, c);
+    return [M[0], M[1], M[2], M[3], c[0] + (to[0] - c[0]) * s - p[0], c[1] + (to[1] - c[1]) * s - p[1]];
+  };
+  function linkDrive(pl, at, t, scene, calm) {
+    const Pj = scene && scene.project, fxs = effectiveFx(pl, t); if (!Pj || pl.type === 'group' || !moversIn(fxs)) return null;
+    const lo = +pl.start || 0, hi = lo + (+pl.duration || 0), here = t >= lo && t < hi, held = Math.max(lo, Math.min(t, hi - 1 / (Pj.fps || 30))), tt = here ? t : held;
+    const todo = [], add = (e, s, under) => { if (e && e.enabled !== false && e.type === 'tiles' ? Math.round(fparam(e.params || {}, 'mode', 1, tt)) !== 1 : isMover(e) && (GOES_FX[e.type] || (here && !calm))) todo.push({ e: e, s: s, under: under }); };
+    fxs.forEach((e, i) => {
+      if (!e || e.enabled === false) return; const box = e.type === FM.FX_CONTAINER, kids = box ? (Array.isArray(e.effects) ? e.effects : []) : [e], s = box ? Math.min(1, fcShare(e, tt)) : 1;
+      if (s > 0) kids.forEach((c, k) => add(c, s, fxs.slice(0, i).concat(kids.slice(0, k + 1))));
+    });
+    while (todo.length && todo[todo.length - 1].e.type === 'tiles') todo.pop();
+    if (!todo.length) return null;
+    const sz = shownSize(pl, tt, scene) || layerSizeAt(pl, tt) || {}, tr = pl.transform || {}, kx = sz.ax != null ? sz.ax : anchorX(tr), ky = sz.ay != null ? sz.ay : anchorY(tr), w = sz.w || 0, h = sz.h || 0;
+    const mine = { x0: -kx * w, y0: -ky * h, x1: (1 - kx) * w, y1: (1 - ky) * h }, own = plBox(plEnds(mine).map(q => plPut(at, q))), F = { x0: 0, y0: 0, x1: Pj.width, y1: Pj.height }, one = [1, 0, 0, 1, 0, 0];
+    let m = one, turn = 0, shape = [inkEnds(pl, tt, scene, mine).map(q => plPut(at, q))], lay = [[one, 1]];
+    for (let n = 0; n < todo.length; n++) {
+      const q = todo[n], box = layBox(shape, lay, 1), cut = plCut(box, F);
+      if (q.e.type === 'tiles') { const T = placeTile(q.e, tt, Math.round(fparam(q.e.params || {}, 'source', 0, tt)) === 1 ? box : cut); if (T) { shape = [plEnds(plCut(T.all, F))]; lay = [[one, 1]]; } continue; }
+      const gone = !(cut.x1 - cut.x0 > 2 && cut.y1 - cut.y0 > 2) && !wraps(q.e, tt), b = gone ? plBoth(F, box) : F, U = gone ? { x0: b.x0 - 8, y0: b.y0 - 8, x1: b.x1 + 8, y1: b.y1 + 8 } : F, L = Object.assign({}, pl, { effects: q.under }), was = _linkBox;
+      let laid = null, real = null; _linkBox = { l: L, b: own };
+      try { laid = placeStamps(q.e, L, tt, scene, box, U, null, 0, true); if (n + 1 < todo.length) real = placeStamps(q.e, L, tt, scene, box, U, null, 0); } catch (err) { continue; } finally { _linkBox = was; }
+      let z = laid.reduce((a, v) => (a && a[1] > v[1] ? a : v), null); if (!z) { const mx = (box.x0 + box.x1) / 2, my = (box.y0 + box.y1) / 2, k = 1e-6; z = [[k, 0, 0, k, mx * (1 - k), my * (1 - k)], 1, 0]; }
+      m = plMul(plPart(z, q.s, box), m); turn += z[2] * q.s;
+      if (real && real.length) { lay = [].concat.apply([], lay.map(v => real.map(r => [plMul(plPart(r, q.s, box), v[0]), v[1] * r[1]]))); if (lay.length > 48) lay = lay.sort((a, v) => v[1] - a[1]).slice(0, 48); }
+    }
+    return { m: m, turn: turn };
+  }
+  let _linkWas = null;
+  function linkStep(pl, at, t, scene, calm) {
+    if (!_frameIdx || calm) return linkDrive(pl, at, t, scene, calm);
+    if (!_linkWas || _linkWas.of !== _frameIdx) _linkWas = { of: _frameIdx, got: new Map() };
+    const id = pl.id + '/' + t, was = _linkWas.got.get(id);
+    if (was && was.l === pl && was.at.every((v, i) => Math.abs(v - at[i]) < (i > 3 ? 1e-3 : 1e-6))) return was.D;
+    const D = linkDrive(pl, at, t, scene, calm); _linkWas.got.set(id, { l: pl, at: at, D: D }); return D;
+  }
+  FM.linkTurn = (l, t, scene) => { const D = l ? linkDrive(l, [1, 0, 0, 1, 0, 0], t, scene || FM.scene, true) : null; return D ? D.turn * 180 / Math.PI : 0; };
   function placeTile(e, tau, b) {
     const p = resolveFxColors(e.params || {}, tau), gap = Math.max(0, Math.min(0.4, fparam(p, 'gap', 8, tau) / 100)), axis = Math.round(fparam(p, 'axis', 0, tau)), fade = fparam(p, 'fade', 0, tau);
     const X = Math.floor(b.x0 + 1e-6), Y = Math.floor(b.y0 + 1e-6), w = Math.ceil(b.x1 - 1e-6) - X, h = Math.ceil(b.y1 - 1e-6) - Y;
@@ -4906,11 +4988,11 @@ window.FM = window.FM || {};
     vignette: 1, halation: 1, ownriso: 1, ownthermal: 1, ownchrome: 1, ownlines: 1, ownpaper: 1, ownbricks: 1, relight: 1 });
   const STILL_UNDER = _names({ brightness: 1, contrast: 1, saturate: 1, hue: 1, grayscale: 1, sepia: 1, invert: 1, glow: 1, rgbsplit: 1, pixelate: 1,
     posterize: 1, mirror: 1, tint: 1, threshold: 1, duotone: 1, chromakey: 1, lumakey: 1, cutout: 1, penmask: 1 });
-  const STILL_HOLD = _names({ transform: 1, effects: 1, parent: 1, parentMode: 1, parentWeight: 1, mask: 1, masks: 1, shadow: 1, stroke: 1, fill: 1,
+  const STILL_HOLD = _names({ transform: 1, effects: 1, parent: 1, parentMode: 1, parentWeight: 1, parentFx: 1, mask: 1, masks: 1, shadow: 1, stroke: 1, fill: 1,
     fillMode: 1, fillOpacity: 1, fillGradient: 1, colorGrade: 1, cornerRadius: 1, crop: 1, flipH: 1, flipV: 1, mediaRev: 1,
     shape: 1, shapeW: 1, shapeH: 1, sides: 1, points: 1, subs: 1, closed: 1, text: 1, color: 1, fontFamily: 1, fontSize: 1, bold: 1, italic: 1, align: 1,
     letterSpacing: 1, lineHeight: 1, wrapWidth: 1, textCurve: 1, captionBg: 1, trimPath: 1, repeater: 1, _olUnit: 1, __fmNoDfc: 1 });
-  const STILL_SKIP = _names({ id: 1, type: 1, name: 1, visible: 1, locked: 1, solo: 1, start: 1, duration: 1, trimStart: 1, speed: 1, reversed: 1,
+  const STILL_SKIP = _names({ id: 1, type: 1, name: 1, boxHeld: 1, visible: 1, locked: 1, solo: 1, start: 1, duration: 1, trimStart: 1, speed: 1, reversed: 1,
     loopMode: 1, frameBlend: 1, blendMode: 1, volume: 1, muted: 1, fadeIn: 1, fadeOut: 1, fadeInLead: 1, fadeOutTail: 1, audioFx: 1, autoDuck: 1,
     clipColor: 1, clipColorSet: 1, labelColor: 1, trIn: 1, sm: 1, splitOf: 1, karaokeOf: 1, twinKind: 1, twinSourceWasMuted: 1, fromPreset: 1,
     fxTimeOffset: 1, _cueFx: 1, _wrapCache: 1, _newSize: 1, __trA: 1 });
@@ -16079,7 +16161,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         if (kx > 0 && ex > 0) so = Math.max(so, 1 + kx * ((ex * c + ey * sn) / hw - 1));
         if (ky > 0 && ey > 0) so = Math.max(so, 1 + ky * ((ex * sn + ey * c) / hh - 1));
       }
-      const sz = so === 1 ? s : s * so;
+      const sz = so === 1 || B.link ? s : s * so;
       const stamps = [];
       const stamp = function (dx, dy, alpha) { stamps.push([dx, dy, alpha]); };
       const flush = function () {
@@ -17216,13 +17298,13 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     return m ? new DOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f]) : layerCTM(layer, tau, scene);
   }
   FM._pictureCTM = pictureCTM;
-  FM.parentChainMatrix = function (layer, t, scene) {
+  FM.parentChainMatrix = function (layer, t, scene, calm) {
     if (!_CTM_OK || !layer || !layer.parent) return null;
     if (!_ctmProbe) { _ctmProbe = document.createElement('canvas'); _ctmProbe.width = _ctmProbe.height = 1; }
     const c = _ctmProbe.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0);
     let rot = 0;
-    try { rot = applyParentChain(c, layer, t, scene || FM.scene); } catch (e) { return null; }
+    try { rot = applyParentChain(c, calm ? { id: layer.id, parent: layer.parent, parentFx: layer.parentFx, _calm: true } : layer, t, scene || FM.scene); } catch (e) { return null; }
     const M = c.getTransform();
     return { a: M.a, b: M.b, c: M.c, d: M.d, e: M.e, f: M.f, rot: rot || 0 };
   };
@@ -17243,7 +17325,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     }
     return isFinite(x0) && isFinite(y0) && isFinite(x1) && isFinite(y1) ? { x0: x0, y0: y0, x1: x1, y1: y1 } : null;
   }
-  function aabbOf(l, t, scene, shown) { const g = shown ? null : groupOf(l); return g ? groupAABB(g, t, scene) : layerAABB(l, t, scene, shown); }
+  function aabbOf(l, t, scene, shown) { if (_linkBox && _linkBox.l === l) return _linkBox.b; const g = shown ? null : groupOf(l); return g ? groupAABB(g, t, scene) : layerAABB(l, t, scene, shown); }
   function layerAABB(l, t, scene, size) {
     const sz = size || layerSizeAt(l, t); if (!sz) return null;
     const tr = l.transform || {}, kx = sz.ax != null ? sz.ax : anchorX(tr), ky = sz.ay != null ? sz.ay : anchorY(tr), bw = sz.w || 0, bh = sz.h || 0;
@@ -23795,7 +23877,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     if ((op !== 'destination-in' && op !== 'destination-out') || !r || !ctx || ctx.canvas !== r.canvas) return;
     const bg = sceneBg(r.P);
     if (!bg) return;
-    const q = r.cam ? cameraFrameQuad(r.cam, r.t, r.P) : null;
+    const q = r.cam ? cameraFrameQuad(r.cam, r.t, r.P, r.scene) : null;
     if (r.cam && !q) return;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -23812,13 +23894,9 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     }
     ctx.restore();
   }
-  function cameraFrameQuad(cam, t, P) {
+  function cameraFrameQuad(cam, t, P, scene) {
     if (!cam || !cam.transform) return null;
-    const bv = FM.behaviorValue, tr = cam.transform;
-    const zoom = Math.max(1e-3, (bv ? bv(cam, 'scale', FM.evalProp(tr.scale, t) || 1, t) : (FM.evalProp(tr.scale, t) || 1)));
-    const camX = bv ? bv(cam, 'x', FM.evalProp(tr.x, t), t) : FM.evalProp(tr.x, t);
-    const camY = bv ? bv(cam, 'y', FM.evalProp(tr.y, t), t) : FM.evalProp(tr.y, t);
-    const rot = ((bv ? bv(cam, 'rotation', FM.evalProp(tr.rotation, t) || 0, t) : (FM.evalProp(tr.rotation, t) || 0))) * Math.PI / 180;
+    const at = camPose(cam, t, scene), zoom = at.zoom, camX = at.x, camY = at.y, rot = at.rot;
     if (!isFinite(zoom) || !isFinite(camX) || !isFinite(camY) || !isFinite(rot)) return null;
     const cx = P.width / 2, cy = P.height / 2;
     const c = Math.cos(-rot), si = Math.sin(-rot);
@@ -24201,20 +24279,26 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
   function activeCam(scene, t) {
     return (scene && scene.layers) ? (scene.layers.find(l => l.type === 'camera' && l.visible !== false && FM.isLayerVisibleAt(l, t)) || null) : null;
   }
-  function camPose(cam, tt) {
-    const tr = cam.transform, bv2 = FM.behaviorValue;
-    return {
+  function camPose(cam, tt, scene) {
+    const tr = cam.transform, bv2 = FM.behaviorValue, own = {
       zoom: Math.max(1e-3, (bv2 ? bv2(cam, 'scale', FM.evalProp(tr.scale, tt) || 1, tt) : (FM.evalProp(tr.scale, tt) || 1))),
       x: bv2 ? bv2(cam, 'x', FM.evalProp(tr.x, tt), tt) : FM.evalProp(tr.x, tt),
       y: bv2 ? bv2(cam, 'y', FM.evalProp(tr.y, tt), tt) : FM.evalProp(tr.y, tt),
       rot: ((bv2 ? bv2(cam, 'rotation', FM.evalProp(tr.rotation, tt) || 0, tt) : (FM.evalProp(tr.rotation, tt) || 0))) * Math.PI / 180,
     };
+    if (!cam.parent) return own;
+    const px = _camParallax, lens = _camLens; let M = null;
+    _camParallax = null; _camLens = null;
+    try { M = FM.parentChainMatrix(cam, tt, scene || FM.scene); } finally { _camParallax = px; _camLens = lens; }
+    if (!M) return own;
+    const mode = cam.parentMode || 'normal', keep = mode === 'normal' ? 1 : mode === 'weighted' ? clamp01(cam.parentWeight != null ? cam.parentWeight : 0.5) : 0;
+    return { zoom: Math.max(1e-3, own.zoom * Math.sqrt(Math.abs(M.a * M.d - M.b * M.c))), x: M.a * own.x + M.c * own.y + M.e, y: M.b * own.x + M.d * own.y + M.f, rot: own.rot + M.rot * keep };
   }
   FM.cameraView = function (scene, t) {
     scene = scene || FM.scene;
     const P = scene && scene.project, cam = activeCam(scene, t);
     if (!P || !cam || !cam.transform) return null;
-    const k = camPose(cam, t);
+    const k = camPose(cam, t, scene);
     if (![k.zoom, k.x, k.y, k.rot].every(isFinite)) return null;
     return { zoom: k.zoom, x: k.x, y: k.y, rot: k.rot, cx: P.width / 2, cy: P.height / 2 };
   };
@@ -24335,7 +24419,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const cam = activeCam(scene, t);
     let target = ctx;
     let _camSlices = null, _camBox = null;
-    const camAt = cam ? (tt) => camPose(cam, tt) : null;
+    const camAt = cam ? (tt) => camPose(cam, tt, scene) : null;
     if (cam) {
       const _camRs = Math.max(0.1, Math.min(2, ctx.canvas.__fmRS || 1));
       _camSlices = camBlurSlices(cam, t, scene, ctx, camAt);
@@ -24347,9 +24431,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       else { _camCv.__fmRS = _camRs; _camCv.__fmOX = 0; _camCv.__fmOY = 0; }
       _camCv.__fmCamExt = !!_camBox;
       target = _camCv.getContext('2d');
-      const _ct = cam.transform, _bv = FM.behaviorValue;
-      const _cpx = _bv ? _bv(cam, 'x', FM.evalProp(_ct.x, t), t) : FM.evalProp(_ct.x, t);
-      const _cpy = _bv ? _bv(cam, 'y', FM.evalProp(_ct.y, t), t) : FM.evalProp(_ct.y, t);
+      const _ct = cam.transform, _cp = camAt(t), _cpx = _cp.x, _cpy = _cp.y;
       const _cpz = _ct.z != null ? FM.evalProp(_ct.z, t) : 0;
       const _ccx = P.width / 2, _ccy = P.height / 2;
       _camParallax = { x: isFinite(_cpx) ? _cpx - _ccx : 0, y: isFinite(_cpy) ? _cpy - _ccy : 0, z: isFinite(_cpz) ? _cpz : 0 };
@@ -24366,7 +24448,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       target.fillStyle = sceneBg(P);
       target.fillRect(0, 0, P.width, P.height);
     } else if (cam && sceneBg(P)) {
-      const _bc = cameraFrameQuad(cam, t, P);
+      const _bc = cameraFrameQuad(cam, t, P, scene);
       if (_bc) {
         target.save();
         target.setTransform(1, 0, 0, 1, 0, 0);
@@ -24410,7 +24492,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     };
     const _isoTop = (_iso && _iso.mode === 2) ? scene.layers.find(l => l.id === _iso.id) : null;
     const _bgRelayWas = _bgRelay;
-    _bgRelay = sceneBg(P) ? { canvas: target.canvas, P: P, cam: cam, t: t } : null;
+    _bgRelay = sceneBg(P) ? { canvas: target.canvas, P: P, cam: cam, t: t, scene: scene } : null;
     const _fbUnits = new Set();
     const _trn = FM.transitionAt ? FM.transitionAt(scene, t) : null;
     const _trOpen = function (l) {
@@ -24949,16 +25031,34 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     return lookFaces[ui] || (lookFaces[ui] = getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim());
   };
 
+  const MARK_ON_PAPER = { captions: '#8a5bd6', audio: '#cf4a74', camera: '#6c6256', group: '#6c6256', adjust: '#4b8a56', control: '#c2404f' };
+  const smallPics = new WeakMap();
+  function smallPic(m) {
+    const el = m.el, q = 228 / Math.max(m.width || 1, m.height || 1); if (m.kind !== 'image' || el.tagName !== 'IMG' || !el.complete || !el.naturalWidth || q > 0.5) return el;
+    let s = smallPics.get(el);
+    if (!s) { s = document.createElement('canvas'); s.width = Math.max(1, Math.round(m.width * q)); s.height = Math.max(1, Math.round(m.height * q)); const x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(el, 0, 0, s.width, s.height); smallPics.set(el, s); }
+    return s;
+  }
+  FM.thumbOf = function (layer, cls) {
+    const cv = document.createElement('canvas'), d = Math.max(2, Math.min(3, Math.ceil(window.devicePixelRatio || 1)));
+    cv.className = cls; cv.width = 38 * d; cv.height = 24 * d;
+    try { FM.renderThumb(layer, cv); } catch (e) {}
+    return cv;
+  };
+
   FM.renderThumb = function (layer, canvas) {
     const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
+    const W = canvas.width, H = canvas.height, k = Math.min(W / 38, H / 24);
     canvas._fmThumbFor = layer;
     ctx.clearRect(0, 0, W, H);
     const LT = document.documentElement.getAttribute('data-ui') === 'light';
     const LT_CHIP = LT && /^(text|shape|null|group|adjustment|camera)$/.test(layer.type);
-    const LT_GLYPH = LT ? '#6c6256' : '#9aa7bd';
-    ctx.fillStyle = LT_CHIP ? '#efe8dc' : '#0a0c10';
+    const kind = layer.type === 'null' ? 'control' : layer.type === 'adjustment' ? 'adjust' : layer.type === 'group' || layer.type === 'camera' ? layer.type
+      : layer.type === 'text' && layer.captions && layer.captions.length ? 'captions' : FM.soundOnly && FM.soundOnly(layer) ? 'audio' : '';
+    const mark = (name, paper) => FM.drawMark(ctx, name, W / 2, H / 2, 20 * k, paper ? MARK_ON_PAPER[name] : FM._clipColorOf ? FM._clipColorOf(layer) : '#9aa7bd');
+    ctx.fillStyle = LT_CHIP || (LT && kind) ? '#efe8dc' : '#0a0c10';
     ctx.fillRect(0, 0, W, H);
+    if (kind) { mark(kind, LT); return; }
     if (layer.type === 'text') {
       let tc = layer.color || '#fff';
       if (LT_CHIP) {
@@ -24970,42 +25070,12 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const face = FM.lookFace();
       ctx.font = 'bold ' + Math.round(H * 0.56) + 'px ' + (face || 'sans-serif');
-      ctx.fillText('T', W / 2, H / 2 + 1);
+      ctx.fillText('T', W / 2, H / 2 + k);
       if (face) FM.faceSoon(ctx.font, 'T', function () { if (canvas._fmThumbFor === layer) FM.renderThumb(layer, canvas); });
       return;
     }
-    if (layer.type === 'null') {
-      ctx.strokeStyle = LT ? LT_GLYPH : '#8b9bb4'; ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(W / 2, 3); ctx.lineTo(W / 2, H - 3);
-      ctx.moveTo(5, H / 2); ctx.lineTo(W - 5, H / 2);
-      ctx.stroke();
-      ctx.strokeRect(W / 2 - 5, H / 2 - 5, 10, 10);
-      return;
-    }
-    if (layer.type === 'group') {
-      ctx.strokeStyle = LT_GLYPH; ctx.lineWidth = 1.6;
-      const fw = W * 0.6, fh = H * 0.52, fx = (W - fw) / 2, fy = (H - fh) / 2 + 2;
-      ctx.beginPath();
-      ctx.moveTo(fx, fy); ctx.lineTo(fx + fw * 0.36, fy); ctx.lineTo(fx + fw * 0.48, fy + fh * 0.24); ctx.lineTo(fx + fw, fy + fh * 0.24);
-      ctx.lineTo(fx + fw, fy + fh); ctx.lineTo(fx, fy + fh); ctx.closePath(); ctx.stroke();
-      return;
-    }
-    if (layer.type === 'adjustment') {
-      ctx.fillStyle = LT_GLYPH; ctx.strokeStyle = LT_GLYPH; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.min(W, H) / 2 - 4, -Math.PI / 2, Math.PI / 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.min(W, H) / 2 - 4, 0, Math.PI * 2); ctx.stroke();
-      return;
-    }
-    if (layer.type === 'camera') {
-      ctx.strokeStyle = LT_GLYPH; ctx.fillStyle = LT_GLYPH; ctx.lineWidth = 1.5;
-      const bw = W * 0.42, bh = H * 0.34, bx = W / 2 - bw / 2, by = H / 2 - bh / 2;
-      ctx.strokeRect(bx, by, bw, bh);
-      ctx.beginPath(); ctx.moveTo(bx + bw, H / 2 - bh * 0.28); ctx.lineTo(bx + bw + bw * 0.4, H / 2 - bh * 0.5); ctx.lineTo(bx + bw + bw * 0.4, H / 2 + bh * 0.5); ctx.lineTo(bx + bw, H / 2 + bh * 0.28); ctx.closePath(); ctx.fill();
-      return;
-    }
     if (layer.type === 'shape') {
-      const pad = 6, bw = W - 2 * pad, bh = H - 2 * pad;
+      const pad = 6 * k, bw = W - 2 * pad, bh = H - 2 * pad;
       const aw = Math.max(1, layer.shapeW || 400), ah = Math.max(1, layer.shapeH || 300);
       const fk = Math.min(bw / aw, bh / ah);
       const iw = aw * fk, ih = ah * fk;
@@ -25013,7 +25083,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const mode = FM.traceShapePath(ctx, layer, ox, oy, iw, ih, FM.time || 0);
       if (mode === 'stroke') {
         const col0 = FM.evalProp(layer.fill, FM.time || 0) || '#fff', runs = FM.pathBrushRuns(layer, FM.time || 0);
-        ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.lineWidth = 3 * k; ctx.lineCap = 'round';
         if (!runs) { ctx.strokeStyle = col0; ctx.stroke(); }
         else runs.forEach(r => { traceBrushRun(ctx, r, ox, oy, iw, ih); ctx.strokeStyle = r.c || col0; ctx.stroke(); });
         return;
@@ -25021,7 +25091,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const fmode = FM.fillModeOf(layer);
       if (fmode === 'none') {
         const sc = (layer.stroke && layer.stroke.enabled && layer.stroke.color) || FM.evalProp(layer.fill, FM.time || 0) || '#8b9bb4';
-        ctx.strokeStyle = sc; ctx.lineWidth = 2; ctx.stroke(); return;
+        ctx.strokeStyle = sc; ctx.lineWidth = 2 * k; ctx.stroke(); return;
       }
       if (fmode === 'media') {
         const fimg = getFillImage(layer);
@@ -25034,24 +25104,13 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       }
       ctx.fillStyle = (fmode === 'gradient' && layer.fillGradient) ? buildGradient(ctx, layer.fillGradient, { x: ox, y: oy, w: iw, h: ih }, FM.time || 0) : (FM.evalProp(layer.fill, FM.time || 0) || '#3a7bd5');
       ctx.fill();
-      if (LT_CHIP) { ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(30,26,21,.28)'; ctx.stroke(); }
+      if (LT_CHIP) { ctx.lineWidth = k; ctx.strokeStyle = 'rgba(30,26,21,.28)'; ctx.stroke(); }
       return;
     }
-    const m = FM.media.get(layer.id);
-    if (m && m.el) {
-      if (m.kind === 'video' && (!m.width || !m.height)) {
-        ctx.strokeStyle = '#b39ddb'; ctx.fillStyle = '#b39ddb'; ctx.lineWidth = 1.6;
-        const nx = W / 2 + 3, ny = H / 2 + 4;
-        ctx.beginPath(); ctx.ellipse(nx - 5, ny + 3, 3.4, 2.6, -0.35, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(nx - 2, ny + 2); ctx.lineTo(nx - 2, ny - 9); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(nx - 2, ny - 9); ctx.quadraticCurveTo(nx + 4, ny - 8, nx + 4, ny - 3); ctx.stroke();
-        return;
-      }
-      if (m.kind === 'video' && m.el.readyState < 2) return;
-      const mw = m.width || 1, mh = m.height || 1;
-      const fit = Math.min(W / mw, H / mh);
-      const dw = mw * fit, dh = mh * fit;
-      try { ctx.drawImage(m.el, (W - dw) / 2, (H - dh) / 2, dw, dh); } catch (e) {}
-    }
+    const m = FM.media.get(layer.id), el = m && m.el;
+    if (!el || (m.kind === 'video' && el.readyState < 2)) { mark('media'); return; }
+    const mw = m.width || 1, mh = m.height || 1, fit = Math.min(W / mw, H / mh), dw = mw * fit, dh = mh * fit;
+    ctx.imageSmoothingQuality = 'high';
+    try { ctx.drawImage(smallPic(m), (W - dw) / 2, (H - dh) / 2, dw, dh); } catch (e) {}
   };
 })(window.FM);

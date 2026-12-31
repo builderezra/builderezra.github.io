@@ -1277,6 +1277,7 @@ window.FM = window.FM || {};
     FM.mobile.closeAddNow = closeAddNow;
     FM.mobile.addPicks = addOpts.onPick; FM.mobile.filesIn = filesIn; FM.mobile.filesOpen = filesOpen;
     FM.mobile.dismissed = function () { return userClosed; };
+    FM.mobile.swipeDown = makeSwipeDown;
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

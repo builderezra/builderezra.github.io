@@ -100,7 +100,7 @@ window.FM = window.FM || {};
     if (rec.layer.type === 'camera') return;
     let x = rec.touched.x ? rec.live.x : origVal(rec, 'x', t), y = rec.touched.y ? rec.live.y : origVal(rec, 'y', t);
     if (rec.groupOff) { x += rec.groupOff.x; y += rec.groupOff.y; }
-    const M = rec.layer.parent && FM.parentChainMatrix ? FM.parentChainMatrix(rec.layer, t) : null, p = M ? { x: M.a * x + M.c * y + M.e, y: M.b * x + M.d * y + M.f } : { x: x, y: y };
+    const M = rec.layer.parent && FM.parentChainMatrix ? FM.parentChainMatrix(rec.layer, t, FM.scene, true) : null, p = M ? { x: M.a * x + M.c * y + M.e, y: M.b * x + M.d * y + M.f } : { x: x, y: y };
     const T = rec.trail, z = T[T.length - 1]; if (z && Math.hypot(p.x - z.x, p.y - z.y) < 0.5) return;
     T.push(p); if (T.length > 1600) rec.trail = T.filter((_, i) => i % 2 === 0 || i > 1200);
   }

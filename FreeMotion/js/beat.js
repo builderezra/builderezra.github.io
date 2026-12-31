@@ -247,9 +247,9 @@ window.FM = window.FM || {};
   function cut(song, ids) {
     settle(); const C = clips(song, ids), W = cuts(song), B = marks(song).filter(k => !k.off).map(k => k.t); if (C.length < 2 || !W.length) return false;
     if (FM.playing) FM.pause();
-    const was = places(), from = C[0].start; let t = from;
+    const F = FM.frames, was = places(), from = F.time(F.first(C[0].start)); let t = from;
     C.forEach(l => {
-      const by = t - l.start; if (Math.abs(by) > 1e-9) [l].concat(l.type === 'group' ? FM.groupDescendants(l.id).filter(m => !FM.staysPut(m)) : NONE).forEach(m => { m.start += by; FM.shiftLayerKeyframes(m, by); });
+      const by = F.first(t) - F.first(l.start); [l].concat(l.type === 'group' ? FM.groupDescendants(l.id).filter(m => !FM.staysPut(m)) : NONE).forEach(m => F.slide(m, by)); t = l.start;
       lasts(l, lasting(W, B, t, l.duration, want => reach(l, want))); t = ends(l);
     });
     C.forEach(l => FM.refitGroupsFor(l));

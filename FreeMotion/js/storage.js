@@ -1112,7 +1112,7 @@ window.FM = window.FM || {};
         return o;
       });
     },
-    async clipBack() { const c = await this.keptClip(); if (c.length && !(FM.clipboard && FM.clipboard.length)) FM.clipboard = c; },
+    async clipBack() { const c = await this.keptClip(); if (c.length && !(FM.clipboard && FM.clipboard.length)) { FM.clipboard = c; if (FM.quickAdd) FM.quickAdd.paint(); } },
     async clipFile(e) {
       const rev = (e.snapshot && e.snapshot.mediaRev) || 0, put = prevKey(e.stored, rev);
       for (const key of (isLibKey(e.ref) ? [e.ref] : []).concat(e.stored, put)) {
@@ -3568,7 +3568,7 @@ window.FM = window.FM || {};
       const pack = await this.getPack(tid); if (!pack) return false;
       const re = reIdLayers(pack.layers);
       const t0 = Math.min.apply(null, re.layers.length ? re.layers.map(l => l.start || 0) : [0]);
-      re.layers.forEach(l => { const d = FM.time - t0; l.start = (l.start || 0) + d; if (FM.shiftLayerKeyframes) FM.shiftLayerKeyframes(l, d); });
+      { const F = FM.frames, by = F.here() - F.first(t0); re.layers.forEach(l => F.slide(l, by)); }
       if (FM.scene.layers.some(l => l.type === 'camera')) re.layers = re.layers.filter(l => l.type !== 'camera');
       landPack(re.layers);
       await hydratePack(re.layers, pack.media, re.map, 'tpl:' + tid);
@@ -3778,7 +3778,7 @@ window.FM = window.FM || {};
       const re = reIdLayers(pack.layers);
       if (FM.scene.layers.some(l => l.type === 'camera')) re.layers = re.layers.filter(l => l.type !== 'camera');
       const t0 = Math.min.apply(null, re.layers.length ? re.layers.map(l => l.start || 0) : [0]);
-      re.layers.forEach(l => { const d = FM.time - t0; l.start = (l.start || 0) + d; if (FM.shiftLayerKeyframes) FM.shiftLayerKeyframes(l, d); });
+      { const F = FM.frames, by = F.here() - F.first(t0); re.layers.forEach(l => F.slide(l, by)); }
       landPack(re.layers);
       await hydratePack(re.layers, pack.media, re.map, 'elem:' + eid);
       const full = !!(FM.fullEditor && FM.fullEditor()), of = new Map(re.layers.map(l => [l.id, l]));

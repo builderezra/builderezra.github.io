@@ -9,6 +9,7 @@ window.FM = window.FM || {};
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function clampNum(v, lo, hi, dflt) { var n = num(v, dflt); return n == null ? null : clamp(n, lo, hi); }
   function bool(v, dflt) { return typeof v === 'boolean' ? v : dflt; }
+  function onLines(layer) { if (!FM.fullEditor()) return; layer.start = FM.frames.time(FM.frames.at(layer.start)); FM.frames.end(layer); }
   function growProject(layer) { var P = FM.scene && FM.scene.project; if (P && layer) P.duration = Math.max(P.duration || 0, (layer.start || 0) + (layer.duration || 0)); }
   function str(v, max) { if (typeof v !== 'string') return null; return max ? v.slice(0, max) : v; }
   function snap(v, list, dflt) { return list.indexOf(v) >= 0 ? v : dflt; }
@@ -66,8 +67,8 @@ window.FM = window.FM || {};
       case 'fadeOut': { var fo = clampNum(value, 0, 60); if (fo == null) return false; FM.fadeSettle(layer); layer.fadeOut = Math.min(fo, FM.fadeRoom(layer, 'out')); delete layer.fadeOutTail; return true; }
       case 'speed': { var sp = clampNum(value, 0.0625, 16); if (sp == null) return false; layer.speed = sp; return true; }
       case 'trimStart': { var ts = clampNum(value, 0, 600); if (ts == null) return false; layer.trimStart = ts; return true; }
-      case 'start': { var st = clampNum(value, 0, 600); if (st == null) return false; layer.start = st; growProject(layer); return true; }
-      case 'duration': { var du = clampNum(value, 0.05, 600); if (du == null) return false; layer.duration = du; growProject(layer); return true; }
+      case 'start': { var st = clampNum(value, 0, 600); if (st == null) return false; layer.start = st; onLines(layer); growProject(layer); return true; }
+      case 'duration': { var du = clampNum(value, 0.05, 600); if (du == null) return false; layer.duration = du; if (FM.fullEditor()) FM.frames.end(layer); growProject(layer); return true; }
       default: return false;
     }
   }
@@ -116,6 +117,7 @@ window.FM = window.FM || {};
       }, extraProps || {});
       var layer = FM.makeLayer(type, props);
       layer.start = o.start != null ? clamp(num(o.start, 0), 0, 600) : 0;
+      onLines(layer);
       if (o.name) layer.name = str(o.name, 80);
       insertAt(layer, o.z);
       if (o.ref != null) refMap[o.ref] = layer.id;
@@ -189,6 +191,7 @@ window.FM = window.FM || {};
             if (o.duration == null) {
               var capEnd = layer.captions.reduce(function (m, s) { return Math.max(m, s.end); }, 0);
               layer.duration = Math.max(layer.duration, capEnd - layer.start, P.duration || 0, 0.05);
+              onLines(layer);
               P.duration = Math.max(P.duration || 0, layer.start + layer.duration);
             }
             ok(o.op, ref); break;

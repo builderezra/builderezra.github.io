@@ -209,7 +209,7 @@ window.FM = window.FM || {};
       let minA = 0, maxB = 0;
       raw.forEach(c => { if (c.a < minA) minA = c.a; if (c.b > maxB) maxB = c.b; });
       const capStart = capLayer.start || 0;
-      const shift = Math.min(minA < 0 ? -minA : 0, Math.max(0, capStart));
+      let shift = Math.min(minA < 0 ? -minA : 0, Math.max(0, capStart)); if (shift && FM.fullEditor()) shift = capStart - FM.frames.time(FM.frames.last(capStart - shift));
       raw.forEach(c => {
         const a = Math.max(0, c.a + shift), b = c.b + shift;
         if (b - a >= MIN_CUE) out.cues.push({ a: a, b: b, text: c.text });
@@ -262,6 +262,7 @@ window.FM = window.FM || {};
       if (!cues.length) return { count: 0, stats: most.res.stats, from: [most.l] };
       capLayer.start = fit.start;
       capLayer.duration = fit.duration;
+      if (FM.fullEditor()) FM.frames.end(capLayer);
       capLayer.captions = cues;
       capLayer.text = '';
       if (!wasTrack) C.settle(capLayer);

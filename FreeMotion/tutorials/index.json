@@ -138,6 +138,24 @@
   "mode": "full"
  },
  {
+  "file": "26-one-layer-follows-another.md",
+  "title": "Make one layer follow another",
+  "group": "Move",
+  "mode": "full"
+ },
+ {
+  "file": "24-choose-several-layers.md",
+  "title": "Choose several layers at once",
+  "group": "Move",
+  "mode": "full"
+ },
+ {
+  "file": "25-your-own-shortcuts.md",
+  "title": "Choose your own shortcuts",
+  "group": "Share and manage",
+  "mode": "full"
+ },
+ {
   "file": "simple/01-switch-to-simple-and-back.md",
   "title": "Switch to Simple and back",
   "group": "Start",

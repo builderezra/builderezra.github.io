@@ -216,5 +216,21 @@ window.FM = window.FM || {};
     el.appendChild(line);
     return el;
   };
+  FM.MARK = {
+    media: [['M4.6 4.5H16.2L21.8 10.1V17.4A2.1 2.1 0 0 1 19.7 19.5H4.6A2.1 2.1 0 0 1 2.5 17.4V6.6A2.1 2.1 0 0 1 4.6 4.5ZM5.1 16.7H19.2L14.6 11.7L12.3 14.2L9.2 10.7ZM12.4 8.5A1.5 1.5 0 1 0 15.4 8.5A1.5 1.5 0 1 0 12.4 8.5Z', 'evenodd']],
+    audio: [['M7.9 6.5L20.3 3.3V8L7.9 11.2ZM7.9 6.5H9.9V18H7.9ZM18.3 3.9H20.3V15.6H18.3ZM3.08 19.21A3.6 2.8 -18 0 1 9.92 16.99A3.6 2.8 -18 0 1 3.08 19.21ZM13.48 16.81A3.6 2.8 -18 0 1 20.32 14.59A3.6 2.8 -18 0 1 13.48 16.81Z', 'nonzero']],
+    captions: [['M4.6 4.7H16.4L21.8 10.1V17.2A2.1 2.1 0 0 1 19.7 19.3H4.6A2.1 2.1 0 0 1 2.5 17.2V6.8A2.1 2.1 0 0 1 4.6 4.7ZM5.8 11V13H11.2V11ZM12.9 11V13H18.4V11ZM5.8 14.6V16.6H8.8V14.6ZM10.5 14.6V16.6H18.4V14.6Z', 'evenodd']],
+    camera: [['M4.4 5.9H12.8L16.8 9.9V16.1A2 2 0 0 1 14.8 18.1H4.4A2 2 0 0 1 2.4 16.1V7.9A2 2 0 0 1 4.4 5.9ZM5.3 10A1.5 1.5 0 1 0 8.3 10A1.5 1.5 0 1 0 5.3 10Z', 'evenodd'], ['M18.3 11.1L21.8 8.4V15.6L18.3 12.9Z', 'nonzero', 0.8]],
+    control: [['M3.4 8.3V5.4A2 2 0 0 1 5.4 3.4H8.3M15.7 3.4H18.6A2 2 0 0 1 20.6 5.4V8.3M20.6 15.7V18.6A2 2 0 0 1 18.6 20.6H15.7M8.3 20.6H5.4A2 2 0 0 1 3.4 18.6V15.7', '', 2.3], ['M12 8.4V15.6M8.4 12H15.6', '', 2.6]],
+    adjust: [['M3.6 12A8.4 8.4 0 1 1 20.4 12A8.4 8.4 0 1 1 3.6 12Z', '', 2.2], ['M3.6 12A8.4 8.4 0 0 0 20.4 12Z', 'nonzero']],
+    group: [['M4.5 4.4H8.7L11.2 7.1H17.4L21.5 11.2V17.6A2 2 0 0 1 19.5 19.6H4.5A2 2 0 0 1 2.5 17.6V6.4A2 2 0 0 1 4.5 4.4Z', 'nonzero']],
+  };
+  FM.drawMark = function (ctx, name, cx, cy, px, ink) {
+    const M = Object.prototype.hasOwnProperty.call(FM.MARK, name) ? FM.MARK[name] : null; if (!M) return false;
+    ctx.save(); ctx.translate(cx - px / 2, cy - px / 2); ctx.scale(px / 24, px / 24);
+    ctx.fillStyle = ctx.strokeStyle = ink; ctx.lineCap = ctx.lineJoin = 'round';
+    M.forEach(function (p) { const P = new Path2D(p[0]); if (p[1]) ctx.fill(P, p[1]); if (p[2]) { ctx.lineWidth = p[2]; ctx.stroke(P); } });
+    ctx.restore(); return true;
+  };
   ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click', 'contextmenu'].forEach(function (k) { window.addEventListener(k, function (e) { if (FM.toastTakes && FM.toastTakes(e)) e.stopImmediatePropagation(); }, true); });
 })(window.FM);

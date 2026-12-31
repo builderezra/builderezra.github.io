@@ -297,7 +297,7 @@ window.FM = window.FM || {};
       const abc = elc('span', 'te-font-abc'); abc.textContent = 'Abc'; abc.style.fontFamily = css;
       const nm = elc('span', 'te-font-name'); nm.textContent = name;
       card.append(abc, nm);
-      card.addEventListener('click', () => { const ly = layer(); if (!ly) return; ly.fontFamily = css; FM.requestRender(); updateBarLabels(); rail.querySelectorAll('.te-font-card.on').forEach(c => c.classList.remove('on')); card.classList.add('on'); });
+      card.addEventListener('click', () => { const ly = layer(); if (!ly) return; FM.textBox(ly, () => { ly.fontFamily = css; }); FM.requestRender(); updateBarLabels(); rail.querySelectorAll('.te-font-card.on').forEach(c => c.classList.remove('on')); card.classList.add('on'); });
       rail.appendChild(card);
     };
     const showSystem = !FM.settings || FM.settings.get('systemFonts') !== false;
@@ -305,7 +305,7 @@ window.FM = window.FM || {};
     (FM.fonts ? FM.fonts.list() : []).forEach(f => addCard(f.css, f.name));
     const imp = elc('button', 'te-font-card te-font-import', '<span class="te-font-abc">＋</span><span class="te-font-name">Import</span>');
     imp.type = 'button';
-    imp.addEventListener('click', () => { if (!FM.fonts) return; FM.fonts.pick(rec => { const ly = layer(); if (!ly || !rec) return; ly.fontFamily = rec.css; FM.requestRender(); updateBarLabels(); if (popKind === 'font') openPop('font', buildFontRail); }); });
+    imp.addEventListener('click', () => { if (!FM.fonts) return; FM.fonts.pick(rec => { const ly = layer(); if (!ly || !rec) return; FM.textBox(ly, () => { ly.fontFamily = rec.css; }); FM.requestRender(); updateBarLabels(); if (popKind === 'font') openPop('font', buildFontRail); }); });
     rail.appendChild(imp);
     host.appendChild(rail);
     requestAnimationFrame(() => { const on = rail.querySelector('.te-font-card.on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' }); });
@@ -316,10 +316,37 @@ window.FM = window.FM || {};
   function sizeShort() { const P = FM.scene && FM.scene.project, s = P ? Math.round(Math.min(P.width, P.height)) : 0; return s > 0 ? s : 1080; }
   function sizeEnds(l) { const v = sizeOf(l); sizeMost = Math.max(sizeMost, v); return [Math.min(SIZE_MIN, v), Math.max(SIZE_MIN, sizeShort(), sizeMost)]; }
   function sizePxPt() { return SIZE_PX_PT * 1080 / sizeShort(); }
+  let boxWas = null;
+  const boxPx = w => Math.ceil(w * 100) / 100;
+  const boxFree = l => l.type === 'text' && !isCapTrack(l) && FM.fullEditor() && !(FM.curvedTextBox && FM.curvedTextBox(l, FM.time, FM.scene));
+  const boxOurs = l => !(Number(l.wrapWidth) > 0) || l.wrapWidth === l.boxHeld;
+  const boxNeeds = l => [l.text, String(l.text || '').split(/\s+/).join('\n')].map(s => FM.layerSize(Object.assign({}, l, { id: null, wrapWidth: 0, text: s })).w);
+  function sizeHold(ly) {
+    boxWas = null; if (!ly || !boxFree(ly)) return;
+    if (boxOurs(ly) && !(ly.boxHeld > 0)) ly.boxHeld = boxPx(boxNeeds(ly)[0]);
+    boxWas = { id: ly.id, h: FM.layerSize(ly).h };
+  }
+  function sizeKeep(ly) {
+    const was = boxWas; boxWas = null; if (!was || !ly || ly.id !== was.id) return;
+    if (boxOurs(ly)) ly.wrapWidth = boxNeeds(ly)[0] > ly.boxHeld ? ly.boxHeld : 0;
+    const tr = ly.transform || {}, by = (FM.layerSize(ly).h - was.h) * (isFinite(+tr.anchorY) ? +tr.anchorY : 0.5); if (!by || !isFinite(by)) return;
+    const M = FM._layerCTM(Object.assign({}, ly, { parent: null }), FM.time, { project: FM.scene.project, layers: [] });
+    FM.shiftTransform(ly, 'x', FM.evalProp(tr.x, FM.time) + by * M.c, FM.time); FM.shiftTransform(ly, 'y', FM.evalProp(tr.y, FM.time) + by * M.d, FM.time);
+  }
+  FM.textBox = function (l, change, typed) {
+    const held = l && l.boxHeld > 0 && boxFree(l) && boxOurs(l) ? l.boxHeld : 0, was = held ? boxNeeds(l) : null;
+    change(); if (!was) return;
+    const now = boxNeeds(l), sc = l.transform && l.transform.scale != null ? Math.abs(+FM.evalProp(l.transform.scale, FM.time)) || 1 : 1, room = FM.scene.project.width * 0.9 / sc;
+    if (!(l.wrapWidth > 0)) l.boxHeld = boxPx(held * now[0] / was[0]);
+    else if (typed && now[0] <= held) { l.wrapWidth = 0; l.boxHeld = boxPx(now[0]); }
+    else if (typed || was[1] <= held) l.wrapWidth = l.boxHeld = boxPx(Math.max(held, Math.min(now[1], room)));
+  };
   function sizeWrite(v) {
     const ly = layer(), n = Math.round(v);
     if (!ly || n === sizeOf(ly)) return;
+    sizeHold(ly);
     ly.fontSize = n; sized = true; FM.requestRender(); updateBarLabels();
+    sizeKeep(ly);
   }
   function sizeHand(el, o) {
     const M = FM._m6r.M6R;
@@ -373,7 +400,9 @@ window.FM = window.FM || {};
       val.textContent = v;
     };
     show();
+    slider.addEventListener('input', () => sizeHold(layer()));
     slider.addEventListener('input', () => { const ly = layer(); if (!ly) return; ly.fontSize = parseInt(slider.value, 10) || 1; val.textContent = slider.value; FM.requestRender(); updateBarLabels(); });
+    slider.addEventListener('input', () => sizeKeep(layer()));
     grab.addEventListener('pointerdown', e => { show(); if (e.pointerType === 'mouse') { try { slider.focus({ preventScroll: true }); } catch (_) {} } });
     sizeHand(grab, { dir: 1, px: () => Math.max(1, slider.clientWidth - 14) / Math.max(1, slider.max - slider.min), gain: v => Math.min(1, FM._m6r.gain(v)), wrote: show });
     grab.appendChild(slider);
@@ -531,6 +560,7 @@ window.FM = window.FM || {};
   }
   function onInput() {
     const l = layer(); if (!l) return;
+    FM.textBox(l, () => writeField(l), true);
     writeField(l); refit(l);
     if (one) oneWords();
     syncCapRow();
@@ -938,7 +968,7 @@ window.FM = window.FM || {};
       const ab = elc('span', 'te-tx2-abc'); ab.textContent = 'Abc'; ab.style.fontFamily = css;
       const nm = elc('span', 'te-tx2-nm'); nm.textContent = name;
       b.append(ab, nm);
-      b.addEventListener('click', () => { const ly = layer(); if (!ly) return; ly.fontFamily = css; FM.requestRender(); updateBarLabels(); });
+      b.addEventListener('click', () => { const ly = layer(); if (!ly) return; FM.textBox(ly, () => { ly.fontFamily = css; }); FM.requestRender(); updateBarLabels(); });
       strip.appendChild(b);
     };
     const showSystem = !FM.settings || FM.settings.get('systemFonts') !== false;
@@ -946,7 +976,7 @@ window.FM = window.FM || {};
     (FM.fonts ? FM.fonts.list() : []).forEach(f => add(f.css, f.name));
     const imp = elc('button', 'te-tx2-face te-tx2-imp', TX2_ICO.add + '<span class="te-tx2-nm">Import</span>');
     imp.type = 'button'; imp.setAttribute('aria-label', 'Import a font');
-    imp.addEventListener('click', () => { if (!FM.fonts) return; FM.fonts.pick(rec => { const ly = layer(); if (!ly || !rec) return; ly.fontFamily = rec.css; FM.requestRender(); updateBarLabels(); tx2Rebuild(); }); });
+    imp.addEventListener('click', () => { if (!FM.fonts) return; FM.fonts.pick(rec => { const ly = layer(); if (!ly || !rec) return; FM.textBox(ly, () => { ly.fontFamily = rec.css; }); FM.requestRender(); updateBarLabels(); tx2Rebuild(); }); });
     strip.appendChild(imp);
     sec.appendChild(strip);
     requestAnimationFrame(() => {

@@ -780,6 +780,7 @@ window.FM = window.FM || {};
           if (a2rHelp) { bodyEl.appendChild(a2rHelpPage(a2rHelp, function () { root._a2rHelp = null; drawBody(); })); return; }
           bodyEl.appendChild(a2rGroups(A2R[tab.key], tabOpts.filter(function (o) { return !o.emptyPanel; }), makeCard, tab.key,
             function (help) { root._a2rHelp = { tab: tab.key, help: help }; drawBody(); }));
+          if (tab.key === 'object' && FM.quickAdd && FM.quickAdd.here()) bodyEl.lastChild.appendChild(FM.quickAdd.door(after));
           watchFixed(root, bodyEl.lastChild);
           watchStay(root, bodyEl, bodyEl.lastChild);
           return;

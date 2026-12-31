@@ -99,10 +99,10 @@ window.FM = window.FM || {};
       return c && { w: c.w, h: c.h, ax: layer.flipH ? 1 - c.ax : c.ax, ay: layer.flipV ? 1 - c.ay : c.ay, straight: !!c.straight };
     } finally { FM._typingCue = was; }
   }
-  function parentXform(layer, t) {
+  function parentXform(layer, t, calm) {
     const out = { x: 0, y: 0, rot: 0, s: 1, a: 1, b: 0, c: 0, d: 1, det: 1, sim: true };
     if (!layer.parent) return out;
-    const M = FM.parentChainMatrix ? FM.parentChainMatrix(layer, t, FM.scene) : null;
+    const M = FM.parentChainMatrix ? FM.parentChainMatrix(layer, t, FM.scene, calm) : null;
     if (!M) return out;
     const a = M.a, b = M.b, c = M.c, d = M.d, det = a * d - b * c;
     const sx = Math.hypot(a, b), eps = 1e-9 * Math.max(1, sx, Math.hypot(c, d));
@@ -773,7 +773,7 @@ window.FM = window.FM || {};
           ev.preventDefault(); ev.stopPropagation();
           const L = FM.selectedLayer(FM.scene);
           if (!L || L.type !== 'text' || L.locked) return;
-          L.wrapWidth = 0;
+          L.wrapWidth = 0; delete L.boxHeld;
           FM.requestRender();
           if (FM.inspector) FM.inspector.refresh();
           if (FM.history) FM.history.commit();

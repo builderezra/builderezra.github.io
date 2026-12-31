@@ -25,6 +25,7 @@ window.FM = window.FM || {};
     settingsRev: 3,
     simpleTransitionExtras: true,
     oldShapes: false,
+    quickAdd: null,
   };
   const DURATIONS = [0.5, 1, 2, 3, 5, 10, 15];
 
@@ -43,6 +44,7 @@ window.FM = window.FM || {};
       if (typeof saved.simpleTransitionExtras === 'boolean') state.simpleTransitionExtras = saved.simpleTransitionExtras;
       if (typeof saved.sharpTop === 'boolean') state.sharpTop = saved.sharpTop;
       if (saved.oldColours === true) state.oldColours = true;
+      if (Array.isArray(saved.quickAdd) && saved.quickAdd.length === 4 && saved.quickAdd.every(k => typeof k === 'string' && k.length < 20)) state.quickAdd = saved.quickAdd.slice();
       const d = +saved.layerDuration;
       if (isFinite(d) && d > 0 && d <= 60) state.layerDuration = d;
       if (!(saved.settingsRev >= 2)) state.addMenuGrow = DEFAULTS.addMenuGrow;
@@ -422,6 +424,7 @@ window.FM = window.FM || {};
       (window.matchMedia && window.matchMedia('(max-width: 700px)').matches)
         ? toggleRow('Add menu grows from your tap', '', 'addMenuGrow')
         : null,
+      (FM.quickAdd && FM.quickAdd.here()) ? actionRow('Add layer shortcuts', '', 'Choose', () => FM.quickAdd.open(0), '', true) : null,
       toggleRow('Show system fonts', '', 'systemFonts'), toggleRow('Old shapes', '', 'oldShapes'),
       selectRow('Default layer duration', '', 'layerDuration', DURATIONS, v => (v < 1 ? v + 's' : v + 's')),
       shapeColorRow(),

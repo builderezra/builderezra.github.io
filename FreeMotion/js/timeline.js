@@ -84,10 +84,13 @@ window.FM = window.FM || {};
   const EDGE = 1e-4;
   function onOwnEdge(l) { return Math.abs(FM.time - l.start) <= EDGE || Math.abs(FM.time - (l.start + l.duration)) <= EDGE; }
   function allOnEdge(ls) { return !!ls.length && ls.every(onOwnEdge); }
+  function blockBy(ls, t) {
+    const F = FM.frames, end = Math.max.apply(null, ls.map(l => l.start + l.duration));
+    return t >= end - EDGE ? F.first(t) - Math.max.apply(null, ls.map(l => F.tail(l))) : F.last(t) - Math.min.apply(null, ls.map(l => F.first(l.start)));
+  }
   function blockOnEdge(ls) {
-    if (!ls.length) return false;
-    const first = Math.min.apply(null, ls.map(l => l.start)), last = Math.max.apply(null, ls.map(l => l.start + l.duration));
-    return Math.abs(FM.time - first) <= EDGE || Math.abs(FM.time - last) <= EDGE;
+    const F = FM.frames, t = FM.time;
+    return !!ls.length && (F.on(t) || ls.some(l => Math.abs(l.start + l.duration - t) <= EDGE)) && !blockBy(ls, t) && ls.every(l => F.on(l.start));
   }
   function edgeLine(ls) { return ls.length > 1 ? 'The playhead is on the clips’ edge. Move it into a clip to cut or split.' : 'The playhead is on the clip’s edge. Move it into the clip to cut or split.'; }
   function tlSeen() { return !!timelineEl && timelineEl.clientWidth > 0 && getComputedStyle(timelineEl).visibility !== 'hidden'; }
@@ -110,13 +113,11 @@ window.FM = window.FM || {};
     return clipNudge(
       (l, t) => FM.moveClipTo(l, t),
       (ls, t) => {
-        const firstStart = Math.min.apply(null, ls.map(l => l.start));
-        const lastEnd = Math.max.apply(null, ls.map(l => l.start + l.duration));
-        const d = t - (t >= lastEnd ? lastEnd : firstStart);
-        if (!d) return false;
+        const F = FM.frames, by = blockBy(ls, t);
+        if (!by && ls.every(l => F.on(l.start))) return false;
         const movers = new Set(ls);
         ls.forEach(l => { if (l.type === 'group' && FM.groupDescendants) FM.groupDescendants(l.id).forEach(m => { if (m && !FM.staysPut(m)) movers.add(m); }); });
-        movers.forEach(l => { l.start += d; if (FM.shiftLayerKeyframes) FM.shiftLayerKeyframes(l, d); });
+        movers.forEach(l => F.slide(l, by));
         return true;
       }, blockOnEdge, ls => ls.length > 1 ? 'Those clips are already at the playhead' : 'That clip is already at the playhead');
   }
@@ -427,38 +428,35 @@ window.FM = window.FM || {};
     for (let i = 0; i < rebuiltFns.length; i++) { try { rebuiltFns[i](own); } catch (e) { try { console.warn('[timeline] an onRebuilt listener threw', e); } catch (_) {} } }
   }
   rebuiltFns.push(lineGuard);
-  function snapStart(layer, ns, pps, excl, sup) {
-    if (!snapping) return { v: ns, snapped: false, guide: 0 };
-    const snapPx = 7, dur = layer.duration;
-    const starts = [0, FM.time], ends = [FM.time];
-    const supHit = (c) => sup && sup.some(sv => Math.abs(sv - c) < 1e-3);
-    FM.scene.layers.forEach(l => { if (l.id !== layer.id && !(excl && excl[l.id])) { starts.push(l.start, l.start + l.duration); ends.push(l.start, l.start + l.duration); } });
-    (FM.scene.project.markers || []).forEach(mk => { starts.push(mk.t); ends.push(mk.t); });
-    let best = ns, bestD = snapPx / pps, snapped = false, guide = 0;
-    starts.forEach(c => { if (supHit(c)) return; if (Math.abs(ns - c) < bestD) { bestD = Math.abs(ns - c); best = c; snapped = true; guide = c; } });
-    ends.forEach(c => { if (supHit(c)) return; const s = c - dur; if (s >= 0 && Math.abs(ns - s) < bestD) { bestD = Math.abs(ns - s); best = s; snapped = true; guide = c; } });
-    if (!snapped && FM.beat) { const b = FM.beat.catches([ns, ns + dur], bestD, pps, layer, excl, supHit); if (b && ns + b.by >= 0) { best = ns + b.by; snapped = true; guide = b.t; } }
-    return { v: best, snapped: snapped, guide: guide };
+  function snapStart(layer, n, pps, excl, sup) {
+    if (!snapping) return { v: n, snapped: false, guide: 0 };
+    const F = FM.frames, long = F.long(layer.duration), here = F.first(FM.time), starts = [0, here], ends = [here];
+    const supHit = c => !!sup && sup.indexOf(c) >= 0;
+    FM.scene.layers.forEach(l => { if (l.id !== layer.id && !(excl && excl[l.id])) { const a = F.first(l.start), b = F.off(l); starts.push(a, b); ends.push(a, b); } });
+    (FM.scene.project.markers || []).forEach(mk => { const c = F.at(mk.t); starts.push(c); ends.push(c); });
+    let best = n, bestD = 7 / pps * fps(), snapped = false, guide = 0;
+    starts.forEach(c => { const d = Math.abs(n - c); if (!supHit(c) && d < bestD) { bestD = d; best = c; snapped = true; guide = c; } });
+    ends.forEach(c => { const s = c - long, d = Math.abs(n - s); if (!supHit(c) && s >= 0 && d < bestD) { bestD = d; best = s; snapped = true; guide = c; } });
+    if (!snapped && FM.beat) { const b = FM.beat.catches([F.time(n), F.time(n + long)], bestD / fps(), pps, layer, excl, t => supHit(F.at(t))), s = b ? n + Math.round(b.by * fps()) : -1; if (s >= 0) { best = s; snapped = true; guide = F.at(b.t); } }
+    return { v: best, snapped: snapped, guide: F.time(guide) };
   }
-  function snappedTargetsOf(layer) {
-    const eps = 1e-3, out = [], s0 = layer.start, e0 = layer.start + layer.duration;
-    const cands = [0, FM.time];
-    FM.scene.layers.forEach(l => { if (l.id !== layer.id) cands.push(l.start, l.start + l.duration); });
-    (FM.scene.project.markers || []).forEach(mk => cands.push(mk.t));
-    cands.forEach(c => { if (Math.abs(c - s0) < eps || Math.abs(c - e0) < eps) out.push(c); });
-    if (FM.beat) FM.beat.times(layer).forEach(c => { if (Math.abs(c - s0) < eps || Math.abs(c - e0) < eps) out.push(c); });
-    return out;
+  function snappedTargetsOf(layer) { return restingLines(layer, FM.frames.off(layer)); }
+  function restingLines(layer, end) {
+    const F = FM.frames, on = [F.first(layer.start), end || F.tail(layer)], c = [0, F.first(FM.time)];
+    FM.scene.layers.forEach(l => { if (l.id !== layer.id) c.push(F.first(l.start), F.off(l)); });
+    (FM.scene.project.markers || []).forEach(mk => c.push(F.at(mk.t)));
+    if (FM.beat) FM.beat.times(layer).forEach(t => c.push(F.at(t)));
+    return c.filter(n => on.indexOf(n) >= 0);
   }
   function snapEdge(layer, edge, pps, sup) {
     if (!snapping) return { snapped: false, guide: edge };
-    const snapPx = 7, cands = [0, FM.time];
-    const supHit = (c) => sup && sup.some(sv => Math.abs(sv - c) < 1e-3);
-    FM.scene.layers.forEach(l => { if (l.id !== layer.id) cands.push(l.start, l.start + l.duration); });
-    (FM.scene.project.markers || []).forEach(mk => cands.push(mk.t));
-    let best = edge, bestD = snapPx / pps, snapped = false;
-    cands.forEach(c => { if (supHit(c)) return; if (Math.abs(edge - c) < bestD) { bestD = Math.abs(edge - c); best = c; snapped = true; } });
-    if (!snapped && FM.beat) { const b = FM.beat.catches([edge], bestD, pps, layer, null, supHit); if (b) { best = b.t; snapped = true; } }
-    return { snapped: snapped, guide: best };
+    const F = FM.frames, n = F.at(edge), cands = [0, F.first(FM.time)], supHit = c => !!sup && sup.indexOf(c) >= 0;
+    FM.scene.layers.forEach(l => { if (l.id !== layer.id) cands.push(F.first(l.start), F.off(l)); });
+    (FM.scene.project.markers || []).forEach(mk => cands.push(F.at(mk.t)));
+    let best = n, bestD = 7 / pps * fps(), snapped = false;
+    cands.forEach(c => { const d = Math.abs(n - c); if (!supHit(c) && d < bestD) { bestD = d; best = c; snapped = true; } });
+    if (!snapped && FM.beat) { const b = FM.beat.catches([edge], bestD / fps(), pps, layer, null, t => supHit(F.at(t))); if (b) { best = F.at(b.t); snapped = true; } }
+    return { snapped: snapped, guide: F.time(best) };
   }
   function keyframeSlots(layer) {
     const out = [];
@@ -1000,9 +998,7 @@ window.FM = window.FM || {};
     eye.addEventListener('click', (e) => { e.stopPropagation(); if (performance.now() - eyeUpAt < 1000) { eyeUpAt = -1e9; return; } beginEyePaint(eye, e); endEyePaint(); });
     const thumbWrap = document.createElement('span');
     thumbWrap.className = 'th-thumb-wrap' + (layer.locked ? ' locked' : '');
-    const thumb = document.createElement('canvas');
-    thumb.className = 'th-thumb'; thumb.width = 38; thumb.height = 24;
-    FM.renderThumb(layer, thumb);
+    const thumb = FM.thumbOf(layer, 'th-thumb');
     thumbWrap.appendChild(thumb);
     if (layer.locked) {
       const lock = document.createElement('span');
@@ -1053,7 +1049,7 @@ window.FM = window.FM || {};
     head.addEventListener('click', (e) => {
       if (Date.now() - lpFiredAt < 800) return;
       if (headCaught) { headCaught = false; return; }
-      if (FM.selectMode) { FM.toggleSelect(layer.id); FM.refreshAll(); return; }
+      if (FM.selectMode) { FM.toggleSelect(layer.id, true); if (!oneIsOne()) FM.refreshAll(); return; }
       if (e.shiftKey || e.metaKey || e.ctrlKey) FM.toggleSelect(layer.id); else FM.selectLayer(layer.id);
     });
     let lpTimer = null, lpStart = null, panning = false, panFrom = 0, panMoved = false, lpFired = false;
@@ -1103,6 +1099,10 @@ window.FM = window.FM || {};
     head.addEventListener('pointercancel', () => { clearTimeout(lpTimer); lpTimer = null; lpStart = null; panning = false; panMoved = false; endHeadPan(); });
     head.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); if (Date.now() - lpFiredAt < 800) return; FM.selectLayer(layer.id); if (FM.contextMenu && FM.layerMenuItems) FM.contextMenu.show(e.clientX, e.clientY, FM.layerMenuItems(layer)); });
     return head;
+  }
+  function oneIsOne() {
+    const ids = FM.selectionIds ? FM.selectionIds() : []; if (!FM.selectMode || ids.length !== 1) return false;
+    shieldClicks(300); FM.selectLayer(ids[0]); return true;
   }
   function beginPaintSelect(layer) {
     lpFiredAt = Date.now();
@@ -1180,7 +1180,7 @@ window.FM = window.FM || {};
       window.removeEventListener('touchmove', stopScroll);
       if (autoRAF) { cancelAnimationFrame(autoRAF); autoRAF = 0; }
       lpFiredAt = Date.now();
-      FM.refreshAll();
+      if (!oneIsOne()) FM.refreshAll();
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -1535,7 +1535,7 @@ window.FM = window.FM || {};
                   group = selIds.filter(id => id !== layer.id).map(id => { const l = FM.layerById(FM.scene, id); return l && !l.locked ? { layer: l, origStart: l.start } : null; }).filter(Boolean);
                 }
                 touchGesture();
-                clipMove = { pid: clipTap.pointerId, layer: layer, startX: clipTap.startX, origStart: layer.start, origProjDur: (FM.scene.project.duration || 0), moved: false, downTime: clipTap.downTime, group: group, sup: snappedTargetsOf(layer) };
+                clipMove = { pid: clipTap.pointerId, layer: layer, startX: clipTap.startX, origStart: layer.start, origProjDur: (FM.scene.project.duration || 0), moved: false, downTime: clipTap.downTime, group: group, sup: restingLines(layer) };
                 clipTap = null;
                 clip.classList.add('clip-lifted');
                 if (navigator.vibrate) { try { navigator.vibrate(10); } catch (err) {} }
@@ -1559,7 +1559,7 @@ window.FM = window.FM || {};
       if (layer.locked && !roNow()) lockedPull(layer, e);
       if (layer.locked || roNow()) { FM.selectLayer(layer.id); return; }
       touchGesture();
-      clipMove = { pid: e.pointerId, layer: layer, startX: e.clientX, origStart: layer.start, origProjDur: (FM.scene.project.duration || 0), moved: false, downTime: timeFromX(e.clientX), group: group.filter(g => !g.layer.locked), sup: snappedTargetsOf(layer) };
+      clipMove = { pid: e.pointerId, layer: layer, startX: e.clientX, origStart: layer.start, origProjDur: (FM.scene.project.duration || 0), moved: false, downTime: timeFromX(e.clientX), group: group.filter(g => !g.layer.locked), sup: restingLines(layer) };
       try { innerEl.setPointerCapture(e.pointerId); } catch (_) {}
       if (FM.playing) FM.pause();
     });
@@ -2251,6 +2251,50 @@ window.FM = window.FM || {};
     });
     return box;
   }
+  FM._addMarks = ADD_MARKS;
+  function quickMarks(box, row, pulse) {
+    const own = Array.from(box.children);
+    box.replaceChildren(...FM.quickAdd.four().map(m => own.find(b => b.dataset.k === m.key) || quickMark(m, row, pulse)));
+  }
+  function quickMark(m, row, pulse) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tl-add-mark'; b.dataset.k = m.key; b.setAttribute('aria-label', m.said);
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + m.svg + '</svg>';
+    if (m.off) FM.quickAdd.dim(b, m);
+    b.addEventListener('pointerdown', e => { if ((e.pointerType === 'mouse' && e.button !== 0) || caughtGlide(e)) return; markUp(); markDown = b; b.classList.add('is-pressed'); });
+    b.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && markDown === b) markUp(); });
+    b.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation(); markUp();
+      if (roNow() || addDragging) return;
+      const tile = m.tile && waitTile(m).tile;
+      if (m.run) m.run(); else if (tile && tile.add) tile.add(); else openOn(m.tab, () => openFromRow(row, pulse));
+    });
+    b.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; e.stopPropagation(); if (e.repeat) e.preventDefault(); });
+    return b;
+  }
+  const HOLD_ROW = 450;
+  function holdsMarks(row) {
+    let timer = 0, x = 0, y = 0, id = null, fired = false;
+    const moved = e => { if (e.pointerId === id && Math.hypot(e.clientX - x, e.clientY - y) > 10) drop(); };
+    const lifted = e => { if (e.pointerId === id) drop(); };
+    const second = e => { if (e.pointerId !== id) drop(); };
+    const EARS = [['pointermove', moved], ['pointerup', lifted], ['pointercancel', lifted], ['pointerdown', second]];
+    function drop() { clearTimeout(timer); timer = 0; id = null; EARS.forEach(a => window.removeEventListener(a[0], a[1], true)); }
+    row.addEventListener('pointerdown', e => {
+      drop(); fired = false;
+      if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) || caughtGlide(e) || roNow() || addDragging) return;
+      const mark = e.target.closest('.tl-add-mark'), at = mark ? Array.from(mark.parentNode.children).indexOf(mark) : 0;
+      id = e.pointerId; x = e.clientX; y = e.clientY;
+      EARS.forEach(a => window.addEventListener(a[0], a[1], true));
+      timer = setTimeout(() => {
+        drop();
+        if (!tracksEl.querySelector(':scope > .tl-addrow .tl-add-marks') || addDragging) return;
+        fired = true; dragging = false; scrub = null; markUp(); row.classList.remove('is-pressed');
+        FM.quickAdd.open(at);
+      }, HOLD_ROW);
+    });
+    row.addEventListener('click', e => { if (fired && e.detail !== 0) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  }
   function buildAddRow() {
     const phone = isPhoneNow();
     const wait = waitingTracks(), line = !phone && !wait;
@@ -2280,6 +2324,7 @@ window.FM = window.FM || {};
     if (marked) { plus.setAttribute('role', 'button'); plus.tabIndex = 0; plus.setAttribute('aria-label', 'Add a layer'); }
     if (own) inner.append(head); else inner.append(head, label);
     if (marked) inner.append(buildAddMarks(row, pulse));
+    if (marked && FM.quickAdd) { quickMarks(inner.lastChild, row, pulse); holdsMarks(row); }
     row.appendChild(inner);
     row.appendChild(pulse);
     const firePulse = () => {
@@ -2830,18 +2875,14 @@ window.FM = window.FM || {};
 
   function applyTrimAt(clientX) {
     if (!trimDrag) return;
-    const fps = FM.scene.project.fps || 30, pps = pxPerSec();
-    let dt = Math.round((((clientX - trimDrag.startX) + (timelineEl.scrollLeft - trimDrag.startScroll)) / pps) * fps) / fps;
+    const F = FM.frames, pps = pxPerSec();
     const L = trimDrag.layer, ramped = FM.isAnimated(L.speed), sp = ramped ? 1 : (L.speed || 1);
-    const movingEdge = trimDrag.edge === 'right' ? (trimDrag.start + trimDrag.dur + dt) : (trimDrag.start + dt);
+    const was = trimDrag.edge === 'right' ? trimDrag.start + trimDrag.dur : trimDrag.start;
+    const movingEdge = F.time(F.first(was) + F.at((clientX - trimDrag.startX + timelineEl.scrollLeft - trimDrag.startScroll) / pps));
     const se = snapEdge(L, movingEdge, pps, trimDrag.sup);
-    FM._lastTrim = { clientX: clientX, startX: trimDrag.startX, scrollLeft: timelineEl.scrollLeft, startScroll: trimDrag.startScroll, pps: pps, dt: dt, movingEdge: movingEdge, snapped: se.snapped, guide: se.guide, edge: trimDrag.edge };
-    if (se.snapped) { dt += (se.guide - movingEdge); showSnap(se.guide); }
-    else {
-      hideSnap();
-      const frameEdge = Math.round(movingEdge * fps) / fps;
-      dt += (frameEdge - movingEdge);
-    }
+    FM._lastTrim = { clientX: clientX, startX: trimDrag.startX, scrollLeft: timelineEl.scrollLeft, startScroll: trimDrag.startScroll, pps: pps, dt: movingEdge - was, movingEdge: movingEdge, snapped: se.snapped, guide: se.guide, edge: trimDrag.edge };
+    if (se.snapped) showSnap(se.guide); else hideSnap();
+    const dt = (se.snapped ? se.guide : movingEdge) - was;
     const rev = L.type === 'video' && !!L.reversed;
     const atGrab = fn => { const s0 = L.start, d0 = L.duration; L.start = trimDrag.start; L.duration = trimDrag.dur; try { return fn(); } finally { L.start = s0; L.duration = d0; } };
     const headRebase = (delta, cues) => {
@@ -2879,12 +2920,14 @@ window.FM = window.FM || {};
         if (L.type === 'video' && isFinite(trimDrag.srcDur)) nd = Math.min(nd, FM.maxDurForSource(L, trimDrag.srcDur - L.trimStart, nd));
         L.duration = nd;
       }
+      F.end(L);
     } else {
       let delta = dt;
       if (trimDrag.start + delta < 0) delta = -trimDrag.start;
       if (trimDrag.dur - delta < 0.1) delta = trimDrag.dur - 0.1;
       if (rev) {
         if (isFinite(trimDrag.srcDur)) delta = atGrab(() => FM.revHeadGrowLimit(L, delta, trimDrag.srcDur, trimDrag.trim));
+        delta = F.head(trimDrag.start + delta, trimDrag.start + trimDrag.dur) - trimDrag.start;
         L.start = trimDrag.start + delta;
         L.duration = trimDrag.dur - delta;
         headRebase(delta, false);
@@ -2900,6 +2943,7 @@ window.FM = window.FM || {};
           }
           srcD = srcOf(delta);
         }
+        if (!F.on(trimDrag.start + delta)) { delta = F.head(trimDrag.start + delta, trimDrag.start + trimDrag.dur) - trimDrag.start; srcD = srcOf(delta); }
         L.start = trimDrag.start + delta;
         L.duration = trimDrag.dur - delta;
         if (L.type === 'video') L.trimStart = Math.max(0, trimDrag.trim + srcD);
@@ -2991,23 +3035,24 @@ window.FM = window.FM || {};
     if (!clipMove || !tracksEl) return;
     const pps = pxPerSec();
     const dx = x - clipMove.startX;
-    const floor = groupDragFloor(clipMove.layer.duration, clipMove.origStart,
-      (clipMove.group || []).map(g => ({ duration: g.layer.duration, origStart: g.origStart })));
-    const ceil = groupDragCeil(clipMove.origStart, clipMove.group,
-      (clipMove.origProjDur != null ? clipMove.origProjDur : (FM.scene.project.duration || 0)));
-    const raw = Math.min(ceil, Math.max(floor, clipMove.origStart + dx / pps));
+    const F = FM.frames, was = F.first(clipMove.origStart);
+    const floor = F.first(groupDragFloor(clipMove.layer.duration, clipMove.origStart,
+      (clipMove.group || []).map(g => ({ duration: g.layer.duration, origStart: g.origStart }))));
+    const ceil = Math.max(was, F.last(groupDragCeil(clipMove.origStart, clipMove.group,
+      (clipMove.origProjDur != null ? clipMove.origProjDur : (FM.scene.project.duration || 0)))));
+    const raw = Math.min(ceil, Math.max(floor, was + F.at(dx / pps)));
     const sr = shiftKey ? { v: raw, snapped: false, guide: 0 } : snapStart(clipMove.layer, raw, pps, clipMove._excl, clipMove.sup);
-    clipMove.layer.start = Math.min(ceil, Math.max(floor, sr.v));
+    const line = Math.min(ceil, Math.max(floor, sr.v)), by = line - was;
+    clipMove.layer.start = F.time(line);
     if (sr.snapped) showSnap(sr.guide); else hideSnap();
     const clipEl = tracksEl.querySelector('.clip[data-id="' + clipMove.layer.id + '"]');
     if (clipEl) clipEl.style.left = (PAD + clipMove.layer.start * pps) + 'px';
-    const delta = clipMove.layer.start - clipMove.origStart;
     (clipMove.group || []).forEach(g => {
-      g.layer.start = g.origStart + delta;
+      g.layer.start = F.time(F.first(g.origStart) + by);
       const ge = tracksEl.querySelector('.clip[data-id="' + g.layer.id + '"]');
       if (ge) ge.style.left = (PAD + g.layer.start * pps) + 'px';
     });
-    clipMove.atCeil = clipMove.layer.start >= ceil - 1e-6;
+    clipMove.atCeil = line >= ceil;
     let farEnd = clipMove.layer.start + (clipMove.layer.duration || 0);
     (clipMove.group || []).forEach(g => { const e = g.layer.start + (g.layer.duration || 0); if (e > farEnd) farEnd = e; });
     const P = FM.scene.project;
@@ -3533,7 +3578,7 @@ window.FM = window.FM || {};
           shieldClicks(300);
           if (ct.holdTimer) clearTimeout(ct.holdTimer);
           if (!ct.moved) {
-            if (ct.caught) { } else if (FM.selectMode && FM.toggleSelect) { FM.toggleSelect(ct.layer.id); FM.refreshAll(); }
+            if (ct.caught) { } else if (FM.selectMode && FM.toggleSelect) { FM.toggleSelect(ct.layer.id, true); if (!oneIsOne()) FM.refreshAll(); }
             else {
               const id = ct.layer.id, now = performance.now();
               const twice = !!(lastClipTap && lastClipTap.id === id && now - lastClipTap.at < 350);
@@ -3563,16 +3608,13 @@ window.FM = window.FM || {};
           const cm = clipMove; clipMove = null; hideSnap(); unliftClips();
           FM._sheetSuppressFor = null;
           if (cm.moved) {
-            if (FM.shiftLayerKeyframes) {
-              FM.shiftLayerKeyframes(cm.layer, cm.layer.start - cm.origStart);
-              (cm.group || []).forEach(g => FM.shiftLayerKeyframes(g.layer, g.layer.start - g.origStart));
-            }
+            [cm].concat(cm.group || []).forEach(g => FM.frames.keys(g.layer, g.origStart, g.layer.start));
             if (FM.autoFitDuration) FM.autoFitDuration();
             adoptEdgeScrolledTime(cm);
             FM.timeline.rebuild(); if (FM.inspector) FM.inspector.refresh(); if (FM.history) FM.history.commit();
           }
           else {
-            if (FM.selectMode && FM.toggleSelect) { FM.toggleSelect(cm.layer.id); FM.refreshAll(); }
+            if (FM.selectMode && FM.toggleSelect) { FM.toggleSelect(cm.layer.id, true); if (!oneIsOne()) FM.refreshAll(); }
             else if (FM.scene.selectedId !== cm.layer.id) FM.selectLayer(cm.layer.id);
             else if (rebuildPending) FM.timeline.rebuild();
           }
@@ -3752,10 +3794,11 @@ window.FM = window.FM || {};
       const side = clipToolSide(targets);
       const A = document.getElementById('key-a'), S = document.getElementById('key-s'), D = document.getElementById('key-d');
       if (!A || !S || !D) return;
-      const many = n > 1 ? 'all ' + n + ' clips' : 'the clip';
+      const many = n > 1 ? 'all ' + n + ' clips' : 'the clip', noSplit = side === 0 && targets.length > 0 && !targets.some(l => FM.canSplit(l));
       if (side === 0) {
         A.title = n > 1 ? 'A: trim ' + n + ' clip starts to the playhead' : 'A: trim the start to the playhead (drop everything before it)';
         S.title = n > 1 ? 'S: split all ' + n + ' at the playhead' : 'S: split at the playhead';
+        if (noSplit) S.title = 'S: ' + FM.NO_SPLIT;
         D.title = n > 1 ? 'D: trim ' + n + ' clip ends to the playhead' : 'D: trim the end to the playhead (drop everything after it)';
         A.disabled = false; D.disabled = false;
       } else {
@@ -3767,7 +3810,7 @@ window.FM = window.FM || {};
         if (blockOnEdge(targets)) { A.title = 'A: ' + edgeLine(targets); D.title = 'D: ' + edgeLine(targets); A.disabled = D.disabled = false; }
         if (allOnEdge(targets)) S.title = 'S: ' + edgeLine(targets);
       }
-      const edge = side !== 0 && blockOnEdge(targets), edgeS = side !== 0 && allOnEdge(targets);
+      const edge = side !== 0 && blockOnEdge(targets), edgeS = noSplit || (side !== 0 && allOnEdge(targets));
       const state = side === 0 ? 'inside' : (side > 0 ? 'right' : 'left');
       [A, S, D].forEach(b => {
         b.setAttribute('aria-label', b.title); b.dataset.state = state;

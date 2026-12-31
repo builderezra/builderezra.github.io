@@ -246,6 +246,7 @@ window.FM = window.FM || {};
     rec.el.addEventListener('canplay', repaint);
     rec.el.addEventListener('error', () => {
       if (rec._blankSaid) return;
+      if (rec._released) return;
       rec._blankSaid = true;
       clearTimeout(rec._decodeTimer); rec._decodeTimer = 0;
       rec.undecodable = true;
@@ -271,6 +272,7 @@ window.FM = window.FM || {};
     if (!FM.canDecodeHEVC() && rec.file) {
       FM.sniffHevc(rec.file).then(isHevc => {
         if (!isHevc || settled || !rec.el || rec.el.readyState >= 2) return;
+        if (rec._released) return;
         settled = true;
         clearTimeout(rec._decodeTimer); rec._decodeTimer = 0;
         rec.undecodable = true;
@@ -289,6 +291,7 @@ window.FM = window.FM || {};
     rec._decodeTimer = setTimeout(async () => {
       rec._decodeTimer = 0;
       if (settled || !rec.el || rec.el.readyState >= 2 || rec._blankSaid) return;
+      if (rec._released) return;
       settled = true;
       rec._blankSaid = true;
       rec.undecodable = true;

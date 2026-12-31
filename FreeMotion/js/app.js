@@ -535,7 +535,7 @@ window.FM = window.FM || {};
         const kids = FM.groupHolds(g.id);
         if (kids.length) {
           const end = Math.max.apply(null, kids.map(k => (k.start || 0) + (k.duration || 0)));
-          const nd = Math.max(0.1, Math.round((end - (g.start || 0)) * 1000) / 1000);
+          const nd = Math.max(0.1, FM.fullEditor() && FM.frames.on(end) ? end - (g.start || 0) : Math.round((end - (g.start || 0)) * 1000) / 1000);
           if (Math.abs((g.duration || 0) - nd) > 1e-4) g.duration = nd;
         }
       }
@@ -546,7 +546,7 @@ window.FM = window.FM || {};
   FM.autoFitDuration = function () {
     let end = 0;
     FM.scene.layers.forEach(l => { if (l.type === 'camera') return; const e = (l.start || 0) + (l.duration || 0); if (e > end) end = e; });
-    end = Math.max(0, Math.round(end * 1000) / 1000);
+    end = FM.fullEditor() && FM.frames.on(end) ? FM.frames.near(end) : Math.max(0, Math.round(end * 1000) / 1000);
     if (FM.scene.project.duration !== end) FM.scene.project.duration = end;
     FM.scene.layers.forEach(l => { if (l.type === 'camera' && (l.start || 0) === 0 && l.duration !== end) l.duration = end; });
     if (FM.time > end) {
@@ -784,7 +784,7 @@ window.FM = window.FM || {};
   };
   FM.openParentPicker = function (layer, x, y, at) {
     if (FM.lockedNo(FM.heldAround(layer))) return;
-    const mkThumb = (L) => { const cv = document.createElement('canvas'); cv.className = 'ctx-thumb'; cv.width = 38; cv.height = 24; if (FM.renderThumb) { try { FM.renderThumb(L, cv); } catch (e) {} } return cv; };
+    const mkThumb = (L) => FM.thumbOf(L, 'ctx-thumb');
     const mkGlyph = (g, name) => { const s = document.createElement('span'); s.className = 'ctx-thumb ctx-thumb-glyph'; const d = name && FM.drawnIcon ? FM.drawnIcon(name) : null; if (d) { s.appendChild(d); s.setAttribute('data-em', name); } else s.textContent = g; return s; };
     const cands = FM.scene.layers.filter(l => l.id !== layer.id && l.type !== 'camera' && FM.maySteer(l) && !(FM.isAncestor && FM.isAncestor(FM.scene, layer.id, l.id)));
     const link = (id, said, ms) => { const note = FM.relinkParent(layer, id); FM.refreshAll(); if (FM.history) FM.history.commit(); if (FM.toast) FM.toast(note ? said + '. ' + note : said, note ? 5000 : ms); };
@@ -1356,6 +1356,33 @@ window.FM = window.FM || {};
     if (L && L.type === 'video' && FM.ensureReverseCache) FM.ensureReverseCache(L).catch(function () {});
   };
   FM.snapFrame = function (t) { const f = FM.scene.project.fps || 30; return Math.round(t * f) / f; };
+  FM.frames = (function () {
+    const HAIR = 1e-6, rate = () => FM.scene.project.fps || 30;
+    const F = {
+      at: t => Math.round(t * rate()),
+      time: n => (n + 0) / rate(),
+      on: t => Math.abs(t * rate() - Math.round(t * rate())) < HAIR,
+      near: t => F.on(t) ? F.time(F.at(t)) : t,
+      first: t => Math.ceil(t * rate() - HAIR),
+      last: t => Math.floor(t * rate() + HAIR),
+      long: d => Math.max(1, Math.ceil(d * rate() - HAIR)),
+      off: l => F.first(l.start + l.duration),
+      tail: l => F.first(l.start) + F.long(l.duration),
+      end(l) {
+        const e = l.start + l.duration; if (!isFinite(e) || F.on(e)) return; const d = F.time(F.first(e)) - l.start;
+        if (l.type === 'video' && l.reversed) l.trimStart = Math.max(0, (l.trimStart || 0) - FM.speedAdvanceOver(l, l.duration, d));
+        l.duration = d;
+      },
+      head(t, end) { let n = F.first(t); if (end - F.time(n) < 0.1 - HAIR) n = F.last(end - 0.1); return F.time(n); },
+      keys(l, from, to) {
+        const far = to - from, by = (F.at(to) - F.first(from)) / rate(); if (!far) return;
+        FM.animatedProps(l).forEach(p => { const d = p !== l.speed && p.kf.some(k => F.on(k.t)) ? by : far; p.kf.forEach(k => { k.t = F.near(k.t + d); }); });
+      },
+      here() { const full = FM.fullEditor(), n = full ? F.first(FM.time) : F.at(FM.time); if (full && !FM.playing && !F.on(FM.time)) FM.time = F.time(n); return n; },
+      slide(l, by) { const from = l.start || 0, to = F.time(F.first(from) + by); if (to === l.start) return false; l.start = to; F.keys(l, from, to); return true; },
+    };
+    return F;
+  })();
   function finiteTime(t) {
     const n = typeof t === 'number' || (typeof t === 'string' && t.trim()) ? +t : NaN;
     return isNaN(n) ? (isFinite(FM.time) ? FM.time : 0) : n;
@@ -2191,6 +2218,7 @@ window.FM = window.FM || {};
     addKeep();
   };
   FM.insertLayer = function (layer) {
+    if (FM.fullEditor()) { if (!FM.frames.on(layer.start)) { if (layer.start === FM.time) FM.frames.here(); FM.frames.slide(layer, 0); } FM.frames.end(layer); }
     if (FM.groupContext && !layer.parent) layer.parent = FM.groupContext;
     if (addNew && !FM.scene.layers.length) addNew = false;
     const at = FM.groupContext ? 0 : FM.clampAddAt();
@@ -2303,7 +2331,7 @@ window.FM = window.FM || {};
   };
   FM.newPlace = function (layer) {
     if (layer.type === 'group') return { x: 0, y: 0, scale: 1 };
-    const P = FM.scene.project, M = layer.parent && FM.parentChainMatrix ? FM.parentChainMatrix(layer, FM.time) : null, det = M ? M.a * M.d - M.b * M.c : 0;
+    const P = FM.scene.project, M = layer.parent && FM.parentChainMatrix ? FM.parentChainMatrix(layer, FM.time, FM.scene, true) : null, det = M ? M.a * M.d - M.b * M.c : 0;
     const pic = /^(image|video)$/.test(layer.type) ? FM.media.get(layer.id) : null, fit = pic && pic.width > 0 && pic.height > 0 ? Math.min(P.width / pic.width, P.height / pic.height) : 1;
     let x = P.width / 2, y = Array.isArray(layer.captions) ? Math.round(P.height * 0.82) : P.height / 2;
     if (Math.abs(det) > 1e-12) { const dx = x - M.e, dy = y - M.f; x = (M.d * dx - M.c * dy) / det; y = (M.a * dy - M.b * dx) / det; }
@@ -2596,6 +2624,10 @@ window.FM = window.FM || {};
     if (silent) return;
     FM.refreshAll();
   };
+  FM.selectMore = function (id) {
+    if (FM.selectionIds().indexOf(id) < 0) FM.selectLayer(id);
+    FM.selectMode = true; FM.syncSelectionChrome(); FM.refreshAll();
+  };
   function exitDeadGroupContext() {
     if (!FM.groupContext) return;
     if (FM.scene.layers.some(l => l.id === FM.groupContext)) return;
@@ -2750,18 +2782,18 @@ window.FM = window.FM || {};
     if (FM.history) FM.history.commit();
     return g;
   };
-  function frameAt(pid, t) {
+  function frameAt(pid, t, kid) {
     if (!FM._layerCTM) return null;
-    return FM._layerCTM({ id: '__frame_probe', parent: pid || null, transform: { x: 0, y: 0, rotation: 0, scale: 1 } }, t, FM.scene);
+    return FM._layerCTM({ id: '__frame_probe', parent: pid || null, parentFx: kid.parentFx, _calm: true, transform: { x: 0, y: 0, rotation: 0, scale: 1 } }, t, FM.scene);
   }
-  function chainTurn(pid, t) {
+  function chainTurn(pid, t, kid) {
     let deg = 0; const seen = new Set(), turns = [];
     while (pid && !seen.has(pid)) {
       seen.add(pid);
       const pl = FM.clipAt(FM.scene, pid, t); if (!pl) break;
       const v = FM.evalProp((pl.transform || {}).rotation, t);
-      const r = (FM.behaviorValue ? FM.behaviorValue(pl, 'rotation', v, t) : v) || 0;
-      deg += r;
+      const r = ((FM.behaviorValue ? FM.behaviorValue(pl, 'rotation', v, t) : v) || 0) + (kid.parentFx === false || !FM.linkTurn ? 0 : FM.linkTurn(pl, t));
+      deg += r; kid = pl;
       turns.push({ r: r, keep: pl.parent ? linkKeeps(pl) : 1 });
       pid = pl.parent;
     }
@@ -2777,15 +2809,16 @@ window.FM = window.FM || {};
     const w = pl.parentWeight != null ? pl.parentWeight : 0.5;
     return w < 0 ? 0 : w > 1 ? 1 : w;
   }
-  function chainMoves(fromId, toId) {
+  function chainMoves(fromId, toId, kid) {
     const moving = pl => ['x', 'y', 'rotation', 'scale', 'scaleX', 'scaleY', 'skewX', 'skewY', 'z'].some(k => FM.isAnimated((pl.transform || {})[k]))
       || !!pl.splitOf || (Array.isArray(pl.behaviors) && pl.behaviors.some(b => b && b.enabled !== false && ['x', 'y', 'rotation', 'scale'].indexOf(b.prop) >= 0));
     const walk = (pid, stop) => {
-      const seen = new Set();
+      const seen = new Set(); let on = kid;
       while (pid && pid !== stop && !seen.has(pid)) {
         seen.add(pid);
         const pl = FM.layerById(FM.scene, pid); if (!pl) break;
-        if (moving(pl)) return { moves: true, reached: false };
+        if (moving(pl) || (on.parentFx !== false && FM.movesByFx && FM.movesByFx(pl))) return { moves: true, reached: false };
+        on = pl;
         pid = pl.parent;
       }
       return { moves: false, reached: pid === stop };
@@ -2805,7 +2838,7 @@ window.FM = window.FM || {};
   function planParentBake(l, toId, t) {
     const tr = l && l.transform;
     if (!tr) return null;
-    const Mo = frameAt(l.parent, t), Mn = frameAt(toId, t);
+    const Mo = frameAt(l.parent, t, l), Mn = frameAt(toId, t, l);
     if (!Mo || !Mn) return null;
     const R = Mn.inverse().multiply(Mo);
     const s = Math.hypot(R.a, R.b);
@@ -2841,9 +2874,9 @@ window.FM = window.FM || {};
     } else return null;
     const mode = l.parentMode || 'normal';
     const w = mode === 'locked' ? 0 : mode === 'weighted' ? Math.max(0, Math.min(1, l.parentWeight != null ? +l.parentWeight || 0 : 0.5)) : 1;
-    const turn = (chainTurn(l.parent, t) - chainTurn(toId, t)) * w;
+    const turn = (chainTurn(l.parent, t, l) - chainTurn(toId, t, l)) * w;
     return {
-      moving: chainMoves(l.parent, toId),
+      moving: chainMoves(l.parent, toId, l),
       apply() {
         tr.x = nx; tr.y = ny;
         if (turn) {
@@ -3373,6 +3406,7 @@ window.FM = window.FM || {};
       if (inside.has(layer.id)) entry.inside = true;
       return entry;
     });
+    if (FM.quickAdd) FM.quickAdd.paint();
     if (FM.storage && FM.storage.keepClip) FM.storage.keepClip(FM.collab && FM.collab.isGuest && FM.collab.isGuest() ? null : FM.clipboard);
     const n = FM.clipboard.filter(e => !e.inside).length || FM.clipboard.length;
     const clips = (opts && opts.clips) || !!(FM.editor && FM.editor.isSimple && FM.editor.isSimple());
@@ -3392,13 +3426,12 @@ window.FM = window.FM || {};
     });
     FM.relinkSplitCopies(copies.map(c => ({ src: c.entry.snapshot, copy: c.copy })));
     if (FM.spine && FM.spine.onCopy) FM.spine.onCopy(copies.map(c => c.copy), 'paste');
-    const base = (typeof FM.snapFrame === 'function') ? FM.snapFrame(FM.time) : FM.time;
+    const F = FM.frames, here = F.here();
     const minStart = FM.clipboard.reduce((m, e) => Math.min(m, e.snapshot.start || 0), Infinity);
-    const anchor = isFinite(minStart) ? minStart : 0;
+    const anchor = isFinite(minStart) ? F.first(minStart) : 0;
     copies.forEach(({ copy, entry }) => {
-      const orig = entry.snapshot.start || 0;
-      copy.start = Math.max(0, base + (orig - anchor));
-      if (FM.shiftLayerKeyframes) FM.shiftLayerKeyframes(copy, copy.start - orig);
+      copy.start = entry.snapshot.start || 0;
+      F.slide(copy, here - anchor);
     });
     const _dflt = FM.groupContext ? 0 : (FM.clampAddAt ? FM.clampAddAt() : 0);
     let insertAt = (typeof insertIndex === 'number' && insertIndex >= 0) ? Math.min(insertIndex, FM.scene.layers.length) : _dflt;
@@ -3519,7 +3552,8 @@ window.FM = window.FM || {};
     if (nrec.kind === 'video' && nrec.duration) {
       layer.trimStart = Math.max(0, Math.min(layer.trimStart || 0, nrec.duration - 0.05));
       const avail = FM.maxDurForSource ? FM.maxDurForSource(layer, nrec.duration - layer.trimStart) : (nrec.duration - layer.trimStart) / (layer.speed || 1);
-      layer.duration = Math.max(0.1, Math.min(layer.duration, avail));
+      const long = layer.duration; layer.duration = Math.max(0.1, Math.min(long, avail));
+      if (layer.duration !== long && FM.fullEditor()) FM.frames.end(layer);
     }
     return true;
   });
@@ -3678,15 +3712,11 @@ window.FM = window.FM || {};
   FM.moveClipTo = function (layer, t) {
     if (!layer) return false;
     if (t == null) t = FM.time;
-    const anchor = FM.clipPlayheadSide(layer, t) > 0 ? layer.start + layer.duration : layer.start;
-    const d = t - anchor;
-    if (Math.abs(d) < 1e-6) return false;
+    const F = FM.frames, by = FM.clipPlayheadSide(layer, t) > 0 ? F.first(t) - F.tail(layer) : F.last(t) - F.first(layer.start);
+    if (!by && F.on(layer.start)) return false;
     const movers = [layer];
     if (layer.type === 'group' && FM.groupDescendants) FM.groupDescendants(layer.id).forEach(m => { if (m && !FM.staysPut(m)) movers.push(m); });
-    movers.forEach(l => {
-      l.start = l.start + d;
-      if (FM.shiftLayerKeyframes) FM.shiftLayerKeyframes(l, d);
-    });
+    movers.forEach(l => F.slide(l, by));
     return true;
   };
   FM.extendClipTo = function (layer, t) {
@@ -3712,12 +3742,14 @@ window.FM = window.FM || {};
         if (layer.type === 'video' && isFinite(srcDur)) nd = Math.min(nd, FM.maxDurForSource(layer, srcDur - (layer.trimStart || 0), nd));
         layer.duration = nd;
       }
+      if (FM.fullEditor()) FM.frames.end(layer);
     } else {
       let delta = t - layer.start;
       if (layer.start + delta < 0) delta = -layer.start;
       if (layer.duration - delta < 0.1) delta = layer.duration - 0.1;
       if (rev) {
         if (isFinite(srcDur) && FM.revHeadGrowLimit) delta = FM.revHeadGrowLimit(layer, delta, srcDur, tr0);
+        if (FM.fullEditor()) delta = FM.frames.head(layer.start + delta) - layer.start;
         layer.start = layer.start + delta;
         layer.duration = layer.duration - delta;
       } else {
@@ -3731,6 +3763,7 @@ window.FM = window.FM || {};
             for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (FM.speedAdvanceOver(layer, mid, 0) > tr) lo = mid; else hi = mid; }
             delta = hi;
           }
+          if (FM.fullEditor()) delta = FM.frames.head(layer.start + delta) - layer.start;
           srcD = FM.headSourceDelta ? FM.headSourceDelta(layer, delta) : delta * spL;
         }
         layer.start = layer.start + delta;
@@ -3746,11 +3779,13 @@ window.FM = window.FM || {};
     if (applied && FM.shiftLayerFxClock) FM.shiftLayerFxClock(layer, applied);
     return layer.start !== s0 || layer.duration !== d0;
   };
+  FM.canSplit = l => !!l && ['video', 'image', 'text', 'shape'].indexOf(l.type) >= 0;
+  FM.NO_SPLIT = 'Only video/image/text/shape clips can be split';
   FM.splitLayer = FM.jobWrapped('splitLayer', async function (id, stay) {
     if (FM.perform && FM.perform.isActive()) FM.perform.stop({ noReplay: true });
     const layer = FM.layerById(FM.scene, id);
     if (!layer) return;
-    if (['video', 'image', 'text', 'shape'].indexOf(layer.type) < 0) { if (FM.toast) FM.toast('Only video/image/text/shape clips can be split', 1600); return; }
+    if (!FM.canSplit(layer)) { if (FM.toast) FM.toast(FM.NO_SPLIT, 1600); return; }
     const t = FM.time, end = layer.start + layer.duration;
     const edge = FM._halfFrame ? FM._halfFrame() : 0.02;
     if (t <= layer.start + edge || t >= end - edge) {
@@ -3904,15 +3939,9 @@ window.FM = window.FM || {};
       if (l.type === 'group' && FM.groupDescendants) FM.groupDescendants(l.id).forEach(addWithMembers);
     };
     primaries.forEach(addWithMembers);
-    const delta = t - layer.start;
-    if (Math.abs(delta) < 1e-6) { if (FM.toast) FM.toast('Clip already starts at the playhead', 1400); return; }
-    set.forEach(l => {
-      if (l.locked) return;
-      const floor = -(l.duration - 0.1);
-      const ns = Math.max(floor, l.start + delta);
-      if (FM.shiftLayerKeyframes) FM.shiftLayerKeyframes(l, ns - l.start);
-      l.start = ns;
-    });
+    const F = FM.frames, by = F.last(t) - F.first(layer.start); let moved = false;
+    set.forEach(l => { if (!l.locked && F.slide(l, Math.max(by, F.first(-(l.duration - 0.1)) - F.first(l.start)))) moved = true; });
+    if (!moved) { if (FM.toast) FM.toast('Clip already starts at the playhead', 1400); return; }
     if (FM.autoFitDuration) FM.autoFitDuration();
     FM.refreshAll();
     FM.seekVideosToTime();
@@ -3992,6 +4021,7 @@ window.FM = window.FM || {};
       }
     }
     items.push({ sep: true });
+    if (selCount < 2 && FM.scene.layers.length > 1 && FM.fullEditor()) items.push({ label: 'Select More Layers', action: () => FM.selectMore(layer.id) });
     if (layer.type === 'group') {
       items.push({ label: 'Edit Group', disabled: lk, action: () => FM.enterGroup(layer.id) });
       items.push({ label: layer.maskGroup ? 'Masking: ON. Make Normal Group' : 'Use as Masking Group', disabled: lk, action: () => { layer.maskGroup = !layer.maskGroup; FM.requestRender(); if (FM.inspector) FM.inspector.refresh(); if (FM.history) FM.history.commit(); } });
@@ -5299,7 +5329,7 @@ window.FM = window.FM || {};
       const hasStyle = !!(FM.clipboard && FM.clipboard[0] && FM.clipboard[0].snapshot);
       const selN = FM.selectionIds ? FM.selectionIds().length : 0;
       const openPastePos = () => {
-        const mkThumb = (L) => { const cv = document.createElement('canvas'); cv.className = 'ctx-thumb'; cv.width = 38; cv.height = 24; if (FM.renderThumb) { try { FM.renderThumb(L, cv); } catch (e) {} } return cv; };
+        const mkThumb = (L) => FM.thumbOf(L, 'ctx-thumb');
         const mkGlyph = (g, name) => { const s = document.createElement('span'); s.className = 'ctx-thumb ctx-thumb-glyph'; const d = name && FM.drawnIcon ? FM.drawnIcon(name) : null; if (d) { s.appendChild(d); s.setAttribute('data-em', name); } else s.textContent = g; return s; };
         const items = [{ label: 'On top', iconEl: mkGlyph('⤒', 'top'), action: () => FM.pasteClipboard(0) }];
         FM.scene.layers.forEach((L, i) => items.push({ label: 'Above: ' + (L.name || L.type || 'layer'), iconEl: mkThumb(L), action: () => FM.pasteClipboard(i) }));
@@ -6819,7 +6849,7 @@ window.FM = window.FM || {};
           nudgeable.forEach(layer => {
             if (FM.spine && FM.spine.followStep && FM.spine.followStep(layer, dx, dy)) return;
             const tr = layer.transform;
-            const m = layer.parent && FM.parentChainMatrix ? FM.parentChainMatrix(layer, FM.time, FM.scene) : null, det = m ? m.a * m.d - m.b * m.c : 0;
+            const m = layer.parent && FM.parentChainMatrix ? FM.parentChainMatrix(layer, FM.time, FM.scene, true) : null, det = m ? m.a * m.d - m.b * m.c : 0;
             if (Math.abs(det) > 1e-9 && Math.hypot(m.a - 1, m.b, m.c, m.d - 1) > 1e-6) {
               if (FM.settleGroupPivotsAbove) FM.settleGroupPivotsAbove(layer.parent);
               const fine = v => Math.round(v * 1000) / 1000, lx = (m.d * dx - m.c * dy) / det, ly = (m.a * dy - m.b * dx) / det;

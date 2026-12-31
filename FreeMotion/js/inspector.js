@@ -886,7 +886,7 @@ window.FM = window.FM || {};
     const hex = document.createElement('input'); hex.type = 'text'; hex.className = 'hex-input'; hex.spellcheck = false; hex.maxLength = 7; hex.value = normHex(getVal());
     typeInBox(hex, null);
     const apply = (v) => { const n = normHex(v); setVal(n); sw.value = n; FM.requestRender(); };
-    const commitColor = () => { addRecentColor(getVal()); commitH(); };
+    const commitColor = () => { addRecentColor(getVal()); commitH(); if (o && o.after) o.after(); };
     const back = p => { p(); if (o.show) o.show(); sw.value = hex.value = normHex(getVal()); FM.requestRender(); };
     let put = null, worn = null;
     const wear = c => { if (worn === null && keep) put = keep(); worn = c; hex.value = c; apply(c); };
@@ -995,6 +995,18 @@ window.FM = window.FM || {};
     const end = layer.start + layer.duration;
     if (end > FM.scene.project.duration) FM.scene.project.duration = end;
   };
+  const toLines = (layer, both) => {
+    if (!FM.fullEditor()) return; const F = FM.frames, held = spanOf(layer), s0 = layer.start, e = s0 + layer.duration, end = F.on(e) ? e : F.time(F.first(e)), s = both && !F.on(s0) ? F.head(s0, end) : s0;
+    if (end === e && s === s0) return; layer.start = s; layer.duration = end - s; floored.set(layer.id, { sp: layer.speed, dur: layer.duration, span: held });
+  };
+  ['setClipSpeed', 'resetClipSpeed'].forEach(k => {
+    const was = FM[k];
+    FM[k] = function (layer, sp) {
+      was.call(FM, layer, sp); const d = layer.duration; toLines(layer); if (layer.duration === d) return;
+      if (FM.scaleLayerKeyframes) FM.scaleLayerKeyframes(layer, layer.duration / d); if (FM.refitGroupsFor) FM.refitGroupsFor(layer);
+      FM.scene.project.duration = Math.max(FM.scene.project.duration, layer.start + layer.duration);
+    };
+  });
   FM.overPreset = (store, name) => !store.list().some(p => p.name === name) || confirm('Replace your preset “' + name + '”?');
   FM.fxPresets = {
     _key: 'fm.fxpresets',
@@ -2207,6 +2219,7 @@ window.FM = window.FM || {};
       { label: 'Copy effect', action: () => {
         const ok = FM.fxClipboard.copy(fxNow() || fx, layer.start || 0);
         if (FM.toast) FM.toast(ok ? 'Copied ' + ((reg && reg.label) || fx.type) : 'Couldn’t copy this effect', 1600);
+        if (ok) FM.inspector.refresh();
       } },
     ];
     const lookId = (FM.isFxContainer && FM.isFxContainer(fx) && FM.filters && FM.filters.idOfInstance) ? FM.filters.idOfInstance(fx) : null;
@@ -3384,7 +3397,7 @@ window.FM = window.FM || {};
     { key: 'presets', label: 'Presets', icon: 'M6.6 3.2h10.8a1.2 1.2 0 0 1 1.2 1.2v16.4a.6.6 0 0 1-.95.49L12 16.6l-5.65 4.69A.6.6 0 0 1 5.4 20.8V4.4a1.2 1.2 0 0 1 1.2-1.2z' },
     { key: 'effects', label: 'Effects', icon: 'M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3.5 3.5M15.5 15.5L19 19M19 5l-3.5 3.5M8.5 15.5L5 19' },
     { key: 'beat', label: 'Beat', icon: 'M8.4 3h7.2L19 21H5zM12 16.5L18.5 6M6.3 14h11.4' },
-    { key: 'cameraopts', label: 'Camera Options', icon: 'M3 8.5 8.5 4v3H14a6 6 0 0 1 0 12H9M3 8.5 8.5 13v-3' },
+    { key: 'cameraopts', label: 'Lens', icon: 'M3 8.5 8.5 4v3H14a6 6 0 0 1 0 12H9M3 8.5 8.5 13v-3' },
   ];
   function filterShortcut() {
     const fb = el('button', 'fx-add-btn insp-filter-shortcut', '✦ Filters →');
@@ -4008,7 +4021,7 @@ window.FM = window.FM || {};
       row.appendChild(ex);
     } else {
       row.appendChild(qbtn('Trim start to playhead', 'M6 4v16M6 4h4M6 20h4M14 4v16', { cls: 'qr-trim' }, () => { toPlayhead('trimStart'); }));
-      row.appendChild(qbtn('Split at playhead', 'M12 3v18M16 8l4 4-4 4M8 8l-4 4 4 4', { cls: 'qr-trim' }, () => { FM.timeline.clipOp('split'); }));
+      const sp = qbtn('Split at playhead', 'M12 3v18M16 8l4 4-4 4M8 8l-4 4 4 4', { cls: 'qr-trim' }, () => { FM.timeline.clipOp('split'); }); if (!FM.canSplit(layer)) sp.setAttribute('aria-disabled', 'true'); row.appendChild(sp);
       row.appendChild(qbtn('Trim end to playhead', 'M18 4v16M18 4h-4M18 20h-4M10 4v16', { cls: 'qr-trim' }, () => { toPlayhead('trimEnd'); }));
     }
     if (!row.querySelector(':scope > :not(.qr-nudge, .qr-trim)')) row.dataset.qrPhone = '';
@@ -4047,13 +4060,13 @@ window.FM = window.FM || {};
       for (let i = 0; p && i < 64; i++) { if (selSet.has(p)) return p; const pl = FM.layerById(FM.scene, p); p = pl ? pl.parent : null; }
       return null;
     };
-    const setStart = (l, ns) => {
+    const F = FM.frames;
+    const setStart = (l, n) => {
       if (!l || l.locked) return;
-      const d = ns - l.start; if (!d) return;
-      l.start = ns; if (FM.shiftLayerKeyframes) FM.shiftLayerKeyframes(l, d);
+      const by = n - F.first(l.start); if (!by && F.on(l.start)) return;
+      F.slide(l, by);
       if (l.type === 'group' && FM.groupDescendants) FM.groupDescendants(l.id).forEach(m => {
-        if (!m || FM.staysPut(m) || selSet.has(m.id) || nearestSelected(m) !== l.id) return;
-        m.start += d; if (FM.shiftLayerKeyframes) FM.shiftLayerKeyframes(m, d);
+        if (m && !FM.staysPut(m) && !selSet.has(m.id) && nearestSelected(m) === l.id) F.slide(m, by);
       });
     };
     const acts = el('div', 'align-clipacts');
@@ -4092,6 +4105,7 @@ window.FM = window.FM || {};
     } else {
     ab('Trim starts to playhead', 'M6 4v16M6 4h4M6 20h4M14 4v16', { disabled: !onAny, cap: 'Trim starts' }, () => { FM.timeline.clipOp('trimStart'); });
     ab('Split all at playhead', 'M12 3v18M16 8l4 4-4 4M8 8l-4 4 4 4', { disabled: !onAny, cap: 'Split all' }, () => { FM.timeline.clipOp('split'); });
+    if (!layers.some(l => inside(l) && FM.canSplit(l))) bar.lastChild.setAttribute('aria-disabled', 'true');
     ab('Trim ends to playhead', 'M18 4v16M18 4h-4M18 20h-4M10 4v16', { disabled: !onAny, cap: 'Trim ends' }, () => { FM.timeline.clipOp('trimEnd'); });
     }
     acts.appendChild(bar);
@@ -4107,28 +4121,28 @@ window.FM = window.FM || {};
     }
     tb('Start together: all clips begin at the same time', 'Start together', 'M5 4v16M9 7h10M9 12h7M9 17h11', () => {
       if (!movable.length) { sayAllLocked(); return; }
-      const s0 = Math.min.apply(null, movable.map(l => l.start));
+      const s0 = Math.min.apply(null, movable.map(l => F.first(l.start)));
       movable.forEach(l => setStart(l, s0));
       done();
     });
     const chain = el('div', 'align-chainpair');
     tb('One after another, down: the top clip starts first and each next one follows', 'Chain down', 'M3 6h6M9 12h6M15 18h6', () => {
       if (!movable.length) { sayAllLocked(); return; }
-      let t = Math.min.apply(null, movable.map(l => l.start));
-      movableRows.forEach(l => { setStart(l, t); t += l.duration; });
+      let at = Math.min.apply(null, movable.map(l => F.first(l.start)));
+      movableRows.forEach(l => { setStart(l, at); at += F.long(l.duration); });
       done();
     }, chain);
     tb('One after another, up: the bottom clip starts first and the chain climbs', 'Chain up', 'M3 18h6M9 12h6M15 6h6', () => {
       if (!movable.length) { sayAllLocked(); return; }
-      let t = Math.min.apply(null, movable.map(l => l.start));
-      movableRows.slice().reverse().forEach(l => { setStart(l, t); t += l.duration; });
+      let at = Math.min.apply(null, movable.map(l => F.first(l.start)));
+      movableRows.slice().reverse().forEach(l => { setStart(l, at); at += F.long(l.duration); });
       done();
     }, chain);
     tbar.appendChild(chain);
     tb('End together: all clips finish at the same time', 'End together', 'M19 4v16M5 7h10M8 12h7M4 17h11', () => {
       if (!movable.length) { sayAllLocked(); return; }
-      const e0 = Math.max.apply(null, movable.map(l => l.start + l.duration));
-      movable.forEach(l => setStart(l, e0 - l.duration));
+      const e0 = Math.max.apply(null, movable.map(l => F.tail(l)));
+      movable.forEach(l => setStart(l, e0 - F.long(l.duration)));
       done();
     });
     alg.appendChild(tbar);
@@ -4612,6 +4626,7 @@ window.FM = window.FM || {};
       tabs.appendChild(b);
     });
     body.appendChild(tabs);
+    const toBar = () => { if (FM.timeline) FM.timeline.rebuild(); };
     const opacityRow = () => rangeRow('Opacity', () => Math.round((layer.fillOpacity != null ? layer.fillOpacity : 1) * 100), v => { layer.fillOpacity = Math.max(0, Math.min(1, v / 100)); const s = body.querySelector('.fill-hex'); if (s) s.textContent = normHex(fillColorGet(layer)).toUpperCase() + '   ' + Math.round(layer.fillOpacity * 100) + '%'; }, 0, 100, 1);
 
     const mode = layer.fillMode;
@@ -4643,13 +4658,13 @@ window.FM = window.FM || {};
       FILL_SWATCHES.forEach(c => {
         const cell = el('button', 'swatch-cell' + (normHex(fillColorGet(layer)) === normHex(c) ? ' on' : ''));
         cell.style.background = c; cell.title = c.toUpperCase();
-        cell.addEventListener('click', () => { fillColorSet(layer, normHex(c)); addRecentColor(c); FM.requestRender(); FM.inspector.refresh(); commitH(); });
+        cell.addEventListener('click', () => { fillColorSet(layer, normHex(c)); addRecentColor(c); FM.requestRender(); FM.inspector.refresh(); commitH(); toBar(); });
         grid.appendChild(cell);
       });
       body.appendChild(grid);
       const cr = el('div', 'prop-row'); cr.appendChild(el('label', null, 'Custom'));
       const readout = () => { const s = body.querySelector('.fill-hex'); if (s) s.textContent = normHex(fillColorGet(layer)).toUpperCase() + '   ' + Math.round((layer.fillOpacity != null ? layer.fillOpacity : 1) * 100) + '%'; };
-      cr.appendChild(colorField(() => fillColorGet(layer), v => { fillColorSet(layer, v); readout(); }, { of: [layer, fillColorKey(layer)], show: readout }));
+      cr.appendChild(colorField(() => fillColorGet(layer), v => { fillColorSet(layer, v); readout(); }, { of: [layer, fillColorKey(layer)], show: readout, landed: toBar, after: toBar }));
       body.appendChild(cr);
       body.appendChild(opacityRow());
       return;
@@ -4675,7 +4690,7 @@ window.FM = window.FM || {};
       body.appendChild(types);
       [['Colour 1', 'c0'], ['Colour 2', 'c1']].forEach(pair => {
         const r = el('div', 'prop-row'); r.appendChild(el('label', null, pair[0]));
-        r.appendChild(colorField(() => g[pair[1]] || '#ffffff', v => { g[pair[1]] = v; paintPrev(); }, { of: [g, pair[1]], show: paintPrev }));
+        r.appendChild(colorField(() => g[pair[1]] || '#ffffff', v => { g[pair[1]] = v; paintPrev(); }, { of: [g, pair[1]], show: paintPrev, landed: toBar, after: toBar }));
         body.appendChild(r);
       });
       const angRow = g.type !== 'radial' ? rangeRow('Angle', () => g.angle || 0, v => { g.angle = v; paintPrev(); }, 0, 360, 1) : null;
@@ -4873,9 +4888,9 @@ window.FM = window.FM || {};
     });
     val.addEventListener('pointercancel', e => { if (!drag || otherBoxFinger(e)) return; const moved = drag.moved; drag = null; glide.cancelDrag(); try { val.releasePointerCapture(e.pointerId); } catch (_) {} if (moved) { commitH(); FM.inspector.refresh(); } });
     function startEdit() {
-      val.contentEditable = 'true'; val.classList.add('editing'); val.textContent = String(round(getVal(), dp)); val.focus();
+      val.contentEditable = 'true'; val.classList.add('editing'); val.textContent = String(round(getVal(), dp)); val.focus(); const was = val.textContent;
       const r = document.createRange(); r.selectNodeContents(val); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
-      const finish = commit => { val.removeEventListener('blur', onBlur); val.removeEventListener('keydown', onKey); val.contentEditable = 'false'; val.classList.remove('editing'); if (commit) { const n = parseFloat(val.textContent); if (!isNaN(n)) { setVal(clamp(n), true); commitH(); } } refresh(); FM.inspector.refresh(); };
+      const finish = commit => { val.removeEventListener('blur', onBlur); val.removeEventListener('keydown', onKey); val.contentEditable = 'false'; val.classList.remove('editing'); if (commit && val.textContent !== was) { const n = parseFloat(val.textContent); if (!isNaN(n)) { setVal(clamp(n), true); commitH(); } } refresh(); FM.inspector.refresh(); };
       const onBlur = () => finish(true);
       const onKey = e => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } };
       val.addEventListener('blur', onBlur); val.addEventListener('keydown', onKey);
@@ -5391,7 +5406,7 @@ window.FM = window.FM || {};
         const t = FM.time;
         let ax = 0, ay = 0, sx = 1, sy = 1;
         if (layer.parent) {
-          const pt = FM.canvasEdit && FM.canvasEdit._parentXform ? FM.canvasEdit._parentXform(layer, t) : null;
+          const pt = FM.canvasEdit && FM.canvasEdit._parentXform ? FM.canvasEdit._parentXform(layer, t, true) : null;
           const k = pt ? 1e-6 * Math.max(Math.abs(pt.a), Math.abs(pt.d)) : 0;
           const turned = !pt || !(pt.a != null) || Math.abs(pt.b) > k || Math.abs(pt.c) > k || !(Math.abs(pt.a) > 1e-6) || !(Math.abs(pt.d) > 1e-6);
           if (turned) return null;
@@ -5601,6 +5616,8 @@ window.FM = window.FM || {};
         if (layer.parentWeight == null) layer.parentWeight = 0.5;
         wrap.appendChild(rangeRow('Weight', () => layer.parentWeight, v => { layer.parentWeight = Math.max(0, Math.min(1, v)); }, 0, 1, 0.05));
       }
+      const up = FM.layerById(FM.scene, layer.parent);
+      if (up && up.type !== 'group') wrap.appendChild(checkRow('Move with its effects', layer.parentFx !== false, on => { if (on) delete layer.parentFx; else layer.parentFx = false; FM.requestRender(); if (FM.canvasEdit) FM.canvasEdit.update(); }));
     }
     return wrap;
   }
@@ -5936,13 +5953,13 @@ window.FM = window.FM || {};
     const styr = el('div', 'prop-row'); styr.appendChild(el('label', null, 'Style'));
     const sseg = el('div', 'seg');
     const bB = el('button', 'seg-btn' + (layer.bold ? ' on' : ''), 'B'); bB.style.fontWeight = '700';
-    bB.addEventListener('click', () => { layer.bold = !layer.bold; bB.classList.toggle('on', layer.bold); FM.requestRender(); commitH(); });
+    bB.addEventListener('click', () => { FM.textBox(layer, () => { layer.bold = !layer.bold; }); bB.classList.toggle('on', layer.bold); FM.requestRender(); commitH(); });
     const iB = el('button', 'seg-btn' + (layer.italic ? ' on' : ''), 'I'); iB.style.fontStyle = 'italic';
-    iB.addEventListener('click', () => { layer.italic = !layer.italic; iB.classList.toggle('on', layer.italic); FM.requestRender(); commitH(); });
+    iB.addEventListener('click', () => { FM.textBox(layer, () => { layer.italic = !layer.italic; }); iB.classList.toggle('on', layer.italic); FM.requestRender(); commitH(); });
     sseg.append(bB, iB); styr.appendChild(sseg); body.appendChild(styr);
     if (layer.letterSpacing == null) layer.letterSpacing = 0;
     if (layer.lineHeight == null) layer.lineHeight = 1.15;
-    const spRow = rangeRow('Spacing', () => layer.letterSpacing, v => { layer.letterSpacing = v; }, -10, 60, 1);
+    const spRow = rangeRow('Spacing', () => layer.letterSpacing, v => { FM.textBox(layer, () => { layer.letterSpacing = v; }); }, -10, 60, 1);
     const spOK = FM.textSpacingOK ? FM.textSpacingOK() : null;
     if (spOK && !spOK.letter) {
       spRow.title = "This browser's canvas cannot space letters, so this slider will move but the text will not.";
@@ -6013,16 +6030,17 @@ window.FM = window.FM || {};
     return node;
   }
   const CAM_TABS = [
-    { key: 'view',  label: 'Camera View', name: 'View', icon: 'M3 8.5 8.5 4v3H14a6 6 0 0 1 0 12H9M3 8.5 8.5 13v-3' },
-    { key: 'focus', label: 'Focus Blur',  name: 'Focus', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9' },
-    { key: 'fog',   label: 'Fog',         name: 'Fog', icon: 'M4 16h16M6 19h12M7 13h10a5 5 0 0 0-10 0' },
+    { key: 'view',  label: 'Angle', name: 'Angle', icon: 'M3 8.5 8.5 4v3H14a6 6 0 0 1 0 12H9M3 8.5 8.5 13v-3' },
+    { key: 'focus', label: 'Focus',  name: 'Focus', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9' },
+    { key: 'fog',   label: 'Haze',         name: 'Haze', icon: 'M4 16h16M6 19h12M7 13h10a5 5 0 0 0-10 0' },
     { key: 'blur',  label: 'Motion Blur', name: 'Motion', icon: 'M4 8h16M4 12h11M4 16h16M18 12h2' },
   ];
+  CHK_ICO.Haze = CHK_ICO.Fog;
   function camLegacyFov(P) { return +(2 * Math.atan((P.height || 1080) / 2 / Math.max(1, (P.height || 1080) * 2)) * 180 / Math.PI).toFixed(1); }
   const CAM_HELP = {
     view: 'Field of view is the lens: wide pushes layers at different depths apart, narrow flattens the scene. Distance moves the camera in and out. Both only matter when layers sit at different depths.',
     focus: 'Focus blur softens layers by their depth. Focus distance is the depth that stays sharp, and Depth of field is how far either side of it also stays sharp. It only works when layers sit at different depths.',
-    fog: 'Fog washes far layers towards a colour. A layer at the Near distance is untouched, and at the Far distance it is the fog colour. It only works when layers sit at different depths.',
+    fog: 'Haze washes far layers towards a colour. A layer at the Near distance is untouched, and at the Far distance it is the haze colour. It only works when layers sit at different depths.',
     blur: 'Motion blur smears the scene while the camera moves. Shutter is how long the shutter stays open (0.5 is what film uses). More Samples is smoother and slower.',
   };
   function camHelp(body) {
@@ -6095,7 +6113,7 @@ window.FM = window.FM || {};
     }
     if (!layer.fog) layer.fog = { enabled: false, color: '#ffffff', near: 0, far: Math.round((P.height || 1080) * 2) };
     const g = layer.fog;
-    body.appendChild(checkRow('Fog', !!g.enabled, v => { g.enabled = v; FM.requestRender(); FM.inspector.refresh(); commitH(); }));
+    body.appendChild(checkRow('Haze', !!g.enabled, v => { g.enabled = v; FM.requestRender(); FM.inspector.refresh(); commitH(); }));
     if (!g.enabled) return;
     const cr = el('div', 'prop-row'); cr.appendChild(el('label', null, 'Colour'));
     cr.appendChild(colorField(() => g.color || '#ffffff', v => { g.color = v; FM.requestRender(); }, { of: [g, 'color'] }));
@@ -6111,7 +6129,7 @@ window.FM = window.FM || {};
       const tp = moveTransformPanel(layer);
       body.appendChild(tp);
       headTools(tp.querySelector(':scope > .mt-rail-left'));
-      if (layer.type !== 'camera') body.appendChild(parentControl(layer));
+      if (layer.type !== 'camera' || layer.parent) body.appendChild(parentControl(layer));
       if (layer.type !== 'group' && (layer.behaviors || []).some(b => b && b.type)) { const bb = behaviorsBlock(layer); if (bb) body.appendChild(bb); }
     } else if (key === 'volume') {
       if (isAudioOnly(layer) && FM.replaceMedia) {
@@ -6162,6 +6180,7 @@ window.FM = window.FM || {};
         }
         keepSpan(layer, sp, span);
         if (!toEnd) layer.start = end - layer.duration;
+        toLines(layer, !toEnd);
         if (durBefore > 0 && FM.scaleLayerKeyframes) FM.scaleLayerKeyframes(layer, layer.duration / durBefore, toEnd ? layer.start : end);
         if (FM.refitGroupsFor) FM.refitGroupsFor(layer);
         const newEnd = layer.start + layer.duration;
