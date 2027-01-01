@@ -293,6 +293,7 @@ window.FM = window.FM || {};
       return;
     }
 
+    if (FM.aiAgent && FM.aiAgent.can()) { await work(text); return; }
     setBusy(true);
     var owed = pendingResults;
     var content = owed.slice();
@@ -349,6 +350,34 @@ window.FM = window.FM || {};
     } finally {
       setBusy(false);
       if (canTakeFocus()) inputEl.focus({ preventScroll: true });
+    }
+  }
+  var haltBtn = null, lastWords = '';
+  var stage = {
+    scene: BUILD_SCENE,
+    bubble: function (t) { lastWords = t; bubble('ai', t); },
+    line: function (t, cls) { lastWords = t; note(t, cls); },
+    add: function (node) { listEl.appendChild(node); listEl.scrollTop = listEl.scrollHeight; },
+    think: function (on) { mac2Think(on); },
+    sign: function (t) { if (statusEl) statusEl.textContent = t; },
+    settings: openKeySettings,
+    again: function (t, on) { if (busy) return; bubble('me', t); work(t, on); },
+    build: function (input, text) { return runBuild(input.prompt, chipsFrom(input, input.prompt, text), null, null); },
+    done: function () { if (!isOpen() && lastWords && FM.toast) FM.toast(lastWords, 4200, show); },
+  };
+  async function work(text, on) {
+    lastWords = '';
+    if (!haltBtn) {
+      haltBtn = el('button', 'aic-halt'); haltBtn.type = 'button'; haltBtn.title = 'Stop'; haltBtn.setAttribute('aria-label', 'Stop');
+      haltBtn.addEventListener('click', function () { haltBtn.disabled = true; FM.aiAgent.stop(); });
+      sendBtn.parentNode.appendChild(haltBtn);
+    }
+    setBusy(true); panelEl.classList.add('aic-working'); haltBtn.disabled = false;
+    if (phone()) inputEl.blur();
+    try { await FM.aiAgent.run(text, stage, on); }
+    finally {
+      setBusy(false); panelEl.classList.remove('aic-working');
+      if (!phone() && canTakeFocus()) inputEl.focus({ preventScroll: true });
     }
   }
   function trim() {
@@ -593,6 +622,7 @@ window.FM = window.FM || {};
 
   function reset() {
     messages = []; pendingResults = [];
+    if (FM.aiAgent) FM.aiAgent.reset();
     if (listEl) { listEl.textContent = ''; greet(); }
   }
 

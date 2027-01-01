@@ -558,11 +558,88 @@ window.FM = window.FM || {};
     positionPop();
     if (FM.canvasEdit && FM.canvasEdit.update) FM.canvasEdit.update();
   }
-  function onInput() {
+  const CAP_SHORT = /^(?:etc|vs|approx|eg|ie|cf|nr|mr|mrs|ms|dr|st|jr|sr|prof|inc|ltd|dept|est|fig|tel|ave|rd)$/i;
+  function sentenceStarts(s) {
+    s = s.replace(/["'\u201c\u2018(\[\u00bf\u00a1]+$/, '');
+    if (/^\s*$/.test(s) || /\n[^\S\n]*$/.test(s)) return true;
+    const m = /(\S+)\s+$/.exec(s), w = m && m[1].replace(/["'\u201d\u2019)\]]+$/, '');
+    if (!w) return false;
+    if (/[!?]$/.test(w)) return true;
+    if (!/[^.]\.$/.test(w)) return false;
+    const said = w.slice(0, -1).replace(/^["'\u201c\u2018(\[]+/, '');
+    if (/\d$/.test(said) || /^(?:[a-z]\.)+[a-z]$/i.test(said) || CAP_SHORT.test(said)) return false;
+    return said.length > 1 || /^i$/i.test(said);
+  }
+  const WEB = /^(?:https?:|www\.|[^\s@]+@[^\s@]|[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|co|au|uk|nz|us|de|fr|tv|app|dev|info|edu|gov)(?![\w-]))/i;
+  function speaksEnglish() { const n = typeof navigator !== 'undefined' && navigator.language; return !n || /^en\b/i.test(n); }
+  FM.autoCapital = function (S, was, now, caret, how, before) {
+    if (S.last !== was) { S.ours = []; S.kept = []; S.again = S.fresh = -1; }
+    S.last = now;
+    let a = 0, b = was.length, c = now.length;
+    const d = c - b, at = caret == null ? -1 : d > 0 ? caret - d : caret;
+    if (d && at >= 0 && was.slice(0, at) === now.slice(0, at) && was.slice(at + Math.max(0, -d)) === now.slice(at + Math.max(0, d))) { a = at; b = at + Math.max(0, -d); c = at + Math.max(0, d); }
+    else {
+      while (a < b && a < c && was[a] === now[a]) a++;
+      while (b > a && c > a && was[b - 1] === now[c - 1]) { b--; c--; }
+    }
+    const by = c - b, shift = p => (p < a ? p : p >= b ? p + by : -1), lone = b - a === 1 && c - a === 1;
+    const small = (p) => p < now.length && now[p] !== now[p].toUpperCase();
+    if (lone && S.ours.indexOf(a) >= 0 && small(a)) { S.kept.push(a); S.ours = S.ours.filter(p => p !== a); return []; }
+    const again = c === a && b - a === 1 && (S.fresh === a || S.kept.indexOf(a) >= 0) ? a : -1;
+    const back = S.again === a && c - a === 1 && small(a);
+    if (c > a) S.fresh = -1;
+    S.ours = S.ours.map(shift).filter(p => p >= 0); S.kept = S.kept.map(shift).filter(p => p >= 0);
+    S.again = again;
+    if (back) { S.kept.push(a); return []; }
+    const out = [], put = (p, ch) => { out.push([p, ch]); };
+    if ((how === 'insertText' || how === 'insertLineBreak') && c - a === 1) {
+      const ch = now[a], up = ch.toUpperCase();
+      if (/\S/.test(ch)) {
+        if (up !== ch && up.length === 1 && ch.toLowerCase() === ch && S.kept.indexOf(a) < 0 && sentenceStarts((before && !/[.!?]["'\u201d\u2019)]*\s*$/.test(before) && /\S/.test(before) ? 'x ' : '') + now.slice(0, a))) put(a, up);
+      }
+      const m = /[\s,!?;:'\u2019]/.test(ch) && speaksEnglish() && /(?:^|[\s"'\u201c\u2018(\[])(i)(\.?)$/.exec(now.slice(0, a));
+      if (m && !(m[2] && /\S/.test(ch))) { const p = a - m[2].length - 1; if (S.kept.indexOf(p) < 0) put(p, 'I'); }
+    }
+    S.ours.slice().forEach(p => { if (WEB.test(/^\S*/.exec(now.slice(p))[0])) { out.push([p, now[p].toLowerCase()]); S.kept.push(p); S.ours = S.ours.filter(q => q !== p); } });
+    out.forEach(o => { if (o[1] !== o[1].toLowerCase()) { S.ours.push(o[0]); S.fresh = o[0]; } S.last = S.last.slice(0, o[0]) + o[1] + S.last.slice(o[0] + 1); });
+    return out;
+  };
+  FM.autoCapsOn = function (on) {
+    if (on != null) { try { if (on) localStorage.removeItem('fm.autoCaps'); else localStorage.setItem('fm.autoCaps', 'off'); } catch (e) {} }
+    try { return localStorage.getItem('fm.autoCaps') !== 'off'; } catch (e) { return true; }
+  };
+  let capS = { last: null, ours: [], kept: [], again: -1, fresh: -1 }, capWas = null, capBusy = false;
+  function capBefore() { if (!capBusy && input) capWas = input.value; }
+  function capTyped(e) {
+    if (capBusy || !input || !e || e.isComposing || !(FM.fullEditor && FM.fullEditor())) return;
+    const was = capWas == null ? (capS.last == null ? '' : capS.last) : capWas;
+    capWas = null;
+    if (!FM.autoCapsOn()) { capS.last = null; return; }
+    const c = activeCue(), cues = c ? cueList(layer()) : [], i = c ? cues.indexOf(c) : -1;
+    const todo = FM.autoCapital(capS, was, input.value, input.selectionStart, e.inputType, i > 0 ? cues[i - 1].text : '');
+    if (!todo.length) return;
+    capBusy = true;
+    try {
+      const s = input.selectionStart, n = input.selectionEnd;
+      todo.forEach(o => {
+        const want = input.value.slice(0, o[0]) + o[1] + input.value.slice(o[0] + 1);
+        input.setSelectionRange(o[0], o[0] + 1);
+        let done = false;
+        try { done = document.execCommand('insertText', false, o[1]) && input.value === want; } catch (err) {}
+        if (!done) input.value = want;
+      });
+      input.setSelectionRange(s, n);
+    } finally { capBusy = false; }
+  }
+
+  function onInput(e) {
+    if (capBusy) return;
+    capTyped(e);
     const l = layer(); if (!l) return;
     FM.textBox(l, () => writeField(l), true);
     writeField(l); refit(l);
     if (one) oneWords();
+    FM.keepLooks(l); wordTyped(l);
     syncCapRow();
     FM.requestRender();
   }
@@ -825,6 +902,7 @@ window.FM = window.FM || {};
       panel.appendChild(drawer);
       drawer.addEventListener('focusin', oneDrawerField); drawer.addEventListener('focusout', oneDrawerField);
       tx2Body = drawer;
+      word = wordField();
       tx2Build(drawer);
     }
     drawer.dataset.tab = tx2Tab;
@@ -850,6 +928,7 @@ window.FM = window.FM || {};
   function tx2Show(tab) {
     tx2Tab = tab;
     if (!drawer) return;
+    if (word && tab !== 'font') { word = null; tx2Rebuild(); }
     drawer.dataset.tab = tab;
     drawer.scrollTop = 0;
     tx2Sync();
@@ -878,10 +957,21 @@ window.FM = window.FM || {};
     Array.from(host.childNodes).forEach(c => { if (c !== kept) c.remove(); });
     if (host === drawer) host.insertBefore(tx2Tabs(), kept);
     if (looks && !kept) host.appendChild(smLooks(l));
+    const words = wordOn(l) ? wordRow(l) : null, tabs = host === drawer ? host.firstChild : null;
+    if (words) host.insertBefore(words, tabs ? tabs.nextSibling : host.firstChild); else word = null;
+    const box = FM._textBoxRows && !looks && !isCapTrack(l) ? FM._textBoxRows(l) : null; if (box) tx2Cards(box);
+    if (box && tabs) {
+      const b = elc('button', 'te-tx2-tab te-tx2-box', 'Box');
+      b.type = 'button'; b.dataset.tab = 'box'; b.setAttribute('role', 'tab');
+      b.addEventListener('click', () => tx2Show('box'));
+      tabs.insertBefore(b, tabs.querySelector('[data-tab="animate"]'));
+    } else if (tx2Tab === 'box') tx2Tab = 'font';
+    if (words && word) { if (tabs) tx2Tab = host.dataset.tab = 'font'; Array.from(host.childNodes).forEach(c => { if (c !== words && c !== tabs) c.remove(); }); host.appendChild(wordSec(l)); wordShow(words); host.scrollTop = top; tx2Sync(); return; }
     const font = tx2Sec('font', 'Font');
     tx2Faces(font);
     tx2SizeRow(font);
     tx2Colours(font);
+    if (box) (tabs ? host.appendChild(tx2Sec('box', 'Box')) : font).appendChild(box);
     host.appendChild(font);
     if (FM._textExtras) {
       const tmp = document.createElement('div');
@@ -889,11 +979,13 @@ window.FM = window.FM || {};
       const sec = { style: tx2Sec('style', 'Style'), animate: tx2Sec('animate', 'Animate'), captions: tx2Sec('captions', 'Captions') };
       let tab = 'style';
       Array.from(tmp.children).forEach(ch => {
+        if (tab === 'style' && ch.classList && ch.classList.contains('tx-side')) tab = 'animate';
         if (tab === 'style' && ch.querySelector && ch.querySelector('select option[value="fade-up"]')) tab = 'animate';
         if (/(^|\s)cap-/.test(String(ch.className || ''))) tab = 'captions';
         sec[tab].appendChild(ch);
       });
       tx2By(sec.animate);
+      if (!smTitle) tx2Cards(sec.animate, true);
       if ((one && host === drawer) || smTitle) oneTiles(sec.animate);
       tx2Cards(sec.style); tx2Cards(sec.animate, !!one && host === drawer);
       host.append(sec.style, sec.animate); if (!smTitle) host.appendChild(sec.captions);
@@ -901,6 +993,129 @@ window.FM = window.FM || {};
     if (host === drawer) host.dataset.tab = tx2Tab;
     host.scrollTop = top;
     tx2Sync();
+  }
+  let word = null, wordT = 0;
+  const WORD_LEAD = /^["'“”‘’«»‹›([{¿¡]+/, WORD_TAIL = /[.,;:!?…"'“”‘’«»‹›)\]}]+$/;
+  const wordOn = l => !!(l && active && tx2 && !smTitle && !sc3 && !isCapTrack(l) && FM._wordRows && FM.fullEditor && FM.fullEditor());
+  const wordKeyOf = w => (w ? w.a + ' ' + w.b : '');
+  function wordList(s) {
+    const out = [];
+    for (const m of s.matchAll(/\S+/g)) {
+      const w = m[0], lead = (WORD_LEAD.exec(w) || [''])[0].length, core = w.slice(lead).replace(WORD_TAIL, '');
+      out.push(core ? { a: m.index + lead, b: m.index + lead + core.length } : { a: m.index, b: m.index + w.length });
+    }
+    return out;
+  }
+  function wordField() {
+    if (!input || !active) return null;
+    const s = input.value;
+    let a = input.selectionStart, b = input.selectionEnd;
+    while (a < b && /\s/.test(s[a])) a++;
+    while (b > a && /\s/.test(s[b - 1])) b--;
+    return b > a && s.slice(a, b) !== s.trim() ? { a: a, b: b, of: active } : null;
+  }
+  function wordRow(l) {
+    const s = String(l.text || ''), list = wordList(s);
+    if (word && (word.of !== active || word.b > s.length)) word = null;
+    if (!s.trim() || (list.length < 2 && !word && !FM.wordLooks(l))) return null;
+    const row = elc('div', 'te-words'), key = wordKeyOf(word);
+    row.setAttribute('role', 'radiogroup'); row.setAttribute('aria-label', 'Which words');
+    if (word && !list.some(w => wordKeyOf(w) === key)) list.unshift(word);
+    [null].concat(list).forEach(w => {
+      const b = elc('button', 'te-word'), on = wordKeyOf(w) === key, has = (k, whole) => FM.lookAt(l, w.a, w.b, k, whole);
+      b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on)); b.classList.toggle('on', on);
+      const t = elc('span', 'te-word-t'); t.textContent = w ? s.slice(w.a, w.b) : 'Whole text'; b.appendChild(t);
+      if (w) {
+        b.dataset.at = w.a + ' ' + w.b;
+        if (has('bold', false) === true) t.style.fontWeight = '800';
+        if (has('italic', false) === true) t.style.fontStyle = 'italic';
+        if (has('underline', false) === true) t.style.textDecoration = 'underline';
+        if (has('caps', false) === true) t.style.textTransform = 'uppercase';
+        const c = has('color', null);
+        if (c) { const dot = elc('i', 'te-word-dot'); dot.style.background = c; b.appendChild(dot); }
+      }
+      b.addEventListener('click', e => wordPick(w, e.detail > 0));
+      row.appendChild(b);
+    });
+    return row;
+  }
+  function wordPick(w, hand) {
+    clearTimeout(wordT);
+    const old = tx2Body && tx2Body.querySelector(':scope > .te-words'), x = old ? old.scrollLeft : 0, held = !!old && old.contains(document.activeElement);
+    word = w ? { a: w.a, b: w.b, of: active } : null;
+    tx2Rebuild();
+    const row = tx2Body && tx2Body.querySelector(':scope > .te-words');
+    if (row) { row.scrollLeft = x; wordShow(row); if (held && !hand) { const on = row.querySelector('.te-word.on'); if (on) on.focus({ preventScroll: true }); } }
+    if ((hand || document.activeElement === input) && input && isDesktop() && !drawer) { try { input.focus({ preventScroll: true }); const n = input.value.length; input.setSelectionRange(w ? w.a : n, w ? w.b : n); } catch (_) {} }
+  }
+  function wordShow(row) {
+    requestAnimationFrame(() => {
+      const on = row.querySelector('.te-word.on');
+      if (!on || row.scrollWidth <= row.clientWidth + 1) return;
+      const l = on.offsetLeft - row.offsetLeft, r = l + on.offsetWidth;
+      if (l < row.scrollLeft) row.scrollLeft = Math.max(0, l - 24); else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 24;
+    });
+  }
+  function wordDraw() {
+    const l = layer(), old = tx2Body && tx2Body.querySelector(':scope > .te-words');
+    if (!l || !tx2Body) return;
+    const row = wordOn(l) ? wordRow(l) : null;
+    if (!row || !old) { if (row || old) tx2Rebuild(); return; }
+    const x = old.scrollLeft;
+    old.replaceWith(row); row.scrollLeft = x;
+  }
+  function wordTyped(l) {
+    if (!tx2Body || !wordOn(l)) return;
+    clearTimeout(wordT);
+    wordT = setTimeout(wordFollow, 140, true);
+  }
+  function wordFollow(typed) {
+    const l = layer(), was = wordKeyOf(word);
+    if (!input || !tx2Body || !wordOn(l) || (document.activeElement !== input && !typed)) return;
+    const w = wordField();
+    if (wordKeyOf(w) !== was) { word = w; tx2Rebuild(); } else if (typed) wordDraw();
+  }
+  document.addEventListener('selectionchange', () => {
+    if (!active || !input || drawer || !tx2Body || document.activeElement !== input) return;
+    clearTimeout(wordT);
+    wordT = setTimeout(wordFollow, 140, true);
+  });
+  function wordSec(l) {
+    const at = word, sec = elc('div', 'te-word-sec tx-word'), R = FM._wordRows(l, at, () => { wordDraw(); sec._sync(); });
+    sec._sync = () => {};
+    if (!R) return sec;
+    const get = () => FM.lookAt(l, at.a, at.b, 'color', null) || FM._fillGet(l) || '#ffffff', put = v => { R.put('color', v); FM.requestRender(); };
+    const row = elc('div', 'te-tx2-sw'), swt = TX2_SW.map(c => {
+      const b = elc('button', 'te-tx2-swt');
+      b.type = 'button'; b.dataset.c = c; b.style.setProperty('--c', c); b.setAttribute('role', 'radio'); b.setAttribute('aria-label', 'Colour ' + c.toUpperCase());
+      b.addEventListener('click', () => { put(c); R.step(); });
+      row.appendChild(b);
+      return b;
+    });
+    row.setAttribute('role', 'radiogroup'); row.setAttribute('aria-label', 'Colour');
+    const hex = elc('button', 'te-tx2-hex');
+    hex.type = 'button'; hex.setAttribute('aria-label', 'Colour value'); hex.setAttribute('aria-expanded', 'false');
+    hex.addEventListener('click', () => {
+      const open = sec.querySelector(':scope > .te-tx2-more');
+      if (open) { open.remove(); hex.setAttribute('aria-expanded', 'false'); return; }
+      const wrap = elc('div', 'te-tx2-more'), show = () => { sec._sync(); wordDraw(); };
+      wrap.appendChild(FM._colorField(get, put, { keep: () => { const was = l.looks; return () => { if (was) l.looks = was; else delete l.looks; }; }, landed: show, show: show }));
+      wrap.addEventListener('input', sec._sync);
+      wrap.addEventListener('click', () => setTimeout(show, 0));
+      row.after(wrap);
+      hex.setAttribute('aria-expanded', 'true');
+      if (wrap.scrollIntoView) wrap.scrollIntoView({ block: 'nearest' });
+    });
+    row.appendChild(hex);
+    sec.append(R.style, R.size, elc('span', 'te-tx2-lbl', 'Colour'), row, R.off);
+    sec._sync = () => {
+      const c = String(get()).toLowerCase(), own = !!FM.lookAt(l, at.a, at.b, 'color', null);
+      R.sync();
+      swt.forEach(b => { const on = own && b.dataset.c === c; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+      hex.textContent = c.toUpperCase();
+    };
+    sec._sync();
+    return sec;
   }
   function tx2Rebuild() { if (tx2Body && tx2Body.isConnected) tx2Build(tx2Body); else if (!active && styleHost && styleHost.isConnected) styleBuild(); }
   function styleBuild() {
@@ -923,6 +1138,8 @@ window.FM = window.FM || {};
   }
   function tx2Cards(sec, two) {
     const rows = Array.from(sec.children).filter(ch => ch.classList && ch.classList.contains('prop-wrap') && ch.querySelector(':scope > .prop-row--scrub > .fx-scrub'));
+    const lay = more => { const c = elc('div', 'te-tx2-dv3' + more); sec.insertBefore(c, rows[0]); rows.forEach(r => { r.classList.add('te-tx2-card'); c.appendChild(r); }); };
+    if (two && (rows.length === 1 || rows.length > 3)) { lay(rows.length < 3 ? ' te-two' : ''); return; }
     if (rows.length !== 3 && !(two && rows.length === 2)) return;
     const g = elc('div', 'te-tx2-dv3' + (rows.length === 2 ? ' te-two' : ''));
     sec.insertBefore(g, rows[0]);
@@ -945,6 +1162,10 @@ window.FM = window.FM || {};
     sel.classList.add('te-tx2-gone'); sel.setAttribute('aria-hidden', 'true'); sel.tabIndex = -1;
     sel.parentNode.classList.add('te-tx2-byrow');
     sel.parentNode.appendChild(seg);
+    sel.parentNode._sync = () => {
+      const l = layer(), side = FM._textSide, an = (l && l.textAnim) || {}; if (!l || !side || !side.out || side.id !== l.id) return;
+      const now = FM.textLeaves(l) ? an.out.unit || 'char' : 'line'; Array.from(seg.children).forEach((b, i) => { b.dataset.v = sel.options[i].value === now ? an.unit || 'char' : ''; });
+    };
   }
   function tx2CapBg(box) {
     const b = elc('button', 'te-tx2-cbg', '<span class="te-tx2-cbg-t">Caption background</span><span class="te-tx2-tg" aria-hidden="true"></span>');
@@ -1103,6 +1324,7 @@ window.FM = window.FM || {};
     const cb = panel && panel.querySelector('.te-tx2-cbg');
     if (cb) cb.setAttribute('aria-checked', String(!!l.captionBg));
     const host = tx2Body; if (!host) return;
+    host.querySelectorAll('.tx-box, .te-word-sec, .te-tx2-byrow').forEach(r => r._sync());
     tx2Marks(host, l);
   }
   function tx2Marks(host, l) {
@@ -1543,6 +1765,7 @@ window.FM = window.FM || {};
       if (tx2) tx2Dock();
       if (sc3) sc3Dock();
       if (tx2 && capsBox) tx2CapBg(capsBox);
+      input.addEventListener('beforeinput', capBefore);
       input.addEventListener('input', onInput);
       input.addEventListener('keydown', e => {
         e.stopPropagation();

@@ -112,7 +112,7 @@ window.FM = window.FM || {};
   }
   function syncButtons() {
     const u = document.getElementById('btn-undo'), r = document.getElementById('btn-redo');
-    const box = FM.cropTool && FM.cropTool.isActive && FM.cropTool.isActive() ? FM.cropTool : null;
+    const box = FM.cropTool && FM.cropTool.isActive && FM.cropTool.isActive() ? FM.cropTool : FM.touchupTool && FM.touchupTool.isOpen() ? FM.touchupTool : null;
     const collabUndo = !!(FM.collab && FM.collab.undoActive && FM.collab.undoActive());
     const canU = collabUndo && !box ? !!FM.collab.canUndo() : box ? box.canStep(-1) : index > 0;
     const canR = collabUndo && !box ? !!FM.collab.canRedo() : box ? box.canStep(1) : index < stack.length - 1;
@@ -153,6 +153,14 @@ window.FM = window.FM || {};
     _metasUpTo() { return metas.slice(0, index + 1); },
     _metaHere() { return index >= 0 ? metas[index] : null; },
     _commitSeq() { return commitSeq; },
+    putBack() { if (index < 0 || suppress) return false; const re = restore(stack[index]); if (re) stack[index] = re; if (FM.releaseUnreachableMedia) { try { FM.releaseUnreachableMedia(stack); } catch (e) {} } if (FM.textEdit && FM.textEdit.resync) FM.textEdit.resync(); syncButtons(); return true; },
+    joinLast(mark) {
+      const a = metas[index - 1], b = metas[index];
+      if (!mark || index < 2 || index !== stack.length - 1 || !a || !b || a.ai !== mark || b.ai !== mark) return false;
+      stack.splice(index - 1, 1); metas.splice(index - 1, 1); index--;
+      if (FM.releaseUnreachableMedia) { try { FM.releaseUnreachableMedia(stack); } catch (e) {} }
+      syncButtons(); return true;
+    },
     renameProject(name) {
       for (let i = 0; i < stack.length; i++) {
         try {

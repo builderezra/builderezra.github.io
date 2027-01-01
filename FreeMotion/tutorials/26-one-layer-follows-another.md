@@ -3,7 +3,7 @@
 You'll be able to hang a title on a clip, so that it moves, turns and shakes together with it.
 
 1. Tap the layer that should follow, for example a title.
-2. Tap the link button: two small squares joined by a line. On a phone it's at the top of the screen, left of the bin. On a computer it's at the top of the layer's panel, and it says **Parent** when you point at it.
+2. Tap the link button: two small squares joined by a line. On a phone it's at the top of the screen, left of the bin. On a computer it's in the row with the time counter, left of the bin, and it says **Parent** when you point at it.
 3. Pick the layer it should follow. Nothing jumps: your title stays where it is, and from now on it goes along with that layer.
 4. Open the other layer's **Position / Scale** card and move, turn or scale it. The title comes along.
 5. Give that layer an effect that moves it, for example **Shake**. The title shakes with it, as if the two were one picture.

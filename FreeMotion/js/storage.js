@@ -243,7 +243,8 @@ window.FM = window.FM || {};
   let boundId = null;
   let _bound = false;
   function tabId() { return _bound ? boundId : curId(); }
-  function curKey() { const id = tabId(); return id ? 'fm.proj.' + id : null; }
+  let _going = null;
+  function curKey() { const id = tabId(); return id && id !== _going ? 'fm.proj.' + id : null; }
   function landOnHome() {
     try {
       if (!FM.home) return;
@@ -942,6 +943,11 @@ window.FM = window.FM || {};
       if (m && m.file) jobs.push({ id: layer.id, file: m.file, kind: m.kind, rev: (m.rev != null ? m.rev : layer.mediaRev) || 0, ref: isLibKey(m.ref) ? m.ref : null });
     });
     return jobs;
+  }
+  function filesHere(id) {
+    if (!id || id !== tabId() || _stale) return null;
+    const named = j => j.rev === ((FM.scene.layers.find(l => l && l.id === j.id) || {}).mediaRev || 0);
+    return new Map(planBlobWrites().filter(named).map(j => [j.id, { file: j.file, kind: j.kind, rev: j.rev }]));
   }
   const PENDING_KEY = 'fm.mediaPending';
   const _stored = new Map();
@@ -1712,12 +1718,14 @@ window.FM = window.FM || {};
     }).filter(Boolean);
   }
   function sanitizeCamera(l) {
+    if (FM.film) FM.film.clean(l, safeKfProp);
     if (!l || l.type !== 'camera') { if (l) { delete l.fov; delete l.focus; delete l.fog; } return; }
     const num = (v, lo, hi, dflt) => { const n = +v; return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : dflt; };
     if (l.fov != null) { const f = +l.fov; if (isFinite(f) && f > 0.5 && f < 179) l.fov = f; else delete l.fov; }
     if (l.focus) {
       const f = l.focus;
       l.focus = { enabled: f.enabled === true, distance: num(f.distance, -100000, 100000, 0), dof: num(f.dof, 1, 100000, 200), blur: num(f.blur, 0, 2, 0.5) };
+      if (f.on != null && FM.film) { const on = FM.film.safe(f.on); if (on) l.focus.on = on; }
     }
     if (l.fog) {
       const g = l.fog;
@@ -1879,10 +1887,33 @@ window.FM = window.FM || {};
     Object.keys(own).forEach(k => { const s = K.sets.find(x => x.key === k); if (!s) return; const v = numOrKf(own[k], s.min, s.max, null, true); if (v != null) out[k] = v; });
     l.shp = out;
   }
+  function sanitizeShapeTurns(l) {
+    if (l.soft !== undefined) { const v = l.type === 'shape' ? numOrKf(l.soft, 0, 1, null, true) : null; if (v == null) delete l.soft; else l.soft = v; }
+    if (l.turns === undefined || !FM.shapeTurn) return;
+    const T = l.turns, into = l.type === 'shape' && T && typeof T === 'object' && Array.isArray(T.into) ? T.into.slice(0, FM.shapeTurn.MOST).map(FM.shapeTurn.clean).filter(Boolean) : [];
+    if (!into.length) { delete l.turns; return; }
+    const at = numOrKf(T.at, 0, into.length, 0, true); l.turns = { into: into, at: at == null ? 0 : at };
+  }
+  function sanitizeWords(l) {
+    const is = o => !!o && typeof o === 'object' && !Array.isArray(o), fit = r => is(r) && Number.isInteger(r.a) && Number.isInteger(r.b) && r.a >= 0 && r.b > r.a;
+    const bare = o => { for (const k in o) if (o[k] !== null && typeof o[k] === 'object') delete o[k]; };
+    if (l.looks !== undefined) {
+      const L = l.looks;
+      if (l.type !== 'text' || !is(L) || !Array.isArray(L.at) || (L.of !== undefined && typeof L.of !== 'string')) delete l.looks;
+      else {
+        if (L.at.length > 4000 || !L.at.every(fit)) L.at = L.at.filter(fit).slice(0, 4000);
+        L.at.forEach(r => { boundPaint(r, 'color'); bare(r); });
+        if (!L.at.length) delete l.looks;
+      }
+    }
+    if (l.box !== undefined) { if (!is(l.box)) delete l.box; else { boundPaint(l.box, 'color'); bare(l.box); } }
+    if (is(l.textAnim) && l.textAnim.out !== undefined) { if (!is(l.textAnim.out)) delete l.textAnim.out; else bare(l.textAnim.out); }
+  }
   function sanitizeUnsafeValues(l) {
     if (!l) return;
     if (l.beat !== undefined && FM.beat) FM.beat.clean(l);
-    sanitizeShapeSets(l);
+    if (l.type === 'null' && FM.lead) FM.lead.clean(l);
+    sanitizeShapeSets(l); sanitizeShapeTurns(l); sanitizeWords(l);
     const tr = l.transform;
     if (!tr || typeof tr !== 'object' || Array.isArray(tr) ||
         (Object.getPrototypeOf(tr) !== Object.prototype && Object.getPrototypeOf(tr) !== null)) {
@@ -2531,6 +2562,7 @@ window.FM = window.FM || {};
         if (typeof fx.match === 'string' && map[fx.match]) fx.match = map[fx.match];
       });
       if (l.karaokeOf) l.karaokeOf = map[l.karaokeOf] || null;
+      if (FM.film) FM.film.renamed(l, id => map[id] || '');
     });
     const renamed = (o, deep) => { if (o && typeof o === 'object' && deep < 12) Object.keys(o).forEach(k => { const v = o[k]; if (typeof v === 'string') { if (map[v]) o[k] = map[v]; } else renamed(v, deep + 1); }); };
     const waiting = b => {
@@ -2763,6 +2795,13 @@ window.FM = window.FM || {};
     spareNote(id, rev);
     return true;
   }
+  function moveScene(key) {
+    const text = localStorage.getItem(SCENE_KEY), put = k => { try { localStorage.setItem(k, text); return true; } catch (e) { return false; } };
+    if (put(key)) return true;
+    localStorage.removeItem(SCENE_KEY);
+    if (put(key)) return true;
+    put(SCENE_KEY); return false;
+  }
 
   FM.projects = {
     list() { return savedList(PROJ_INDEX) || projectsAgain(); },
@@ -2814,7 +2853,7 @@ window.FM = window.FM || {};
       id = newId('p');
       try { localStorage.setItem(CUR_KEY, id); } catch (e) {}
       if (legacy && legacy.project) {
-        writeJSON('fm.proj.' + id, legacy);
+        if (!moveScene('fm.proj.' + id)) { try { localStorage.removeItem(CUR_KEY); } catch (e) {} return; }
         idx.unshift({ id: id, name: legacy.project.name || 'My project', created: Date.now(), modified: Date.now(), width: legacy.project.width, height: legacy.project.height, duration: legacy.project.duration, layers: (legacy.layers || []).length, thumb: null });
         try { localStorage.removeItem(SCENE_KEY); } catch (e) {}
       } else {
@@ -2959,7 +2998,7 @@ window.FM = window.FM || {};
     async duplicate(id) {
       _dupWhy = null;
       const doc = await docNow(id); if (!doc) return false;
-      return (await this.duplicateFrom(doc, { name: ((this.list().find(p => p.id === id) || {}).name || 'Project') + ' copy', srcIds: [id] })) !== null;
+      return (await this.duplicateFrom(doc, { name: ((this.list().find(p => p.id === id) || {}).name || 'Project') + ' copy', srcIds: [id], files: filesHere(id) })) !== null;
     },
     lastDuplicateWhy() { return _dupWhy && typeof _dupWhy === 'object' ? (_quotaHits !== _dupWhy.q0 ? 'space' : 'failed') : _dupWhy; },
     async duplicateFrom(doc, opts) {
@@ -2995,7 +3034,9 @@ window.FM = window.FM || {};
       try {
         const db = copyDB = await openDB();
         for (const oldId of Object.keys(re.map)) {
-          const rec = await idbGetMedia(db, oldId, idbGetChecked);
+          let rec = await idbGetMedia(db, oldId, idbGetChecked);
+          const here = opts.files && opts.files.get(oldId);
+          if (here && here.rev === (((doc.layers || []).find(l => l && l.id === oldId) || {}).mediaRev || 0) && !(rec && (rec.rev || 0) === here.rev)) rec = here;
           if (!rec) continue;
           const val = rec.ref ? { file: rec.file, kind: rec.kind, rev: rec.rev || 0 } : rec;
           if (!(await idbPut(db, re.map[oldId], val))) { whole = false; break; }
@@ -3054,7 +3095,7 @@ window.FM = window.FM || {};
       const doc = await docNow(gpid);
       if (!doc) return null;
       const src = this.list().find(p => p.id === gpid) || {};
-      const nid = await this.duplicateFrom(doc, { name: src.name || (doc.project && doc.project.name) || 'Shared project', srcIds: [gpid] });
+      const nid = await this.duplicateFrom(doc, { name: src.name || (doc.project && doc.project.name) || 'Shared project', srcIds: [gpid], files: filesHere(gpid) });
       if (!nid) return null;
       const idx = this.list();
       const e = idx.find(p => p.id === nid);
@@ -3144,6 +3185,7 @@ window.FM = window.FM || {};
       } catch (e) {}
       try { localStorage.removeItem('fm.collab.host.' + id); } catch (e) {}
       try { localStorage.removeItem('fm.collab.had.' + id); } catch (e) {}
+      if (id === tabId()) _going = id;
       try { localStorage.removeItem('fm.proj.' + id); } catch (e) {}
       try { localStorage.removeItem('fm.unreadable.' + id); } catch (e) {}
       this.saveIndex(this.list().filter(p => p.id !== id));
@@ -3156,6 +3198,7 @@ window.FM = window.FM || {};
         }
         else { await this.open(null, { confirmed: true }); landOnHome(); }
         try { localStorage.removeItem('fm.proj.' + id); localStorage.removeItem('fm.proj.default'); } catch (e) {}
+        _going = null;
       }
       await spareForget(id);
     },

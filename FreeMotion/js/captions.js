@@ -226,6 +226,10 @@ window.FM = window.FM || {};
       out.duration = Math.max(capLayer.duration || 0, maxB + shift);
       return out;
     },
+    besides(said, kept, by) {
+      return [].concat(...said.map(c => kept.reduce((parts, k) => [].concat(...parts.map(p => (k.end + by <= p.a || k.start + by >= p.b ? [p]
+        : [Object.assign({}, p, { b: k.start + by }), Object.assign({}, p, { a: k.end + by })].filter(q => q.b - q.a >= SHORT)))), [c])));
+    },
     async detect(capLayer, srcLayer, onProgress, mode, more) {
       if (!FM.decodeAudio || !FM.detectSpeech) throw new Error('speech detection unavailable');
       const live0 = l => !!(l && FM.scene && Array.isArray(FM.scene.layers) && FM.layerById(FM.scene, l.id) === l);
@@ -253,6 +257,11 @@ window.FM = window.FM || {};
       const lists = heard.map(h => h.res.segments.map(s => C.segmentToLocal(capLayer, h.l, s.start, s.end)).filter(Boolean)), raw = together(lists);
       const fit = C.fitCues(capLayer, raw, mode);
       const moved = (+capLayer.start || 0) - fit.start;
+      const kept = FM.fullEditor() ? old.filter(o => !o.first && !/^(First|Second) caption$/.test(o.text)) : [];
+      if (kept.length) {
+        kept.forEach(o => { old.splice(old.indexOf(o), 1); });
+        fit.cues = C.besides(fit.cues, kept, moved); fit.duration = Math.max(fit.duration, (+capLayer.duration || 0) + moved);
+      }
       const used = new Set();
       const cues = [];
       fit.cues.forEach(c => {
@@ -267,18 +276,207 @@ window.FM = window.FM || {};
         if (bestI >= 0) { text = old[bestI].text; used.add(bestI); }
         cues.push({ start: +a.toFixed(3), end: +b.toFixed(3), text: text });
       });
+      if (!cues.length && kept.length && raw.length) return { count: 0, kept: kept.length, stats: most.res.stats, from: [most.l] };
       if (!cues.length) return { count: 0, stats: most.res.stats, from: [most.l] };
       capLayer.start = fit.start;
       capLayer.duration = fit.duration;
       if (FM.fullEditor()) FM.frames.end(capLayer);
       capLayer.captions = cues;
+      if (kept.length) {
+        if (moved) kept.forEach(o => { ['start', 'end', 'animFrom', 'animTo'].forEach(k => { if (typeof o[k] === 'number') o[k] = +(o[k] + moved).toFixed(3); }); });
+        capLayer.captions = cues.concat(kept);
+      }
       capLayer.text = '';
       if (!wasTrack) C.settle(capLayer);
       C.normalize(capLayer);
-      return { count: cues.length, stats: most.res.stats, from: heard.filter((h, i) => raw.some(c => c.of === i)).map(h => h.l) };
+      return { count: cues.length, kept: kept.length, stats: most.res.stats, from: heard.filter((h, i) => raw.some(c => c.of === i)).map(h => h.l) };
     },
   };
   FM.captions = C;
+  const PAUSE = 1, SHORT = 0.6, LONG = 42, SUBS_MAX = 5000, SUBS_BYTES = 5 * 1024 * 1024;
+  const CJK = '\\u3040-\\u30ff\\u3400-\\u9fff\\uf900-\\ufaff\\uff66-\\uff9f', CJK_MARK = '\\u3001\\u3002\\uff01\\uff0c\\uff1f\\uff1a\\uff1b\\u300d\\u300f\\uff09';
+  function scriptWords(text) {
+    const re = new RegExp('[' + CJK + '][' + CJK_MARK + ']*\\s*|[^\\s' + CJK + ']+\\s*', 'g'), wide = new RegExp('^[' + CJK + ']');
+    return (String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/^\s+/, '').match(re) || []).map(s => {
+      const w = s.trim(), end = /\n/.test(s) || /[.!?…。！？]["'”’»)\]」』）]*$/.test(w) ? 2 : /[,;:–—、，；：]["'”’»)\]」』）]*$/.test(w) ? 1 : 0;
+      return { s: s, n: wide.test(w) ? 2 : Array.from(w).length + (/\s$/.test(s) ? 1 : 0), end: end };
+    });
+  }
+  const lettersOf = ws => ws.reduce((n, w) => n + w.n, 0), wordsOut = ws => ws.map(w => w.s).join('').replace(/\s+/g, ' ').trim();
+  function cutAfter(ws, end) { const out = [[]]; ws.forEach(w => { out[out.length - 1].push(w); if (w.end >= end) out.push([]); }); return out.filter(p => p.length); }
+  function halves(ws) {
+    if (lettersOf(ws) <= LONG || ws.length < 2) return [ws];
+    const half = lettersOf(ws) / 2; let n = 0, k = 1, by = Infinity;
+    for (let i = 0; i < ws.length - 1; i++) { n += ws[i].n; if (Math.abs(n - half) < by) { by = Math.abs(n - half); k = i + 1; } }
+    return halves(ws.slice(0, k)).concat(halves(ws.slice(k)));
+  }
+  function scriptPieces(ws, secs) {
+    const per = secs / Math.max(1, lettersOf(ws)), out = [];
+    cutAfter(ws, 2).forEach(sen => {
+      if (lettersOf(sen) <= LONG) { out.push(sen); return; }
+      let line = [];
+      cutAfter(sen, 1).forEach(p => { if (line.length && lettersOf(line) + lettersOf(p) > LONG) { out.push.apply(out, halves(line)); line = []; } line = line.concat(p); });
+      out.push.apply(out, halves(line));
+    });
+    for (let i = 0; out.length > 1 && i < out.length;) {
+      if (lettersOf(out[i]) * per >= SHORT - 1e-9) { i++; continue; }
+      const on = i < out.length - 1 && (!i || out[i][out[i].length - 1].end < 2 || lettersOf(out[i + 1]) <= lettersOf(out[i - 1])), at = on ? i : i - 1;
+      out.splice(at, 2, out[at].concat(out[at + 1])); i = at;
+    }
+    return out;
+  }
+
+  Object.assign(C, {
+    spread(script, said, long) {
+      const ws = scriptWords(script), all = lettersOf(ws), out = [], blocks = [];
+      if (!ws.length) return out;
+      (said || []).filter(s => s && s.b > s.a).slice().sort((x, y) => x.a - y.a).forEach(s => { const last = blocks[blocks.length - 1]; if (last && s.a - last.b < PAUSE) last.b = Math.max(last.b, s.b); else blocks.push({ a: s.a, b: s.b }); });
+      if (!blocks.length) blocks.push({ a: 0, b: Math.max(MIN_CUE, num(long, 0)) });
+      const time = blocks.reduce((n, b) => n + b.b - b.a, 0);
+      let from = 0, done = 0, gone = 0;
+      blocks.forEach((b, k) => {
+        gone += b.b - b.a;
+        let to = ws.length;
+        if (k < blocks.length - 1) {
+          const want = all * gone / time, left = blocks.length - 1 - k, enough = ws.length - from > left;
+          let n = done, best = Infinity; to = from;
+          for (let i = from; i <= ws.length; i++) {
+            const cost = Math.abs(n - want) - (i > from && ws[i - 1].end ? (ws[i - 1].end > 1 ? 18 : 9) : 0);
+            if (cost < best && !(enough && (i === from || ws.length - i < left))) { best = cost; to = i; }
+            if (i < ws.length) n += ws[i].n;
+          }
+        }
+        const mine = ws.slice(from, to); from = to; done += lettersOf(mine);
+        if (!mine.length) return;
+        const sum = lettersOf(mine); let n = 0;
+        scriptPieces(mine, b.b - b.a).forEach(p => {
+          const s = b.a + (b.b - b.a) * n / sum; n += lettersOf(p);
+          out.push({ start: +s.toFixed(3), end: +(b.a + (b.b - b.a) * n / sum).toFixed(3), text: wordsOut(p) });
+        });
+      });
+      return out;
+    },
+    cutCue(layer, cue, at, look) {
+      const s = cue ? num(cue.start, 0) : 0, e = cue ? num(cue.end, 0) : 0, text = String((cue && cue.text) || ''), words = text.match(/\S+/g) || [];
+      if (C.cues(layer).indexOf(cue) < 0 || words.length < 2 || !(at - s >= MIN_CUE - 1e-6) || !(e - at >= MIN_CUE - 1e-6)) return null;
+      if (look) return cue;
+      const T = C.wordTimes(layer, cue), when = i => (T[i] ? T[i].s : s + (e - s) * i / words.length);
+      let k = 1;
+      for (let i = 2; i < words.length; i++) if (Math.abs(when(i) - at) < Math.abs(when(k) - at)) k = i;
+      let i = 0, n = 0; const re = /\S+/g; while (n <= k) { i = re.exec(text).index; n++; }
+      const tail = Object.assign({}, cue, { start: +at.toFixed(3), text: text.slice(i) }), own = FM.captionWordStarts ? FM.captionWordStarts(cue, words, layer.duration) : null;
+      delete tail.animFrom; delete tail.words;
+      if (own && own.length === words.length) { tail.words = words.slice(k).map((w, j) => Math.max(0, +(when(k + j) - tail.start).toFixed(3))); cue.words = own.slice(0, k); } else delete cue.words;
+      cue.end = tail.start; cue.text = text.slice(0, i).trimEnd(); delete cue.animTo;
+      layer.captions.push(tail);
+      C.normalize(layer);
+      return tail;
+    },
+    nextCue(layer, cue) { const cues = C.cues(layer).slice().sort((a, b) => a.start - b.start || a.end - b.end), i = cues.indexOf(cue); return i < 0 ? null : cues[i + 1] || null; },
+    joinCue(layer, cue) {
+      const b = C.nextCue(layer, cue);
+      if (!b) return null;
+      const says = c => String(c.text || '').match(/\S+/g) || [], A = says(cue), B = says(b), T = C.wordTimes(layer, cue).concat(C.wordTimes(layer, b)), own = A.length && FM.captionWordStarts ? FM.captionWordStarts(cue, A, layer.duration) : [];
+      const zero = own.length && T[0] ? T[0].s - own[0] : num(cue.start, 0), w = T.map(x => Math.max(0, +(x.s - zero).toFixed(3)));
+      cue.text = [cue.text, b.text].map(t => String(t || '').trim()).filter(Boolean).join(' ');
+      cue.end = Math.max(num(cue.end, 0), num(b.end, 0));
+      if (b.animTo != null) cue.animTo = b.animTo; else delete cue.animTo;
+      if (w.length === A.length + B.length && w.length && w.every((v, i) => !i || v >= w[i - 1])) cue.words = w; else delete cue.words;
+      layer.captions.splice(layer.captions.indexOf(b), 1);
+      C.normalize(layer);
+      return cue;
+    },
+    shiftFrom(layer) { return C.cues(layer).map(c => ({ c: c, start: c.start, end: c.end, animFrom: c.animFrom, animTo: c.animTo })); },
+    shiftAll(layer, by, was) {
+      (was || C.shiftFrom(layer)).forEach(o => { ['start', 'end', 'animFrom', 'animTo'].forEach(k => { if (typeof o[k] === 'number') o.c[k] = by ? +(o[k] + by).toFixed(3) : o[k]; }); });
+      return layer;
+    },
+    SUBS_BYTES: SUBS_BYTES,
+    readSubs(file) {
+      const lines = String(file == null ? '' : file).slice(0, SUBS_BYTES).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n'), out = { cues: [], bad: 0, more: 0 };
+      const one = '(?:(\\d{1,3}):)?(\\d{1,2}):(\\d{1,2})[.,](\\d{1,3})', T = new RegExp('^\\s*' + one + '\\s*-->\\s*' + one + '(?:\\s.*)?$');
+      const sec = (m, i) => (+m[i] || 0) * 3600 + +m[i + 1] * 60 + +m[i + 2] + +(m[i + 3] + '00').slice(0, 3) / 1000;
+      const plain = s => s.replace(/<\/?[a-z][^<>]*>|<\d[\d:.]*>|\{\\[^{}]*\}/gi, '').replace(/&(amp|lt|gt|nbsp|quot|lrm|rlm);/g, (all, k) => ({ amp: '&', lt: '<', gt: '>', nbsp: ' ', quot: '"', lrm: '', rlm: '' }[k])).trim();
+      let i = 0, head = true;
+      while (i < lines.length) {
+        if (!lines[i].trim()) { i++; continue; }
+        const from = i; while (i < lines.length && lines[i].trim()) i++;
+        const block = lines.slice(from, i), at = []; block.forEach((l, k) => { if (T.test(l)) at.push(k); });
+        const skip = head ? /^WEBVTT/.test(block[0]) : false; head = false;
+        if (!at.length) { if (!skip && !/^(NOTE|STYLE|REGION)(\s|$)/.test(block[0])) out.bad++; continue; }
+        at.forEach((k, j) => {
+          const m = T.exec(block[k]), a = sec(m, 1), b = sec(m, 5), stop = j + 1 < at.length ? at[j + 1] - (/^\s*\d+\s*$/.test(block[at[j + 1] - 1]) && at[j + 1] - 1 > k ? 1 : 0) : block.length;
+          if (!(b > a)) { out.bad++; return; }
+          const text = block.slice(k + 1, stop).map(plain).filter(Boolean).join('\n');
+          if (!text) return;
+          if (out.cues.length >= SUBS_MAX) { out.more++; return; }
+          out.cues.push({ start: a, end: Math.max(b, a + MIN_CUE), text: text });
+        });
+      }
+      out.cues.sort((x, y) => x.start - y.start || x.end - y.end);
+      return out;
+    },
+    async speech(layer, tell) {
+      const all = C.audioSources(), named = all.find(l => l.id === FM._capSrcId), fileOf = l => (FM.media.get(l.id) || {}).file, asked = new Set();
+      const from = (FM._capScope === 'source' && named ? [named] : (named ? [named] : []).concat(all.filter(l => l !== named))).filter(l => !FM.hasAudioTrack || FM.hasAudioTrack(l) !== false);
+      for (const l of from) {
+        const file = fileOf(l);
+        if (!file || asked.has(file)) continue;
+        asked.add(file);
+        const copy = Object.assign(JSON.parse(JSON.stringify(layer)), { text: '', captions: [{ start: 0, end: MIN_CUE, text: '' }] });
+        try { if ((await C.detect(copy, l, tell, 'clip', from.filter(o => o !== l && fileOf(o) === file))).count) return C.cues(copy).map(c => ({ a: c.start, b: c.end })); } catch (e) { }
+      }
+      return [];
+    },
+    lights: layer => (layer.effects || []).filter(e => e && e.type === 'wordhighlight'),
+    lit: layer => C.lights(layer).filter(e => e.enabled !== false).pop() || null,
+    lookOf(layer) { const T = FM.captionLooks, key = T ? T.of(layer) : '', l = key && T.list.find(x => x.key === key); return l && l.hl && !C.lit(layer) ? '' : key; },
+    wear(layer, key) {
+      const T = FM.captionLooks; if (!T) return false;
+      const copy = o => JSON.parse(JSON.stringify(o)), now = T.of(layer), was = layer.capWas, grad = layer.fillGradient, light = key && T.list.some(l => l.key === key && l.hl);
+      const fields = o => { const t = T.list[0].text, out = {}; Object.keys(t).forEach(k => { if (o && o[k] != null && (typeof o[k] === typeof t[k] || FM.isAnimated(o[k]))) out[k] = copy(o[k]); }); return out; };
+      const put = k => { if (T.of(layer) !== k) (T.plan(null, layer.id, k).writes || []).forEach(w => w()); };
+      if (key ? C.lookOf(layer) === key : !was && !now) return false;
+      FM.textBox(layer, () => {
+        if (key) {
+          if (!was && now !== key) { layer.capWas = { look: now, text: fields(layer) }; if (grad && grad.enabled) layer.capWas.grad = true; }
+          put(key); if (light) C.lights(layer).pop().enabled = true;
+          if (grad) grad.enabled = false;
+          return;
+        }
+        put(was && T.list.some(l => l.key === was.look) ? was.look : 'clean');
+        Object.assign(layer, fields(was ? was.text : FM.makeLayer('text', {})));
+        if (was && was.grad && grad) grad.enabled = true;
+        delete layer.capWas;
+      });
+      if (!key) FM.storage._sanitizeLayers([layer]);
+      return true;
+    },
+    putScript(layer, cues) {
+      const was = C.isTrack(layer);
+      layer.captions = cues.map(c => ({ start: c.start, end: c.end, text: c.text })); layer.text = '';
+      if (!was) C.settle(layer);
+      C.normalize(layer);
+      return layer.captions.length;
+    },
+    putSubs(layer, cues) {
+      const from = layer.start || 0, was = C.isTrack(layer), fit = C.fitCues(layer, cues.map(c => ({ a: c.start - from, b: c.end - from, text: c.text })), 'project');
+      if (!fit.cues.length) return 0;
+      layer.start = fit.start; layer.duration = fit.duration;
+      if (FM.fullEditor()) FM.frames.end(layer);
+      layer.captions = fit.cues.map(c => ({ start: +c.a.toFixed(3), end: +c.b.toFixed(3), text: c.text }));
+      layer.text = '';
+      if (!was) C.settle(layer);
+      C.normalize(layer);
+      return layer.captions.length;
+    },
+    writeSubs(layer) {
+      const from = layer.start || 0, long = layer.duration > 0 ? layer.duration : Infinity, two = n => String(n).padStart(2, '0');
+      const say = t => { const ms = Math.max(0, Math.round(t * 1000)); return two(Math.floor(ms / 3600000)) + ':' + two(Math.floor(ms / 60000) % 60) + ':' + two(Math.floor(ms / 1000) % 60) + ',' + String(ms % 1000).padStart(3, '0'); };
+      return C.cues(layer).filter(c => String(c.text || '').trim() && c.end > 0 && c.start < long).slice().sort((a, b) => a.start - b.start || a.end - b.end).map((c, i) =>
+        (i + 1) + '\r\n' + say(from + Math.max(0, c.start)) + ' --> ' + say(from + Math.min(long, c.end)) + '\r\n' + String(c.text).trim().split(/\s*\n\s*/).join('\r\n') + '\r\n').join('\r\n');
+    }
+  });
   function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
 
   function commitH() { if (FM.history) FM.history.commit(); }
@@ -297,14 +495,103 @@ window.FM = window.FM || {};
     }, true);
     gripDownListening = true;
   }
+  function capLooks(layer, container) {
+    const from = FM.captionLooks && FM.simpleTools && FM.simpleTools.looksGrid; if (!from) return null;
+    const strip = el('div', 'cap-looks'), now = C.lookOf(layer);
+    const wear = key => { if (C.wear(layer, key)) { refreshAll(container, layer); commitH(); } };
+    const none = el('button', ''); none.dataset.look = ''; none.append(el('span', ''), el('span', '', 'None'));
+    none.firstChild.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M6.8 17.2 17.2 6.8"/></svg>';
+    none.addEventListener('click', () => wear(''));
+    [none].concat(Array.from(from('captions', wear).children)).forEach(b => {
+      const key = b.dataset.look, on = key ? key === now : !now && !layer.capWas;
+      b.className = 'cap-look' + (on ? ' on' : ''); b.type = 'button'; b.firstChild.className = 'cap-look-plate'; b.lastChild.className = 'cap-look-n';
+      delete b.dataset.tool; b.setAttribute('aria-pressed', String(on));
+      strip.appendChild(b);
+    });
+    strip.setAttribute('role', 'group'); strip.setAttribute('aria-label', 'Looks');
+    strip.addEventListener('scroll', () => { container._looksAt = strip.scrollLeft; }, { passive: true });
+    return strip;
+  }
+  function capTools(layer, container) {
+    const box = el('div', 'cap-tools'), done = () => { refreshAll(container, layer); FM.requestRender(); commitH(); }, say = m => { if (FM.toast) FM.toast(m); };
+    const key = (name, words, title, run) => { const b = el('button', 'cap-tool', words); b.type = 'button'; b.title = title; b.dataset.captool = name; b.addEventListener('click', run); return b; };
+    const row = (...keys) => { const r = el('div', 'cap-tools-row'); r.append(...keys); box.appendChild(r); return r; };
+    const here = () => { const i = C.indexAt(layer, FM.time); if (i < 0) say('No caption at the playhead'); return i < 0 ? null : layer.captions[i]; };
+    const script = el('div', 'cap-script'), words = document.createElement('textarea'); let before = '';
+    script.hidden = true; words.rows = 5; words.placeholder = 'Paste the script'; words.setAttribute('aria-label', 'Script');
+    const open = key('script', 'Paste script', 'Spread a whole script over the speech', () => {
+      script.hidden = !script.hidden; open.setAttribute('aria-expanded', String(!script.hidden));
+      if (script.hidden) return;
+      words.value = before = C.isTrack(layer) ? C.cues(layer).map(c => String(c.text || '').trim()).filter(Boolean).join('\n') : String(layer.text || '');
+      words.focus();
+    });
+    open.setAttribute('aria-expanded', 'false');
+    const spread = key('spread', 'Done', 'Spread these words over the speech', async () => {
+      if (!words.value.trim()) { say('No words yet'); return; }
+      if (words.value === before && C.isTrack(layer)) { open.click(); return; }
+      spread.disabled = true; spread.textContent = 'Listening…';
+      const said = await C.speech(layer), now = FM.layerById(FM.scene, layer.id);
+      spread.disabled = false; spread.textContent = 'Done';
+      if (!now) { say('Nothing added. The captions are gone'); return; }
+      layer = now;
+      const n = C.putScript(now, C.spread(words.value, said, now.duration));
+      done(); say(n + (n === 1 ? ' caption' : ' captions') + (said.length ? '' : ', no speech heard'));
+    });
+    script.append(words, spread); row(open); box.appendChild(script);
+    if (FM._spokenRows) box.appendChild(FM._spokenRows(layer));
+    const at = row(el('span', 'cap-tools-lbl', 'Words at once'));
+    at.setAttribute('role', 'radiogroup'); at.setAttribute('aria-label', 'Words at once');
+    [[1, 'One'], [2, 'Two'], [3, 'Three'], [0, 'Line']].forEach(w => {
+      const on = (layer.capWords || 0) === w[0], b = key('words' + w[0], w[1], w[0] ? w[1] + ' at a time' : 'The whole line', () => { if (w[0]) layer.capWords = w[0]; else delete layer.capWords; done(); });
+      b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on)); b.classList.toggle('on', on);
+      at.appendChild(b);
+    });
+    row(key('cut', 'Cut', 'Cut the caption at the playhead', () => { const c = here(); if (!c) return; if (C.cutCue(layer, c, C.localTime(layer, FM.time))) done(); else say(/\S\s+\S/.test(c.text || '') ? 'Too close to its end' : 'One word cannot be cut'); }),
+      key('join', 'Join', 'Join the caption at the playhead with the next one', () => { const c = here(); if (!c) return; if (C.joinCue(layer, c)) done(); else say('No caption after this one'); }),
+      key('open', 'Open .srt', 'Open a subtitle file', () => pick.click()), key('save', 'Save .srt', 'Save the captions as a subtitle file', () => {
+        const file = C.writeSubs(layer);
+        if (!file) { say('No words to save'); return; }
+        const url = URL.createObjectURL(new Blob([file], { type: 'application/x-subrip' })), a = document.createElement('a');
+        a.href = url; a.download = (String((FM.scene && FM.scene.project && FM.scene.project.name) || '').replace(/[\\/:*?"<>|]+/g, '_').trim().slice(0, 80) || 'captions') + '.srt';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }));
+    const pick = document.createElement('input');
+    pick.type = 'file'; pick.accept = '.srt,.vtt'; pick.hidden = true;
+    pick.addEventListener('change', async () => {
+      const f = pick.files && pick.files[0];
+      if (!f) return;
+      if (f.size > C.SUBS_BYTES) { say('That file is too big'); return; }
+      let r = null;
+      try { r = C.readSubs(await f.text()); } catch (e) { say('That file cannot be read'); return; }
+      const now = FM.layerById(FM.scene, layer.id);
+      if (!now) return;
+      const n = C.putSubs(now, r.cues), lost = r.bad + r.more;
+      if (!n) { say('No captions in that file'); return; }
+      layer = now; done();
+      say(n + (n === 1 ? ' caption' : ' captions') + ' opened' + (lost ? ', ' + lost + ' left out' : ''));
+    });
+    box.appendChild(pick);
+    if (FM._rangeRow) {
+      let by = 0, was = null;
+      box.appendChild(FM._rangeRow('Shift all (s)', () => by, v => { was = was || C.shiftFrom(layer); by = v; C.shiftAll(layer, v, was); }, -3, 3, 0.05, () => { by = 0; was = null; refreshAll(container, layer); }));
+    }
+    return box;
+  }
 
   FM.captionsEditor = {
+    redraw(row, layer) { const page = row.closest('.cap-tools'); if (page && page.parentNode) refreshAll(page.parentNode, layer); },
     mount(container, layer) {
       container.innerHTML = '';
       container._capDrawn = (layer && Array.isArray(layer.captions)) ? { layer: layer, cues: layer.captions.slice() } : null;
       if (!layer || !Array.isArray(layer.captions)) return;
       listenForGripDown();
       container.appendChild(FM.captionsEditor.detectRow(layer, () => refreshAll(container, layer)));
+      if (FM._fullLook && FM._fullLook()) {
+        const looks = capLooks(layer, container), at = container._looksAt;
+        if (looks) { container.insertBefore(looks, container.firstChild); if (at) looks.scrollLeft = at; }
+        container.appendChild(capTools(layer, container));
+      }
 
       layer.captions.forEach((c) => {
         const row = el('div', 'cap-row');
@@ -342,14 +629,22 @@ window.FM = window.FM || {};
         { const mark = FM.drawnIcon && FM.drawnIcon('move'); if (mark) grip.appendChild(mark); }
         (function () {
           let id = null, x0 = 0, end0 = 0;
+          let head = false, start0 = 0;
           const SEC_PER_PX = 0.02;
           grip._capPointerDown = (ev) => {
             id = ev.pointerId; x0 = ev.clientX; end0 = c.end;
+            const box = grip.getBoundingClientRect();
+            start0 = c.start; head = !!(FM._fullLook && FM._fullLook()) && box.width > 0 && ev.clientX < box.left + box.width / 2;
             try { grip.setPointerCapture(id); } catch (_) {}
             ev.preventDefault(); ev.stopPropagation();
           };
           grip.addEventListener('pointermove', (ev) => {
             if (id === null || ev.pointerId !== id) return;
+            if (head) {
+              c.start = +Math.max(0, Math.min(c.end - 0.1, start0 + (ev.clientX - x0) * SEC_PER_PX)).toFixed(3);
+              s.value = shown(c.start); FM.requestRender(); ev.preventDefault();
+              return;
+            }
             const dur = layer.duration > 0 ? layer.duration : Infinity;
             let v = end0 + (ev.clientX - x0) * SEC_PER_PX;
             if (isFinite(dur)) v = Math.min(v, dur);
@@ -377,6 +672,7 @@ window.FM = window.FM || {};
           refreshAll(container, layer); commitH();
         });
 
+        if (FM._fullLook && FM._fullLook()) { grip.classList.add('cap-grip-two'); grip.title = 'Drag either end'; grip.setAttribute('aria-label', 'Drag to change when this caption starts or ends'); }
         const times = el('div', 'cap-times'); times.append(s, e, grip);
         row.append(t, times, del);
         container.appendChild(row);
@@ -455,6 +751,7 @@ window.FM = window.FM || {};
             try {
               const found = await C.detect(layer, cand, (p, i) => { lab.textContent = 'Listening…' + (all > 1 ? ' (' + (before + i) + '/' + all + ')' : '') + ' ' + Math.round(p * 100) + '%'; }, mode, with_);
               r = found; used = (found.from && found.from[0]) || cand;
+              if (r.kept) break;
               if (r.count || r.gone) break;
             } catch (err) {
               if (!firstError) firstError = { err: err, clip: cand };
@@ -474,6 +771,7 @@ window.FM = window.FM || {};
             if (FM.toast) FM.toast('Nothing added. The captions or their clip changed while it was listening. Try again', 5000);
             return;
           }
+          if (!r.count && r.kept) { if (FM.toast) FM.toast('Nothing new. ' + r.kept + ' typed caption' + (r.kept === 1 ? '' : 's') + ' kept', 4000); return; }
           const src2 = used;
           if (!r.count) {
             const nm = String(src2.name || 'that clip');
@@ -489,7 +787,7 @@ window.FM = window.FM || {};
           } else {
             commitH();
             const from = mode === 'project' && r.from.length > 1 ? r.from.length + ' clips' : '“' + (src2.name || 'clip') + '”';
-            if (FM.toast) FM.toast(r.count + ' cue' + (r.count === 1 ? '' : 's') + ' from ' + from + '. Tap one to type');
+            if (FM.toast) FM.toast(r.count + ' cue' + (r.count === 1 ? '' : 's') + ' from ' + from + (r.kept ? '. ' + r.kept + ' typed kept' : '. Tap one to type'));
           }
           if (rerender) rerender(); else FM.requestRender();
           if (FM.timeline && FM.timeline.rebuild) FM.timeline.rebuild();

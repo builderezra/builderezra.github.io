@@ -19,6 +19,21 @@ window.FM = window.FM || {};
     { id: 's-rumble', fx: 'shake', name: 'Rumble Build', desc: 'Riser: grows to a peak, cut it at the drop', dur: 1.8,
       params: { amount: { kf: [{ t: 0, v: 0, e: 'easeIn' }, { t: 1.8, v: 640, e: 'linear' }] }, zoom: { kf: [{ t: 0, v: 0, e: 'easeIn' }, { t: 1.8, v: 45, e: 'linear' }] },
         twist: { kf: [{ t: 0, v: 0, e: 'easeIn' }, { t: 1.8, v: 12, e: 'linear' }] }, speed: 13, jitter: 0.8, smear: 0.55, direction: 0 } },
+    { id: 'is-slam', fx: 'impactshake', name: 'Slam Down', desc: 'A heavy blow straight down', dur: 2.5, params: { strength: 22, angle: 90, speed: 5.2, length: 0.9, twist: 2, punch: 20, windup: 35, rumble: 55, rest: 1.6 } },
+    { id: 'is-side', fx: 'impactshake', name: 'Side Kick', desc: 'Knocked sideways, turning a little', dur: 1.25, params: { strength: 18, angle: 5, speed: 7.5, length: 0.55, twist: 6, punch: 6, windup: 20, rumble: 20, rest: 0.7 } },
+    { id: 'is-knock', fx: 'impactshake', name: 'Light Knock', desc: 'A small bump, for a tap or a landing', dur: 0.75, params: { strength: 5, angle: 80, speed: 8, length: 0.35, twist: 0.8, punch: 3, rumble: 0 } },
+    { id: 'is-marks', fx: 'impactshake', name: 'Bookmark Punch', desc: 'A blow on every bookmark you set', dur: 0, params: { when: 1 } },
+    { id: 'bs-floor', fx: 'beatshake', name: 'Four on the Floor', desc: 'Every beat, one way then the other', dur: 0, params: { strength: 8, on: 1, accent: 35, way: 1, angle: 90, length: 0.36, punch: 9 } },
+    { id: 'bs-second', fx: 'beatshake', name: 'Every Second Beat', desc: 'Leaves a beat of rest between hits', dur: 0, params: { strength: 12, on: 2, accent: 20, way: 1, angle: 78, length: 0.6, punch: 12, twist: 2.5 } },
+    { id: 'bs-heavy', fx: 'beatshake', name: 'Heavy and Slow', desc: 'One big hit a bar, for a hard drop', dur: 0, params: { strength: 20, on: 3, accent: 0, way: 2, length: 1.1, speed: 4.6, punch: 20, windup: 45, twist: 3.5, rumble: 45 } },
+    { id: 'hs-interview', fx: 'handheldshake', name: 'Interview', desc: 'Barely there: someone holding still', dur: 0, params: { amount: 1.2, speed: 0.8, tremble: 25, lean: 0.4, breath: 0.8, walk: 0 } },
+    { id: 'hs-walk', fx: 'handheldshake', name: 'Walking', desc: 'Footsteps, a sway and a lean', dur: 0, params: { amount: 3, speed: 1, tremble: 40, lean: 1.1, breath: 1, walk: 60 } },
+    { id: 'hs-run', fx: 'handheldshake', name: 'Running', desc: 'Fast hard steps', dur: 0, params: { amount: 5.5, speed: 1.55, tremble: 70, lean: 2, breath: 1.5, walk: 90, blur: 70 } },
+    { id: 'hs-nervous', fx: 'handheldshake', name: 'Nervous', desc: 'Small, quick and restless', dur: 0, params: { amount: 2.2, speed: 1.7, tremble: 100, lean: 0.9, breath: 0.6, walk: 0 } },
+    { id: 'rs-quake', fx: 'rumbleshake', name: 'Big Earthquake', desc: 'Grows, throws the picture about and dies away', dur: 4.6, params: { strength: 12, speed: 8, grow: 1, last: 3.2, die: 1.4, swell: 70, jolts: 80, twist: 2.4 } },
+    { id: 'rs-truck', fx: 'rumbleshake', name: 'Truck Going By', desc: 'Swells up, passes and fades', dur: 4, params: { strength: 3.2, speed: 13, grow: 1.6, last: 2.2, die: 1.8, swell: 35, jolts: 15, twist: 0.5 } },
+    { id: 'rs-engine', fx: 'rumbleshake', name: 'Engine', desc: 'A steady fine buzz that never stops', dur: 0, params: { strength: 1.4, speed: 18, grow: 0, last: 0, swell: 15, jolts: 0, twist: 0.2 } },
+    { id: 'rs-bass', fx: 'rumbleshake', name: 'Deep Bass', desc: 'Slow and heavy, as if the speakers move the room', dur: 0, params: { strength: 5, speed: 5, grow: 0.3, last: 0, swell: 85, jolts: 25, twist: 0.8 } },
     { id: 'p-zoomhit', fx: 'zoomblur', name: 'Zoom Hit', desc: 'Radial blur punch that clears instantly', dur: 0.35,
       params: { amount: { kf: [{ t: -0.0333, v: 0, e: 'linear' }, { t: 0, v: 0.85, e: 'hold' }, { t: 0.35, v: 0, e: 'linear' }] } } },
     { id: 'p-glitchpop', fx: 'rgbsplit', name: 'Glitch Pop', desc: 'Two stutter bursts of channel split', dur: 0.76,
@@ -198,7 +213,7 @@ window.FM = window.FM || {};
         if (c && typeof c === 'object' && Array.isArray(c.kf)) { c.kf.forEach(k => { k.t = r4(Math.max(AHEAD, (k.t || 0) - minT)); }); stillFrame(c.kf); }
       });
       kidProps.forEach(c => { c.kf.forEach(k => { if (k && typeof k === 'object') k.t = r4(Math.max(AHEAD, (k.t || 0) - minT)); }); stillFrame(c.kf); });
-      const his = [fx].concat(kids || []).map((e, i) => e && e.type === 'hit' ? (i ? e.params : params) : null).filter(Boolean), hits = his.filter(q => typeof q.delay === 'number' && !FM.isAnimated(q.when) && !Math.round(+q.when || 0)), own = hits.length > 1 && FM.hitFrom && FM.eachRefFx ? ((FM.scene && FM.scene.layers) || []).find(l => { let on = false; FM.eachRefFx(l, e => { if (e === fx) on = true; }); return on; }) : null;
+      const his = [fx].concat(kids || []).map((e, i) => e && FM.fxRegistry.strikes(e.type) ? (i ? e.params : params) : null).filter(Boolean), hits = his.filter(q => typeof q.delay === 'number' && !FM.isAnimated(q.when) && !Math.round(+q.when || 0)), own = hits.length > 1 && FM.hitFrom && FM.eachRefFx ? ((FM.scene && FM.scene.layers) || []).find(l => { let on = false; FM.eachRefFx(l, e => { if (e === fx) on = true; }); return on; }) : null;
       const zero = own ? FM.hitFrom(own, FM.scene, fx.params) - (+own.start || 0) : 0, stood = q => q.delay + (+q.base >= 0 && q.delay ? +q.base : zero), least = Math.min.apply(null, hits.map(stood));
       hits.forEach(q => { q.delay = r4(stood(q) - least); }); his.forEach(q => { q.base = -1; });
       _clamped = 0;

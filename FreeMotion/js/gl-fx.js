@@ -32,7 +32,7 @@
   const MAIN3 = MAIN.replace('gl_FragColor', 'fmInk0');
 
   const KEEP = 96e6;
-  let _tab = null, _cv = null, _gl = null, _tex = null, _quad = null, _fbo = null, _dead = false, _fails = 0, _two = false, _half = false, _maxSize = 0, _soft = false, _asSoft = null, _par = null, _run = 0;
+  let _tab = null, _cv = null, _gl = null, _tex = null, _quad = null, _fbo = null, _dead = false, _fails = 0, _two = false, _half = false, _maxSize = 0, _dot = 1, _soft = false, _asSoft = null, _par = null, _run = 0;
   const _progs = new Map();
   let _pool = [];
   const _stats = { gpu: 0, cpu: 0, passes: 0, compiled: 0, lost: 0, reason: '' };
@@ -50,6 +50,7 @@
       _cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); _stats.lost++; reset(); }, false);
       _half = _two && !!(g.getExtension('EXT_color_buffer_float') || g.getExtension('EXT_color_buffer_half_float'));
       _maxSize = g.getParameter(g.MAX_TEXTURE_SIZE) || 4096;
+      _dot = (g.getParameter(g.ALIASED_POINT_SIZE_RANGE) || [1, 1])[1];
       const who = g.getExtension('WEBGL_debug_renderer_info');
       _soft = /swiftshader|llvmpipe|softpipe|basic render|software/i.test(String(g.getParameter(who ? who.UNMASKED_RENDERER_WEBGL : g.RENDERER) || ''));
       g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false);
@@ -216,7 +217,7 @@
       if (!_two) return no('needs WebGL2');
       if (Math.max(W, H, canvas.width || 0, canvas.height || 0) > _maxSize) return no('bigger than the chip takes');
       try {
-        const all = !!deep(g), own = (passes.own || []).filter(P => all || P.to !== 'F').map(P => P.over ? overProgram(g, P) : wholeProgram(g, P, 'ooo', P.to));
+        const all = !!deep(g), own = (passes.own || []).filter(P => all || P.to !== 'F').map(P => P.dots ? dotProgram(g, P) : P.over ? overProgram(g, P) : wholeProgram(g, P, P.from || 'ooo', P.to));
         if (soon && own.some(p => !settled(g, p, true))) return no('still compiling');
         passes = passes.late(canvas, all ? P => { lift(); return answer(g, W, H, P); } : null);
       } catch (e) { return no(String(e && e.message || e)); }
@@ -329,6 +330,14 @@
     return begin(g, key, head.concat(['flat out int fmI;', 'void main(){ vec4 b = box(gl_InstanceID); vec2 p = vec2((gl_VertexID & 1) == 0 ? b.x : b.z, gl_VertexID < 2 ? b.y : b.w) / vec2(float(W), float(H)); fmI = gl_InstanceID; gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0); }']).join('\n'),
       head.concat(['flat in int fmI; out vec4 fmInk0;', 'void main(){ ivec2 q = ivec2(gl_FragCoord.xy); q.y = H - 1 - q.y; vec4 v = fm(q, fmI); fmInk0 = vec4(clamp(v.rgb, 0.0, 255.0) / 255.0 * v.a, v.a); }']).join('\n'), names, ['W', 'H', 'fmO', 'fmT']);
   }
+  function dotProgram(g, P) {
+    const u = P.u || {}, names = Object.keys(u).sort(), key = ['dots', names.map(n => n + ':' + countOf(u[n])).join(','), P.lay, P.body].join('\u001f');
+    if (_progs.has(key)) return _progs.get(key);
+    const head = ['#version 300 es', 'precision highp float; precision highp int; precision highp sampler2D;', 'uniform sampler2D fmO, fmS, fmA; uniform int W, H;'].concat(names.map(n => wants(n, countOf(u[n]))),
+      [READ_O, 'vec4 S(ivec2 q){ return texelFetch(fmS, q, 0); } vec4 A(ivec2 q){ return texelFetch(fmA, q, 0); }', IS_ON]), carry = way => P.carry.map(c => 'flat ' + way + ' ' + c + ';').join(' ');
+    return begin(g, key, head.concat([carry('out'), P.lay, 'void main(){ vec3 v = lay(gl_VertexID); gl_Position = vec4(2.0, 2.0, 0.0, 1.0); gl_PointSize = 1.0; if (v.z > 0.0) { vec2 b = vec2(float(W), float(H)), p = clamp(v.xy, vec2(0.0), b) / b; gl_Position.xy = vec2(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0); gl_PointSize = 2.0 * v.z + 0.02; } }']).join('\n'),
+      head.concat([carry('in'), 'out vec4 fmInk0;', P.body, 'void main(){ ivec2 q = ivec2(gl_FragCoord.xy); q.y = H - 1 - q.y; vec4 v = fm(q); fmInk0 = vec4(clamp(v.rgb, 0.0, 255.0) / 255.0 * v.a, v.a); }']).join('\n'), names, ['W', 'H', 'fmO', 'fmS', 'fmA']);
+  }
   function numbers(g, u, p) {
     p.names.forEach(n => {
       const v = u[n], at = p.u[n], l = countOf(v); if (!at) return;
@@ -336,8 +345,9 @@
     });
   }
   function layOver(g, W, H, P, p) {
-    g.useProgram(p.prog); g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, _tex); g.uniform1i(p.at.fmO, 0); g.activeTexture(g.TEXTURE4); sheet(g, P.sheet); g.uniform1i(p.at.fmT, 4); g.uniform1i(p.at.W, W); g.uniform1i(p.at.H, H); numbers(g, P.u || {}, p);
-    g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, P.n); g.disable(g.BLEND); _stats.passes++;
+    g.useProgram(p.prog); g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, _tex); g.uniform1i(p.at.fmO, 0); g.uniform1i(p.at.W, W); g.uniform1i(p.at.H, H); numbers(g, P.u || {}, p);
+    if (P.dots) { g.uniform1i(p.at.fmS, 1); g.uniform1i(p.at.fmA, 2); } else { g.activeTexture(g.TEXTURE4); sheet(g, P.sheet); g.uniform1i(p.at.fmT, 4); }
+    g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); if (P.dots) g.drawArrays(g.POINTS, 0, P.n); else g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, P.n); g.disable(g.BLEND); _stats.passes++;
   }
   let _told = null;
   function answer(g, W, H, P) {
@@ -369,7 +379,7 @@
     const over = passes[end].over, tables = passes.concat(over || []).map(P => P.sheet).filter(Boolean);
     if (passes.some(P => Math.max(P.w || W, P.h || H) + 2 * (P.pad || 0) > _maxSize) || tables.some(T => T.h > _maxSize)) throw new Error('bigger than the chip takes');
     const progs = passes.map((P, i) => wholeProgram(g, P, need[i].map(n => n < 0 ? 'o' : (kind[n] ? 'f' : 'b')).join(''), i === end ? 'L' : (kind[i] ? 'F' : 'B')));
-    if (over) progs.push(overProgram(g, over)); return progs;
+    if (over) progs.push((over.dots ? dotProgram : overProgram)(g, over)); return progs;
   }
 
   function drawWhole(g, W, H, passes, progs) {
@@ -518,9 +528,9 @@
         .concat([{ body: SHADOW, u: { op: op, only: only ? 1 : 0, col: rgb(col('color', '#000000')) } }]);
     },
     lensblur: function (q, W, H, ps) {
-      const r = cl(q('radius', 10), 0, 120 * ps);
-      if (!(r > 0.3)) return [];
-      const sides = [0, 6, 5, 4][Math.round(cl(q('blades', 0), 0, 3))], ratio = cl(q('ratio', 100), 50, 200) / 100, rp = r / ps;
+      const ps0 = ps > 0 ? ps : 1, r = cl(q('radius', 10), 0, 120 * ps0), rp = r / ps0;
+      if (!(rp > 0.3)) return [];
+      const sides = [0, 6, 5, 4][Math.round(cl(q('blades', 0), 0, 3))], ratio = cl(q('ratio', 100), 50, 200) / 100;
       const grow = rp >= 60 ? rp * rp / 100 : 1 + (rp * rp / 100 - 1) * Math.max(0, (rp - 30) / 30);
       const thr = cl(q('threshold', 60), 0, 100) / 100, bloom = thr < 1 ? cl(q('bloom', 0), 0, 300) / 100 * grow : 0;
       const n = r > 44 ? 4 : (r > 14 ? 2 : 1), size = 1 / n, taps = r * size > 6 ? 96 : 40, L = [];
@@ -656,7 +666,7 @@
     '  return vec4(o * c.a, c.a);',
     '}'].join('\n');
   RECIPES.tiltshift = function (q, W, H, ps, col, frameMin, x) {
-    const R = Math.max(1, Math.round(8 * cl(q('blur', 1), 0.25, 4) * ((x && x.p && x.p._fmWithin) || 1))), a = q('angle', 0) * Math.PI / 180, round = Math.round(q('shape', 0)) === 1;
+    const R = Math.max(1, Math.round(8 * cl(q('blur', 1), 0.25, 4) * (ps > 0 ? ps : 1))), a = q('angle', 0) * Math.PI / 180, round = Math.round(q('shape', 0)) === 1;
     return box(R, R, Math.round(cl(q('passes', 1), 1, 3))).concat([{ body: TILT, u: {
       radial: round ? 1 : 0, at: [round ? W * cl(q('cx', 0.5), 0, 1) : W / 2, H * cl(q('center', 0.5), 0, 1)], turn: [Math.cos(a), Math.sin(a)],
       band: cl(q('band', 0), 0, 50) / 200, soft: 0.05 + (1 - cl(q('softness', 0.5), 0, 1)) * 0.5, pop: cl(q('pop', 0), 0, 100) / 100 } }]);
@@ -672,7 +682,7 @@
     return box(R, R, 1).concat([{ body: UNSHARP, u: { amt: a, skip: cl(q('threshold', 0), 0, 64) / 255, safe: cl(q('coloursafe', 0), 0, 100) / 100 } }]);
   };
   const PX = 'vec4 fmPx(vec2 i){ return floor(texture2D(src, (clamp(i, vec2(0.0), full - 1.0) + 0.5) / full) * 255.0 + 0.5) / 255.0; }\n';
-  const SPLIT = PX + ['vec3 fmAt(vec2 p){ return fmPlain(u_whole > 0.5 ? fmPx(floor(p + 0.5)) : fmSrc((p + 0.5) / full)); }',
+  const SPLIT = PX + ['vec4 fmAt(vec2 p){ return u_whole > 0.5 ? fmPx(floor(p + 0.5)) : fmSrc((p + 0.5) / full); }',
     'vec4 fmPix(vec2 s){',
     '  vec4 c = fmSrc(s); if (c.a <= 0.0) return vec4(0.0);',
     '  vec2 p = s * full - 0.5, o = u_dir * u_amt;',
@@ -680,7 +690,8 @@
     '    vec2 r = p - u_c; float l = length(r); vec2 n = l > 0.0 ? r / l : vec2(0.0);',
     '    o = mix(u_dir, vec2(n.x * u_dir.x - n.y * u_dir.y, n.x * u_dir.y + n.y * u_dir.x), u_radial) * u_amt * mix(1.0, l * u_norm, u_radial);',
     '  }',
-    '  vec3 n0 = fmPlain(c), a = fmAt(p + o), b = fmAt(p - o), q;',
+    '  vec4 ta = fmAt(p + o), tb = fmAt(p - o); if (u_fringe > 0.5 && ta.a + tb.a < 0.002) return c;',
+    '  vec3 n0 = fmPlain(c), a = fmPlain(ta), b = fmPlain(tb), q;',
     '  if (u_fringe < 0.5) q = vec3(a.r, n0.g, b.b); else if (u_fringe < 1.5) q = vec3(b.r, a.g, b.b); else q = vec3(b.r, b.g, a.b);',
     '  return vec4(q * c.a, c.a);',
     '}'].join('\n');
@@ -810,10 +821,10 @@
     '  return fmSum(g - q, t);',
     '}'].join('\n');
   const DOTS = SCREEN + [
-    'vec4 fmDot(vec2 p, vec3 t, vec2 q){',
+    'vec4 fmDot(vec2 p, vec3 t, vec2 q, vec3 fb){',
     '  vec2 k = fmOn(p, t), f = fmWhose(p, t), m = (f + 0.5) * u_size, d = abs(k - m);',
     '  float far = u_shape < 0.5 ? length(d) : (u_shape < 1.5 ? max(d.x, d.y) : d.x + d.y);',
-    '  if (u_avg < 0.5) return vec4(fmPlain(fmPx(t.z > 0.5 ? floor(fmBack(m, t) + 0.5) : min(f * u_size + floor(u_size * 0.5), full - 1.0))), far);',
+    '  if (u_avg < 0.5) { vec4 tc = fmPx(t.z > 0.5 ? floor(fmBack(m, t) + 0.5) : min(f * u_size + floor(u_size * 0.5), full - 1.0)); return vec4(tc.a <= 0.0 ? fb : fmPlain(tc), far); }',
     '  return vec4(fmPlain(fmPrev((f + q + 0.5) / u_dims)), far);',
     '}',
     'float fmInk(float tone, float far){',
@@ -824,15 +835,15 @@
     'float fmLess(float m, float c){ return m > 0.0001 ? (m - c) / m : 0.0; }',
     'vec4 fmPix(vec2 s){',
     '  vec4 c = fmSrc(s); if (c.a <= 0.0) return vec4(0.0);',
-    '  vec2 p = floor(s * full); vec3 o = u_paper; vec4 d = fmDot(p, u_ta, u_pa); float m;',
+    '  vec2 p = floor(s * full); vec3 n0 = fmPlain(c), o = u_paper; vec4 d = fmDot(p, u_ta, u_pa, n0); float m;',
     '  if (u_mode < 1.5) o = mix(o, u_mode > 0.5 ? d.rgb : u_ink, fmInk(1.0 - fmLum(d.rgb), d.a));',
     '  else {',
     '    m = fmMost(d.rgb); o.r *= 1.0 - fmInk(fmLess(m, d.r), d.a);',
-    '    d = fmDot(p, u_tb, u_pb); m = fmMost(d.rgb); o.g *= 1.0 - fmInk(fmLess(m, d.g), d.a);',
-    '    d = fmDot(p, u_tc, u_pc); m = fmMost(d.rgb); o.b *= 1.0 - fmInk(fmLess(m, d.b), d.a);',
-    '    d = fmDot(p, u_td, u_pd); o *= 1.0 - fmInk(1.0 - fmMost(d.rgb), d.a);',
+    '    d = fmDot(p, u_tb, u_pb, n0); m = fmMost(d.rgb); o.g *= 1.0 - fmInk(fmLess(m, d.g), d.a);',
+    '    d = fmDot(p, u_tc, u_pc, n0); m = fmMost(d.rgb); o.b *= 1.0 - fmInk(fmLess(m, d.b), d.a);',
+    '    d = fmDot(p, u_td, u_pd, n0); o *= 1.0 - fmInk(1.0 - fmMost(d.rgb), d.a);',
     '  }',
-    '  return vec4(mix(fmPlain(c), o, u_mix) * c.a, c.a);',
+    '  return vec4(mix(n0, o, u_mix) * c.a, c.a);',
     '}'].join('\n');
   RECIPES.halftone = function (q, W, H, ps, col) {
     const size = Math.max(2, Math.round((q('size', 8) || 8) * ps)), g = q('angle', 0), aa = q('aa', 0), mode = Math.round(q('mode', 0)), avg = Math.round(q('sample', 0)) === 1, four = mode === 2;
@@ -1238,17 +1249,24 @@
       ' s /= u_n; return w >= 1.0 ? s : o + (s - o) * w; }') }]);
   };
   TWINS.lensblur = function (q, W, H, ps) {
-    const r = cl(q('radius', 10), 0, 120); if (r < 1) return []; if (!(r / ps <= 30)) return null;
+    const ps0 = ps > 0 ? ps : 1, r = cl(q('radius', 10), 0, 120), rp = r / ps0;
+    if (rp < 1) return []; if (!(rp <= 30)) return null;
     const n = cl(Math.round(q('samples', 16)), 8, 32), bl = pick(q, 'blades'), sides = bl === 1 ? 6 : (bl === 2 ? 5 : (bl === 3 ? 4 : 0));
     const rot = q('rotation', 0), ro = rot % 360 !== 0 ? rot * Math.PI / 180 : 0, ratio = cl(q('ratio', 100), 50, 200), sec = sides ? Math.PI * 2 / sides : 0, ap = sides ? Math.cos(Math.PI / sides) : 1;
     const T = chTab(n, 32, k => {
       const a = k * 2.399963; let rd = r * Math.sqrt((k + 0.5) / n); if (sides) { const aa = ro ? a - ro : a; rd *= ap / Math.cos(aa - Math.floor(aa / sec) * sec - sec / 2); }
       return [Math.cos(a) * rd * (ratio < 100 ? ratio / 100 : 1), Math.sin(a) * rd * (ratio > 100 ? 100 / ratio : 1)];
     });
-    return whole([{ u: { n: n, T: T, glow: cl(q('bloom', 0), 0, 300) / 100, th: cl(q('threshold', 60), 0, 100) / 100 }, body: inLight(
-      'vec4 fm(ivec2 q){ vec2 xy = vec2(q); vec4 s = vec4(0.0); float ws = 0.0; int n = int(u_n);' +
-      ' for (int k = 0; k < n; k++) { vec4 c = O(ivec2(xy + u_T[k].xy)); float w = 1.0; if (u_glow > 0.0) { float l = luma(c.rgb) / 255.0, h = u_th < 1.0 && l > u_th ? (l - u_th) / (1.0 - u_th) : 0.0; w = 1.0 + u_glow * h * h; } s += c * w; ws += w; }' +
-      ' return s / ws; }') }]);
+    const body = r < 1
+      ? 'vec4 fm(ivec2 q){ vec2 xy = vec2(q); vec4 s = vec4(0.0); float ws = 0.0; int n = int(u_n);' +
+        ' for (int k = 0; k < n; k++) { vec2 p = xy + u_T[k].xy, f = floor(p), t = p - f; ivec2 i = ivec2(f);' +
+        '  vec4 c = mix(mix(O(i), O(i + ivec2(1, 0)), t.x), mix(O(i + ivec2(0, 1)), O(i + ivec2(1, 1)), t.x), t.y);' +
+        '  float w = 1.0; if (u_glow > 0.0) { float l = luma(c.rgb) / 255.0, h = u_th < 1.0 && l > u_th ? (l - u_th) / (1.0 - u_th) : 0.0; w = 1.0 + u_glow * h * h; } s += c * w; ws += w; }' +
+        ' return s / ws; }'
+      : 'vec4 fm(ivec2 q){ vec2 xy = vec2(q); vec4 s = vec4(0.0); float ws = 0.0; int n = int(u_n);' +
+        ' for (int k = 0; k < n; k++) { vec4 c = O(ivec2(xy + u_T[k].xy)); float w = 1.0; if (u_glow > 0.0) { float l = luma(c.rgb) / 255.0, h = u_th < 1.0 && l > u_th ? (l - u_th) / (1.0 - u_th) : 0.0; w = 1.0 + u_glow * h * h; } s += c * w; ws += w; }' +
+        ' return s / ws; }';
+    return whole([{ u: { n: n, T: T, glow: cl(q('bloom', 0), 0, 300) / 100, th: cl(q('threshold', 60), 0, 100) / 100 }, body: inLight(body) }]);
   };
   const CH_LINE = 'ivec2 along(ivec2 q, int k){ bool h = u_sh > 0.5; int u = h ? q.x : q.y, v = h ? q.y : q.x, n = u + k; v += int(floor(float(n) * u_m + 0.5)) - int(floor(float(u) * u_m + 0.5)); return h ? ivec2(n, v) : ivec2(v, n); }';
   const CH_TWINK = 'float bit(ivec3 c){ uint h = (uint(c.x) * 374761393u) ^ (uint(c.y) * 668265263u) ^ (uint(c.z) * 1274126177u) ^ (uint(int(u_seed) + 1) * 1442695041u); h = (h ^ (h >> 13)) * 1103515245u; h = (h ^ (h >> 16)) * 2246822519u; h ^= h >> 13; return float(h) / 4294967296.0; }' +
@@ -1350,8 +1368,12 @@
     if (!(amt > 0)) return view ? whole([{ body: 'vec4 fm(ivec2 q){ return vec4(vec3(0.0), O(q).a); }' }]) : [];
     const reach = cl(q('radius', 10), 0.5, 80), keep = cl(q('keep', 50), 0, 100), range = 30 + (100 - keep) * 2.2, steep = Math.pow(30 + (100 - keep) * 0.3, 2), out = [];
     const sf = 1.2 * Math.min(1, reach / 22), k0 = sf * sf / 4, least = chLeast(out, W, H);
-    for (let i = 0; i < 2; i++) out.push({ s: i ? out.length - 1 : -1, a: least, floats: true, u: { q: [1 - 2 * k0, k0] }, body: 'vec4 fm(ivec2 q){ if (A(ivec2(0)).a < 255.0) return S(q); vec3 s = vec3(0.0);' +
-      ' for (int i = 0; i < 9; i++) { int x = i % 3 - 1, y = i / 3 - 1; s += S(q + ivec2(x, y)).rgb * ((x == 0 ? u_q.x : u_q.y) * (y == 0 ? u_q.x : u_q.y)); } return vec4(s, 255.0); }' });
+    out.push({ s: -1, a: least, floats: true, u: { q: [1 - 2 * k0, k0] }, body: 'vec4 fm(ivec2 q){ bool cl = A(ivec2(0)).a < 255.0; vec4 s = vec4(0.0);' +
+      ' for (int i = 0; i < 9; i++) { int x = i % 3 - 1, y = i / 3 - 1; float w = (x == 0 ? u_q.x : u_q.y) * (y == 0 ? u_q.x : u_q.y); vec4 c = S(q + ivec2(x, y)); s += (cl ? vec4(c.rgb * (c.a / 255.0), c.a) : vec4(c.rgb, 255.0)) * w; }' +
+      ' return cl ? s : vec4(s.rgb, 255.0); }' });
+    out.push({ s: out.length - 1, a: least, floats: true, u: { q: [1 - 2 * k0, k0] }, body: 'vec4 fm(ivec2 q){ bool cl = A(ivec2(0)).a < 255.0; vec4 s = vec4(0.0);' +
+      ' for (int i = 0; i < 9; i++) { int x = i % 3 - 1, y = i / 3 - 1; s += S(q + ivec2(x, y)) * ((x == 0 ? u_q.x : u_q.y) * (y == 0 ? u_q.x : u_q.y)); }' +
+      ' return vec4(cl ? (s.a > 2.55e-4 ? clamp(s.rgb * (255.0 / s.a), 0.0, 255.0) : O(q).rgb) : s.rgb, 255.0); }' });
     const F = out.length - 1, D = F + 1;
     out.push({ s: F, a: least, floats: true, body: 'float gap(ivec2 q, ivec2 p){ if (!on(p)) return 0.0; vec3 d = abs(S(q).rgb - S(p).rgb); float s = d.r + d.g + d.b;' +
       ' if (A(ivec2(0)).a < 255.0) { float a = O(q).a, b = O(p).a; s = a < 8.0 || b < 8.0 ? 1023.0 : s + abs(a - b) * 3.0; } return min(1023.0, floor(s + 0.5)); }' +
@@ -1586,16 +1608,16 @@
       ' if (u_bl > 2.5) n = mix(255.0 - 2.0 * (255.0 - s) * (255.0 - n) / 255.0, 2.0 * s * n / 255.0, lessThan(s, vec3(128.0))); else if (u_bl > 1.5) n = 255.0 - (255.0 - s) * (255.0 - n) / 255.0; else if (u_bl > 0.5) n = s * n / 255.0;' +
       ' return vec4(s + (n - s) * u_amt, o.a); }' }]);
   };
-  const CH_CRUMBS = 'vec4 cell(int c){ return T(ivec2(c & 1023, c >> 10)); }' +
-    'vec4 fm(ivec2 q){ vec4 o = O(q); if (o.a == 0.0) return o;' +
+  const crumbsText = (cell, first) => cell +
+    'vec4 fm(ivec2 q){ vec4 o = O(q); if (o.a == 0.0) return o;' + first +
     ' vec2 P = vec2(q) + 0.5, r = P - u_at; ivec2 i = ivec2(floor(vec2(r.x * u_down.y - r.y * u_down.x, r.y * u_right.x - r.x * u_right.y) / (u_right.x * u_down.y - u_right.y * u_down.x))) - ivec2(u_first) - 1;' +
     ' float near = 1e30, past = 1e30, goes = 0.0, cov = 1.0; vec2 b = vec2(0.0), g = vec2(0.0);' +
-    ' for (int v = 0; v < 3; v++) for (int u = 0; u < 3; u++) { vec4 c = cell((i.y + v) * int(u_nx) + i.x + u); vec2 d = P - c.xy; float e = d.x * d.x * u_far.x + 2.0 * d.x * d.y * u_far.y + d.y * d.y * u_far.z;' +
+    ' for (int v = 0; v < 3; v++) for (int u = 0; u < 3; u++) { vec4 c = cell(i + ivec2(u, v)); vec2 d = P - c.xy; float e = d.x * d.x * u_far.x + 2.0 * d.x * d.y * u_far.y + d.y * d.y * u_far.z;' +
     ' if (c.z >= u_front) { if (e < near) { near = e; b = c.xy; goes = c.z; } } else if (e < past) { past = e; g = c.xy; } }' +
     ' if (near > 1e29) return vec4(o.rgb, 0.0);' +
     ' if (past < 1e29) { vec2 x = g - b; cov = 0.5 + (past - near) / (2.0 * length(vec2(x.x * u_far.x + x.y * u_far.y, x.x * u_far.y + x.y * u_far.z))); if (cov <= 0.0) return vec4(o.rgb, 0.0); }' +
     ' if (u_glow > 0.0 && goes - u_front < 0.045) { float h = 1.0 - (goes - u_front) / 0.045, k = u_glow * h * h, w = k * k * 0.45; o.rgb += (u_em + (255.0 - u_em) * w - o.rgb) * k; }' +
-    ' return vec4(o.rgb, o.a * min(cov, 1.0)); }';
+    ' return vec4(o.rgb, o.a * min(cov, 1.0)); }', CH_CRUMBS = crumbsText('vec4 cell(ivec2 q){ int c = q.y * int(u_nx) + q.x; return T(ivec2(c & 1023, c >> 10)); }', '');
   const CH_PIECES = 'vec4 put(int k){ return T(ivec2(k & 1023, k >> 10)); }' +
     'vec4 box(int i){ vec4 a = put(2 * i); float r = max(a.z, 0.5) + 1.0; return a.w < 0.0 ? vec4(floor(a.xy - r), ceil(a.xy + r)) : vec4(a.x - a.z, floor(a.y - a.z), a.x + a.z, ceil(a.y + a.z) + 1.0); }' +
     'vec4 fm(ivec2 q, int i){ vec4 a = put(2 * i), b = put(2 * i + 1); vec2 d = vec2(q) + 0.5 - a.xy; float r = a.z;' +
@@ -1614,11 +1636,62 @@
     crumbsU = D => ({ nx: D.nx, first: D.first, at: D.at, right: D.right, down: D.down, far: D.far, front: D.front, glow: D.glow, em: D.em });
   const DUST_OWN = (() => { const z2 = [0, 0], z3 = [0, 0, 0], z = { nx: 0, ny: 0, look: 0, rows: 0, flat: 0, at: z2, first: z2, right: z2, down: z2, far: z3, front: 0, glow: 0, em: z3, base: 0, fine: 0 };
     return [{ to: 'F', body: CH_SUMS }, { to: 'F', u: seenU(z), body: CH_SEEN }, { to: 'L', u: crumbsU(z), body: CH_CRUMBS }, { over: true, u: piecesU(z), body: CH_PIECES }]; })();
+  const CH_HASH = 'float hsh(int i, int j, int k){ uint h = uint(i + 1013) * 374761393u + uint(j + 2017) * 668265263u + uint(k + 1) * 2246822519u + uint(int(u_seed) + 1) * 2654435761u;' +
+    ' h = (h ^ (h >> 15)) * 2246822519u; h = (h ^ (h >> 13)) * 3266489917u; return float(h ^ (h >> 16)) / 4294967296.0; }' +
+    'float vn(vec2 p, float L, int k){ p /= L; vec2 i = floor(p), f = p - i; ivec2 c = ivec2(i); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(c.x, c.y, k), hsh(c.x + 1, c.y, k), f.x), mix(hsh(c.x, c.y + 1, k), hsh(c.x + 1, c.y + 1, k), f.x), f.y); }';
+  const CH_CRUMB = CH_HASH + 'vec3 crumb(ivec2 q){ int i = q.x + int(u_first.x), j = q.y + int(u_first.y); vec2 P = vec2(float(i), float(j)) + 0.5 + (vec2(hsh(i, j, 0), hsh(i, j, 1)) - 0.5) * 0.76, X = P * u_gp;' +
+    ' float n = vn(X, 330.0, 10) * 0.46 + vn(X, 118.0, 11) * 0.3 + vn(X, 40.0, 12) * 0.24; return vec3(u_at + P.x * u_right + P.y * u_down, u_side.w > 0.0 ? n : (n + hsh(i, j, 2) * 0.06) / 1.06); }' +
+    'float held(vec2 p){ ivec2 q = ivec2(floor(p)); return on(q) ? O(q).a : 0.0; }';
+  const CH_DEALT = CH_CRUMB + 'vec4 fm(ivec2 q){ ivec4 v = ivec4(0); for (int k = 0; k < 8; k++) { ivec2 c = ivec2(q.x * 8 + k, q.y); if (c.x >= int(u_nx)) break; vec3 a = crumb(c);' +
+    ' if (held(a.xy) > 0.0) v += ivec4(equal(ivec4(k >> 1), ivec4(0, 1, 2, 3))) * ((min(int(a.z * 1024.0), 1023) + 1) << (11 * (k & 1))); } return vec4(v); }';
+  const CH_CELLS = CH_ONE + CH_CRUMB + 'vec4 fm(ivec2 q){ vec3 a = crumb(q); float z = a.z * 1024.0, b = min(floor(z), 1023.0), n = mix(one(int(b)), one(int(b) + 1), min(1.0, z - b));' +
+    ' if (u_side.w > 0.0) { vec2 X = u_at + (float(q.x) + u_first.x) * u_right + (float(q.y) + u_first.y) * u_down, l = min(u_right, 0.0) + min(u_down, 0.0), h = max(u_right, 0.0) + max(u_down, 0.0), m = (max(X + l, u_box.xy) + min(X + h, u_box.zw)) / 2.0;' +
+    ' n = (clamp(dot(m, u_side.xy) + u_side.z, 0.0, 1.0) * 0.72 + n * 0.28 + hsh(q.x + int(u_first.x), q.y + int(u_first.y), 2) * 0.11) / 1.11; } return vec4(a.xy, n, held(a.xy)); }';
+  const CH_ROWS = 'vec4 fm(ivec2 q){ vec2 m = vec2(1.0, 0.0); for (int k = 0; k < int(u_nx); k++) { vec4 c = S(ivec2(k, q.y)); if (c.w > 0.0) m = vec2(min(m.x, c.z), max(m.y, c.z)); } return vec4(m, 0.0, 0.0); }';
+  const CH_ALL = 'vec4 fm(ivec2 q){ vec2 m = vec2(1.0, 0.0); for (int k = 0; k < int(u_ny); k++) { vec2 c = S(ivec2(0, k)).xy; m = vec2(min(m.x, c.x), max(m.y, c.y)); } return vec4(m, 0.0, 0.0); }';
+  const CH_ENDS = 'vec2 ends(){ vec2 m = u_side.w > 0.0 ? A(ivec2(0)).xy : vec2(0.0, 1.0); return m.y > m.x ? m : vec2(0.0, 1.0); } float moment(vec4 c, vec2 m){ return clamp((c.z - m.x) / (m.y - m.x), 0.0, 1.0); }';
+  const CH_CRUMBS2 = crumbsText(CH_ENDS + 'vec2 fmM; vec4 cell(ivec2 q){ vec4 c = S(q); return vec4(c.xy, moment(c, fmM), 0.0); }', ' fmM = ends();');
+  const AROUND = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].map(o => 'side(q, me.xy, ivec2(' + o + '), t, k)');
+  const layText = shapes => CH_HASH + CH_ENDS + (shapes ? 'vec2 side(ivec2 q, vec2 c, ivec2 o, vec2 t, float k){ ivec2 p = q + o; vec2 x = p.x >= 0 && p.y >= 0 && p.x < int(u_nx) && p.y < int(u_ny) ? S(p).xy - c : float(o.x) * u_right + float(o.y) * u_down,' +
+    ' d = normalize(vec2(x.x * u_far.x + x.y * u_far.y, x.x * u_far.y + x.y * u_far.z)); return vec2(d.x * t.x - d.y * t.y, d.x * t.y + d.y * t.x) / (dot(x, d) * 0.5 * k + 0.5); }' : '') +
+    'vec3 speck(vec2 X, float r, vec3 ink, float a){ fmWho = vec4(u_at + X * u_s, r, a); fmInk = vec4(ink, 0.0); return vec3(fmWho.xy, r < 0.62 ? 1.0 : r + 0.5); }' +
+    'vec3 lay(int n){ int parts = int(u_parts), c = n / parts, z = n - c * parts, w = int(u_nx); ivec2 q = ivec2(c % w, c / w); vec4 me = S(q); if (me.w == 0.0) return vec3(0.0);' +
+    ' float a = (u_front - moment(me, ends())) / u_life, b = 1.0 - a; if (a <= 0.0 || b <= 0.0) return vec3(0.0);' +
+    ' int i = q.x + int(u_first.x), j = q.y + int(u_first.y); float u = a * (0.4 + 0.6 * a), go = u_dist * u * (0.3 + 1.05 * hsh(i, j, 3)), th = u_way + (hsh(i, j, 4) * 2.0 - 1.0) * u_spread, L = 120.0 + u_dist * 0.45;' +
+    ' vec2 X = (me.xy - u_at) / u_s, e = vec2(cos(th), sin(th)), f = X + e * go * 0.6, air = (vec2(vn(f, L, 20), vn(f, L, 22)) - 0.5) * 2.0 + (vec2(vn(f, L * 0.36, 21), vn(f, L * 0.36, 23)) - 0.5) * 0.8;' +
+    ' float heat = u_glow * b * b * b * b, a0 = me.w / 255.0; vec3 hot = u_em + (255.0 - u_em) * (heat * heat * 0.45), own = O(ivec2(floor(me.xy))).rgb; own += (hot - own) * heat;' +
+    ' if (z > 0) { int o = 26 + 4 * z; float h = hsh(i, j, o + 3), uu = a * (0.55 + 0.45 * a) * u_dist, t = u_way + (hsh(i, j, o + 1) * 2.0 - 1.0) * (u_spread + 0.16);' +
+    ' return speck(X + (vec2(hsh(i, j, o + 2), h) - 0.5) * u_gp * u_grow + vec2(cos(t), sin(t)) * uu * (0.55 + 1.25 * hsh(i, j, o)) + air * uu * 0.62, (0.55 + 0.95 * h) * clamp(u_gp * 0.12, 0.75, 2.6) * u_s * (1.0 - a * 0.55), own, a0 * pow(b, 0.9) * 0.9); }' +
+    ' float h4 = hsh(i, j, 6), k = pow(b, 0.35 + 1.9 * h4 * h4), al = min(1.0, pow(b, 0.8) * 1.35); X += e * go + air * (u_dist * u * 0.55);' + (shapes ? ' if (u_size * k < 2.6)' : '') + ' return speck(X, 0.564 * u_size * k, own, al * a0);' +
+    (shapes ? ' float ph = (hsh(i, j, 5) * 2.0 - 1.0) * 2.4 * a; vec2 t = vec2(cos(ph), sin(ph)); fmWho = vec4(u_at + X * u_s, -1.0 - 0.16 * sqrt(a) * sin(ph * 1.7 + hsh(i, j, 7) * 6.283), al); fmInk = vec4(hot, heat); fmFrom = vec4(me.xy, t / k);' +
+      [0, 1, 2, 3].map(m => ' fmSide[' + m + '] = vec4(' + AROUND[2 * m] + ', ' + AROUND[2 * m + 1] + ');').join('') + ' return vec3(fmWho.xy, u_long * 1.1 * k + 1.0);' : '') + ' }';
+  const dotText = shapes => 'vec4 fm(ivec2 q){ vec2 d = vec2(q) + 0.5 - fmWho.xy; float r = fmWho.z;' + (shapes ? ' if (r >= 0.0)' : '') + ' return vec4(fmInk.rgb, fmWho.w * (r < 0.62 ? min(1.0, 3.14159265 * r * r) * max(0.0, 1.0 - abs(d.x)) * max(0.0, 1.0 - abs(d.y)) : clamp(r + 0.5 - length(d), 0.0, 1.0)));' +
+    (shapes ? ' float t = 1.0; vec4 v;' + [0, 1, 2, 3].map(m => ' v = fmSide[' + m + ']; t = min(t, min((1.0 - dot(d, v.xy)) / length(v.xy), (1.0 - dot(d, v.zw)) / length(v.zw)));').join('') + ' if (t <= 0.0) return vec4(0.0);' +
+      ' ivec2 at = ivec2(floor(fmFrom.xy + vec2(d.x * fmFrom.z + d.y * fmFrom.w, d.y * fmFrom.z - d.x * fmFrom.w))); vec4 c = on(at) ? O(at) : vec4(0.0); return vec4((c.rgb + (fmInk.rgb - c.rgb) * fmInk.a) * -r, fmWho.w * c.a / 255.0 * t);' : '') + ' }';
+  const SMALL = 14, dotsOf = [false, true].map(s => ({ dots: true, carry: ['vec4 fmWho', 'vec4 fmInk'].concat(s ? ['vec4 fmFrom', 'vec4 fmSide[4]'] : []), lay: layText(s), body: dotText(s) }));
+  let _dealt = 0;
+  function smallU(o) {
+    const B = o.box, at = B ? o.along(B.x, B.y) : 0, a = B ? (o.along(B.x + B.w, B.y) - at) / B.w : 0, b = B ? (o.along(B.x, B.y + B.h) - at) / B.h : 0;
+    return { nx: o.nx, ny: o.ny, first: o.first, at: o.at, right: o.right, down: o.down, far: o.far, gp: o.gp, grow: o.grow, s: o.s, seed: o.seed, front: o.front, life: o.life, dist: o.dist, way: o.way, spread: o.spread, glow: o.glow, em: o.em,
+      size: o.size, long: o.long, parts: o.gp >= 4 ? 3 : 1, side: [a, b, at - a * B0(B, 'x') - b * B0(B, 'y'), B ? 1 : 0], box: B ? [B.x, B.y, B.x + B.w, B.y + B.h] : [0, 0, 0, 0] };
+  }
+  const B0 = (B, k) => B ? B[k] : 0, SMALL_U = (() => { const z = [0, 0], y = [0, 0, 0]; return smallU({ nx: 0, ny: 0, first: z, at: z, right: z, down: z, far: y, gp: 0, grow: 0, s: 0, seed: 0, front: 0, life: 0, dist: 0, way: 0, spread: 0, glow: 0, em: y, size: 0, long: 0, box: null }); })();
+  const smallOwn = (swept, shapes) => [{ to: 'F', body: CH_SUMS }, { to: 'F', body: CH_DEALT }, { to: 'F', body: CH_CELLS }].concat(swept ? [{ to: 'F', from: 'foo', body: CH_ROWS }, { to: 'F', from: 'foo', body: CH_ALL }] : [], [{ to: 'L', from: 'ffo', body: CH_CRUMBS2 }, dotsOf[+shapes]]).map(P => P.body === CH_SUMS ? P : Object.assign({ u: SMALL_U }, P));
+  const canSmall = o => o.gp < SMALL && Math.max(o.nx, o.ny) <= _maxSize && o.nx * o.ny < LARGE && 2 * Math.max(o.long * 1.1 + 1, 4 * o.s + 0.5) < _dot;
+  function smallDust(o, ask) {
+    const u = smallU(o), w = Math.ceil(o.nx / 8), told = ask({ w: w, h: o.ny, u: u, body: CH_DEALT }), n = new Float64Array(2048);
+    for (let i = 0, e = w * o.ny * 4; i < e; i++) { const v = told[i] | 0; if (v) { n[v & 2047]++; n[v >> 11]++; } }
+    n[0] = 0; for (let q = 0; q < 1024; q++) n[q + 1] += n[q];
+    const L = [{ floats: 'full', w: o.nx, h: o.ny, sheet: chTable('dealt', 1025, ++_dealt, T => { for (let q = 0; q <= 1024; q++) T[q] = n[1024] ? n[q] / n[1024] : q / 1024; }), u: u, body: CH_CELLS }];
+    if (o.box) L.push({ floats: 'full', w: 1, h: o.ny, u: u, body: CH_ROWS }, { floats: 'full', w: 1, h: 1, u: u, body: CH_ALL });
+    L.push({ s: 0, a: o.box ? 2 : 0, u: u, body: CH_CRUMBS2, over: Object.assign({ n: o.nx * o.ny * u.parts, u: u }, dotsOf[+(o.size >= 2.6)]) });
+    return whole(L);
+  }
   const asks = () => { const g = FM._noGL ? null : gl(); return !!(g && _two && deep(g)); };
   function dust(cv, W, H, ps, x, ask) {
-    const table = (data, k) => ({ w: 1024, h: Math.ceil(Math.max(1, k) / 1024), data: data });
-    const D = FM._dustPlan(ask ? { sums: () => ask({ w: Math.max(W, H), h: 2, body: CH_SUMS }), cells: (o, data, rows) => ask({ w: o.nx, h: o.look ? 2 * o.ny : o.ny, sheet: { w: 1024, h: rows, data: data }, u: seenU(o), body: CH_SEEN }) }
-      : cv.getContext('2d').getImageData(0, 0, W, H).data, W, H, x.p, x.t, ps, x.layer, x.scene, x.fx, x.ox, x.oy); if (!D) return [];
+    const table = (data, k) => ({ w: 1024, h: Math.ceil(Math.max(1, k) / 1024), data: data }); let own = null;
+    const D = FM._dustPlan(ask ? { sums: () => ask({ w: Math.max(W, H), h: 2, body: CH_SUMS }), cells: (o, data, rows) => ask({ w: o.nx, h: o.look ? 2 * o.ny : o.ny, sheet: { w: 1024, h: rows, data: data }, u: seenU(o), body: CH_SEEN }), grid: o => canSmall(o) && !!(own = o) }
+      : cv.getContext('2d').getImageData(0, 0, W, H).data, W, H, x.p, x.t, ps, x.layer, x.scene, x.fx, x.ox, x.oy); if (!D) return []; if (own) return smallDust(own, ask);
     return whole([{ sheet: table(D.cells, D.N), u: crumbsU(D), body: CH_CRUMBS, over: { n: D.n, sheet: table(D.things, D.room), u: piecesU(D), body: CH_PIECES } }]);
   }
   const CH_TEAR = CH_ONE +
@@ -1635,7 +1708,7 @@
   }
   RECIPES.dispersion = function (q, W, H, ps, col, fm, x) {
     const prog = cl(q('progress', 0.45), 0, 1), sweep = Math.round(q('sweep', 0)); if (prog <= 0) return [];
-    if (Math.round(q('look', 0)) === 1) return x.p ? { length: 1, reads: !asks(), own: DUST_OWN, late: (cv, ask) => dust(cv, W, H, ps, x, ask) } : null;
+    if (Math.round(q('look', 0)) === 1) return x.p ? { length: 1, reads: !asks(), own: q('scale', 26) < SMALL && asks() ? smallOwn(sweep >= 1 && sweep <= 5, Math.max(2, q('scale', 26)) * ps >= 2.6) : DUST_OWN, late: (cv, ask) => dust(cv, W, H, ps, x, ask) } : null;
     const seed = cl(Math.round(q('seed', 0)), 0, 999), scat = cl(q('scatter', 0), 0, 100) / 100, swept = sweep >= 1 && sweep <= 5; if (swept && !asks()) return null;
     const soft = Math.max(0.05, q('softness', 0.35)), inv = 1 / Math.max(2, q('scale', 26) * ps), gw = Math.ceil(W * inv) + 2, gh = Math.ceil(H * inv) + 2, a = q('direction', 0) * Math.PI / 180; if (!(gw * gh < 700000)) return null;
     const n = gw * gh, sheet = chTable('dispersion', scat > 0 ? 2 * n : n, [gw, gh, seed, scat > 0].join(' '), T => FM._dispersionNumbers(T, n, seed, scat > 0));

@@ -83,7 +83,9 @@ window.FM = window.FM || {};
     return v ? FM.frameToScene(p.x, p.y, v) : p;
   }
   function eventToProject(e) { return frameToScene(eventToFrame(e)); }
+  const inLook = () => !!(FM._fullLook && FM._fullLook());
   function layerSize(layer) {
+    if (layer.type === 'null' && inLook()) { const k = 64 / (localScale() || 1); return { w: k, h: k }; }
     if (FM.layerSize) return FM.layerSize(layer);
     const m = FM.media.get(layer.id);
     return { w: m ? m.width : 100, h: m ? m.height : 100 };
@@ -151,11 +153,16 @@ window.FM = window.FM || {};
     const o = FM.lineHalf ? FM.lineHalf(layer, t) : 0;
     return fx >= -s.w * ax + shx - o && fx <= s.w * (1 - ax) + shx + o && fy >= -s.h * ay - o && fy <= s.h * (1 - ay) + o;
   }
-
+  function lies() {
+    const v = FM.cameraView ? FM.cameraView(FM.scene, FM.time) : null, own = v && FM.film ? FM.film.views(v, FM.time, FM.scene) : null; if (!own) return null;
+    return (l, x, y) => { const w = own(l), f = w === v ? null : FM.sceneToFrame(x, y, v); return f ? FM.frameToScene(f.x, f.y, w) : { x: x, y: y }; };
+  }
   function topHit(px, py) {
-    const t = FM.time;
+    const t = FM.time, lie = lies(), X = px, Y = py;
     for (let i = 0; i < FM.scene.layers.length; i++) {
       const l = FM.scene.layers[i];
+      if (lie) { const q = lie(l, X, Y); px = q.x; py = q.y; }
+      if (arguments[2] && l.type === 'null') continue;
       if (l.type === 'camera' || l.type === 'adjustment') continue;
       if (l.sm && (l.sm.look === true || (FM.spine && FM.spine.isFxl && FM.spine.isFxl(l)))) continue;
       if (l.type === 'group') {
@@ -171,7 +178,7 @@ window.FM = window.FM || {};
     return null;
   }
   function hitSelected(l, px, py) {
-    const t = FM.time;
+    const t = FM.time, lie = lies(); if (lie) { const q = lie(l, px, py); px = q.x; py = q.y; }
     if (l.type === 'group') {
       if (!FM.groupBounds) return false;
       const gb = FM.groupBounds(l, FM.scene, t);
@@ -619,7 +626,7 @@ window.FM = window.FM || {};
       const gb = gbox;
       if (gb) { bw = gb.w * ds; bh = gb.h * ds; bcx = gb.x; bcy = gb.y; ax = 0.5; ay = 0.5; }
     }
-    const cam = FM.cameraView ? FM.cameraView(FM.scene, t) : null;
+    const cam = FM.cameraView ? FM.cameraView(FM.scene, t, layer) : null;
     if (cam) {
       const c = FM.sceneToFrame(bcx, bcy, cam), a = FM.sceneToFrame(apx, apy, cam);
       bcx = c.x; bcy = c.y; apx = a.x; apy = a.y;
@@ -646,6 +653,7 @@ window.FM = window.FM || {};
     if (!g) { box.style.display = 'none'; if (anchorDot) anchorDot.style.display = 'none'; if (FM.shapeDots) FM.shapeDots.update(); return; }
     box.style.display = 'block';
     box.classList.toggle('sb-has-wrap', layer.type === 'text' && !g.curved);
+    box.classList.toggle('sb-null', layer.type === 'null' && inLook());
     if (layer.type === 'text' && box._wraps !== (+layer.wrapWidth > 0)) {
       box._wraps = +layer.wrapWidth > 0;
       box.querySelectorAll('.sb-wrap').forEach(h => { h.title = 'Drag to set where the text wraps' + (box._wraps ? '. Double-click to turn wrapping off' : ''); });
@@ -733,6 +741,7 @@ window.FM = window.FM || {};
   FM.canvasEdit = {
     _parentXform: parentXform,
     boxFor: boxFor,
+    under: e => { const p = eventToProject(e); return topHit(p.x, p.y, true); },
     _topHit: topHit,
     _hitTest: hitTest,
     dotDown(e) {

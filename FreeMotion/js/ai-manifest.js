@@ -2,7 +2,8 @@ window.FM = window.FM || {};
 (function (FM) {
   'use strict';
   const TEXT_PRESETS = ['none', 'fade', 'fade-up', 'typewriter', 'pop', 'slide',
-                        'drop', 'spin', 'zoom-out', 'stretch', 'wave', 'jitter'];
+                        'drop', 'spin', 'zoom-out', 'stretch', 'wave', 'jitter',
+                        'blur', 'rise', 'flip', 'bounce', 'fly', 'split', 'swing', 'flicker'];
   FM.AI_TEXT_PRESETS = TEXT_PRESETS;
   const OP_NAMES = [
     'setProject', 'addText', 'addShape', 'addCaptionTrack', 'addCamera', 'addAdjustment', 'addNull',
@@ -46,7 +47,7 @@ window.FM = window.FM || {};
       'LOCKED: a layer whose entry in the scene says locked: true, and everything in a locked group, refuses every change but its name, visible and clipColor. Say that it is locked; unlock it (setProp locked false) only when they ask you to.',
       'TRANSFORM channels (setProp transform.* or keyframe any of them): x, y, scale (uniform), scaleX/scaleY (non-uniform multipliers on scale, e.g. squash & stretch), rotation(deg), skewX/skewY(deg, -80..80), z (planar DEPTH: +z recedes/shrinks, -z approaches/enlarges), opacity(0..1). anchorX/anchorY(0..1 across the layer; -4..5, so it may stand outside it) can be SET but never keyframed. setProp on a channel that already has keyframes moves its WHOLE animation so it shows that value in the frame you were shown (the motion is kept); addKeyframe replaces the motion.',
       'LAYER TYPES you can create: text, shape (rect|ellipse|line|arc|polygon|triangle|star|heart|plus|pie|semicircle|ring|arrow|chevron|trapezoid|parallelogram), camera (one per scene; pan/zoom via its x/y/scale/rotation; neutral = centre, scale 1), adjustment (grades everything BELOW it), null (invisible rig control). You CANNOT create video/image layers — only reference existing media by id for retiming/grading.',
-      'TEXT: text, fontSize, color(hex), fontFamily, align(left|center|right), bold, italic, letterSpacing, lineHeight, stroke, gradient fill, text curve, and kinetic textAnim presets: ' + TEXT_PRESETS.join(', ') + '.',
+      'TEXT: text, fontSize, color(hex), fontFamily, align(left|center|right), bold, italic, underline, caps (drawn as capitals, the words stay), letterSpacing, lineHeight, stroke, gradient fill, text curve, and kinetic textAnim presets: ' + TEXT_PRESETS.join(', ') + '.',
       'EFFECTS (addEffect, type + params): ' + effectVocab() + '. ' + gateSentence(),
       'BLEND MODES: ' + FM.BLEND_MODES.join(', ') + '.',
       'KEYFRAMES (addKeyframe): animate any transform channel (transform.x/y/scale/scaleX/scaleY/skewX/skewY/rotation/z/opacity) or a numeric effect param over time. keys = [{t(seconds), v(value), e(easing)}]; easings: ' + FM.EASE_NAMES.join(', ') + '; or bezPreset: ' + Object.keys(FM.EASE_PRESETS).join(', ') + '. loopMode: none|cycle|pingpong. Keys are sorted for you.',
@@ -89,6 +90,7 @@ window.FM = window.FM || {};
       keys: { type: 'array', items: KF_ITEM }, loopMode: { type: 'string' },
       segments: { type: 'array', items: SEG_ITEM }, captionBg: { type: 'boolean' },
       preset: { type: 'string' }, unit: { type: 'string' }, durIn: { type: 'number' }, durOut: { type: 'number' }, stagger: { type: 'number' },
+      out: { type: 'string' }, outUnit: { type: 'string' },
       degrees: { type: 'number' },
       hue: { type: 'number' }, sat: { type: 'number' }, lift: { type: 'number' }, gamma: { type: 'number' }, gain: { type: 'number' },
       angle: { type: 'number' }, c0: { type: 'string' }, c1: { type: 'string' },

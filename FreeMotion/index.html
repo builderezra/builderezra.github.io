@@ -6,10 +6,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>FreeMotion</title>
-<meta name="fm-build" content="v19.17">
-<meta name="fm-pics" content="fx-pics/manifest.json?v=0793548344724">
+<meta name="fm-build" content="v19.18">
+<meta name="fm-pics" content="fx-pics/manifest.json?v=0791834840153">
 <style>html,body{background:#060c0f}html[data-ui="light"],html[data-ui="light"] body{background:var(--nl-paper,#fffaf0)}html[data-ui="cutline"],html[data-ui="cutline"] body{background:var(--nl-ground,#060606)}html[data-colours="before"]{--nl-ground:#121110;--nl-paper:#f3eee5}</style>
-<link rel="stylesheet" href="styles.css?v=9492dff4bc">
+<link rel="stylesheet" href="styles.css?v=6e9bdd168f">
 <link rel="stylesheet" href="theme-glass.css?v=7af6e96e82">   
 <script id="sharp-top">
   (function () {
@@ -63,7 +63,7 @@
     'use strict';
     var FM = window.FM = window.FM || {};
     var de = document.documentElement;
-    var FILES = { cutline: 'theme-cutline.css?v=d6d4230db6', light: 'theme-light.css?v=269d7c01bd' };
+    var FILES = { cutline: 'theme-cutline.css?v=b1cd302069', light: 'theme-light.css?v=f079616f6e' };
     var BAR = { cutline: '#060606', light: '#ffffff' };
     var OLD_BAR = { cutline: '#121110', light: '#fffcf6' };
     var TONE = { '--n-accent': ['#ff4b54', '#ff4b54'], '--n-focus': ['#feaba6', '#ff4b54'], '--n-bg': ['#060606', '#fffaf0'] };
@@ -1671,7 +1671,7 @@
   <div id="app">
     <header id="topbar">
       <button id="btn-back" class="icon-btn tb-back" title="Back to projects" aria-label="Back to projects"><svg viewBox="0 0 24 24" class="ico" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5l-7.5 7.5 7.5 7.5"/></svg></button>
-      <div class="brand"><span class="brand-name"><svg class="fm-ic brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M8.5 5.8v12.4a.8.8 0 0 0 1.2.7l9.9-6.2a.8.8 0 0 0 0-1.4L9.7 5.1a.8.8 0 0 0-1.2.7z"/></svg>FreeMotion</span> <span class="ver" id="ver" title="Tap to force-update to the very latest build">v19.17</span></div>
+      <div class="brand"><span class="brand-name"><svg class="fm-ic brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M8.5 5.8v12.4a.8.8 0 0 0 1.2.7l9.9-6.2a.8.8 0 0 0 0-1.4L9.7 5.1a.8.8 0 0 0-1.2.7z"/></svg>FreeMotion</span> <span class="ver" id="ver" title="Tap to force-update to the very latest build">v19.18</span></div>
       <div class="top-actions">
         <span class="spacer"></span>
         <input id="proj-name" class="proj-name" type="text" value="Untitled" title="Project name" spellcheck="false">
@@ -2201,10 +2201,10 @@
   <script src="js/perf-probe.js?v=e9ab72a8a2"></script>
   <script src="js/drawn-x.js?v=9ef977ecc4"></script>
   <script src="js/variant.js?v=e43d89a91e"></script>   
-  <script src="js/settings.js?v=d0c22c08bb"></script>
-  <script src="js/collab-core.js?v=bdd8d1ffc5"></script>
+  <script src="js/settings.js?v=2bb0f3fcfd"></script>
+  <script src="js/collab-core.js?v=0f0d9eb515"></script>
   <script src="js/screen.js?v=6b85a4d215"></script>
-  <script src="js/scene.js?v=0705634ee5"></script>
+  <script src="js/scene.js?v=a81416a38d"></script>
   <script src="js/spine-words.js?v=a8766fc6d1"></script>   
   <script src="js/spine.js?v=5abcbbf1b1"></script>         
   <script src="js/transitions.js?v=c3e81bf351"></script>   
@@ -2217,49 +2217,54 @@
   <script src="js/blend-pictures.js?v=63b562b94c"></script>   
   <script src="js/gl-warp.js?v=8a6eb185ee"></script>
   <script src="js/gl-color.js?v=e01fdad688"></script>
-  <script src="js/gl-fx.js?v=ce9e41aa1e"></script>   
+  <script src="js/gl-fx.js?v=2eb6ac9d79"></script>   
   <script src="vendor/person-model.js?v=0f347e618f"></script>   
   <script src="js/cutout.js?v=f4567c5998"></script>
   <script src="js/shape-kinds.js?v=754dc3e35d"></script>   
-  <script src="js/compositor.js?v=7002e25e4f"></script>
-  <script src="js/fx-registry.js?v=895826ddf1"></script>
+  <script src="js/compositor.js?v=b3abc422ee"></script>
+  <script src="js/fx-shakes.js?v=cb65299653"></script>   
+  <script src="js/fx-registry.js?v=1b4ff69e21"></script>
   <script src="js/simple-fx.js?v=783a7ccb38"></script>    
   <script src="js/stickers.js?v=e9d3520180"></script>    
   <script src="js/follow.js?v=a25839319f"></script>    
   <script src="js/simple-marks.js?v=5bd5714fb5"></script>    
   <script src="js/filters.js?v=5f9ddfb4f1"></script>
-  <script src="js/fx-presets.js?v=2a7ae9e69a"></script>
-  <script src="js/fx-thumbs.js?v=367eee451c"></script>
-  <script src="js/timeline.js?v=57c0c1187c"></script>
+  <script src="js/fx-presets.js?v=0381103c34"></script>
+  <script src="js/fx-thumbs.js?v=50999e60d9"></script>
+  <script src="js/timeline.js?v=2c47b20120"></script>
   <script src="js/simple-timeline.js?v=1c2a9cbf1a"></script>   
   <script src="js/tilefit.js?v=c937a64b77"></script>
   <script src="js/rail-arrows.js?v=ab3459bfd7"></script>   
   <script src="js/addmenu.js?v=70d8786296"></script>
   <script src="js/sheet-pull.js?v=610214dddd"></script>   
   <script src="js/quick-add.js?v=182e0da66b"></script>   
-  <script src="js/inspector.js?v=25a37c816f"></script>
+  <script src="js/layer-ticks.js?v=70093ca833"></script>   
+  <script src="js/controller.js?v=9e22ec2bda"></script>   
+  <script src="js/camera.js?v=c67af84cd6"></script>   
+  <script src="js/inspector.js?v=2e08473628"></script>
   <script src="js/simple-tools.js?v=62fb19c916"></script>   
-  <script src="js/fx-browser.js?v=85092eed82"></script>
-  <script src="js/elements-browser.js?v=32cdb9e663"></script>
+  <script src="js/fx-browser.js?v=784f64f91c"></script>
+  <script src="js/elements-browser.js?v=f0109d9612"></script>
   <script src="js/color-wheel.js?v=053feaa9f7"></script>
-  <script src="js/canvas-edit.js?v=3260b65d54"></script>
-  <script src="js/shape-dots.js?v=2784ccc880"></script>   
+  <script src="js/canvas-edit.js?v=cc52b167fc"></script>
+  <script src="js/shape-dots.js?v=db8bf7e11e"></script>   
   <script src="js/pc-line.js?v=4cdb804d52"></script>   
-  <script src="js/speed-wheel.js?v=1f0f919e2c"></script>   
+  <script src="js/speed-wheel.js?v=591a9a40c5"></script>   
+  <script src="js/shape-turn.js?v=cf635066d6"></script>   
   <script src="js/panelsize.js?v=f78d13362d"></script>   
   <script src="js/notepad.js?v=1692cd99d6"></script>
   <script src="js/popfrom.js?v=7aedda0134"></script>
   <script src="js/export-card.js?v=3620615b7e"></script>   
-  <script src="js/draw-tool.js?v=9669e88be9"></script>
+  <script src="js/draw-tool.js?v=5d53e24b43"></script>
   <script src="js/point-edit.js?v=24be2e2841"></script>
   <script src="js/crop-tool.js?v=ca1f89e3ec"></script>
   <script src="js/fill-drag.js?v=ea0e61ba57"></script>
   <script src="js/mask-tool.js?v=52b157eb65"></script>
   <script src="js/motion-path.js?v=b4a92bfc0c"></script>
-  <script src="js/perform.js?v=92ee0580ce"></script>
-  <script src="js/touchup-tool.js?v=bce524ed42"></script>
+  <script src="js/perform.js?v=a1c143ff6a"></script>
+  <script src="js/touchup-tool.js?v=bdb05c7da2"></script>
   <script src="js/eyedropper.js?v=521a9d8409"></script>
-  <script src="js/text-edit.js?v=c0742e066f"></script>
+  <script src="js/text-edit.js?v=2b2c5e0868"></script>
   <script src="js/tracker.js?v=875efc9320"></script>
   <script src="js/frames.js?v=2792d51ac8"></script>
   <script src="js/audio-fx.js?v=87cd674529"></script>
@@ -2267,58 +2272,61 @@
   <script src="js/audio-fx-live.js?v=cb2c594e44"></script>
   <script src="js/audio-fx-browser.js?v=bea13d331f"></script>
   <script src="js/beat.js?v=5351b46bec"></script>
-  <script src="js/history.js?v=8325c8fcdf"></script>
-  <script src="js/storage.js?v=9dd056aa0c"></script>
+  <script src="js/history.js?v=a1327e3e98"></script>
+  <script src="js/storage.js?v=d9b28337ef"></script>
   <script src="js/export-resume.js?v=e8ee56f343"></script>
   <script src="js/medialib.js?v=99c3e0c8e6"></script>
   <script src="js/template-fill.js?v=b697f9ac9d"></script>
   <script src="js/home-arrow.js?v=e119c539ab"></script>   
-  <script src="js/tutorials.js?v=98333a112e"></script>   
+  <script src="js/tutorials.js?v=c243b9e904"></script>   
   <script src="js/home.js?v=027e873861"></script>
   <script src="js/graph-editor.js?v=1c7705341a"></script>
   <script src="js/gif-encode.js?v=d27d6a9a9a"></script>
   <script src="js/zip-write.js?v=f9bc25dd57"></script>
-  <script src="js/exporter.js?v=cd75c49366"></script>
+  <script src="js/exporter.js?v=f619fadfca"></script>
   <script src="js/sample.js?v=2164e1302a"></script>
   <script src="js/contextmenu.js?v=1be2a4746c"></script>
   <script src="js/media-info.js?v=94f5adc9bd"></script>   
   <script src="js/ask.js?v=9adc36a1c1"></script>
   <script src="js/shortcuts.js?v=122328939c"></script>
   <script src="js/captions-vad.js?v=c737f87e28"></script>
-  <script src="js/captions.js?v=5f2a0c99a8"></script>
+  <script src="js/captions.js?v=c415091b72"></script>
   <script src="js/audio-health.js?v=bd9ceb2f02"></script>
   <script src="js/editor-mode.js?v=90fd1ecf29"></script>   
   <script src="js/editor-morph.js?v=406ed3e2dc"></script>   
-  <script src="js/app.js?v=45c3821aee"></script>
+  <script src="js/app.js?v=428457f377"></script>
   <script src="js/audio-tools.js?v=91f3d56be6"></script>
   <script src="js/noise-reduction.js?v=f45e40d25b"></script>   
-  <script src="js/auto-duck.js?v=b42f6d976a"></script>   
+  <script src="js/auto-duck.js?v=20101f325f"></script>   
   <script src="js/loading.js?v=0859d4888a"></script>
   <script src="js/sound-list.js?v=7088f059db"></script>
   <script src="js/sfx.js?v=817cf958f0"></script>
   <script src="js/voice-rec.js?v=bc8b306fc8"></script>
   <script src="js/audio-react.js?v=87548c3372"></script>
   <script src="js/mobile.js?v=7fe0aad445"></script>
-  <script src="js/ai-manifest.js?v=64f41f6115"></script>
-  <script src="js/ai-ops.js?v=1d5d0c532f"></script>
-  <script src="js/ai-key.js?v=5548350390"></script>
-  <script src="js/ai-budget.js?v=e9fd5d80ed"></script>
+  <script src="js/ai-manifest.js?v=000ff6171f"></script>
+  <script src="js/ai-ops.js?v=4dcd959789"></script>
+  <script src="js/ai-key.js?v=2cf0084878"></script>
+  <script src="js/ai-budget.js?v=35203c8001"></script>
   <script src="js/ai-mock.js?v=99684de511"></script>
   <script src="js/ai-templates.js?v=cb1abda4b9"></script>
   <script src="js/ai.js?v=32bdd4561d"></script>
   <script src="js/ai-panel.js?v=b7b8f6acb1"></script>
-  <script src="js/ai-chat.js?v=c4f255ef4e"></script>   
+  <script src="js/ai-chat.js?v=0758834f5e"></script>   
+  <script src="js/ai-moves.js?v=adc461b7b1"></script>   
+  <script src="js/ai-connect.js?v=e9d23fbad1"></script>   
+  <script src="js/ai-agent.js?v=61f3c8cad0"></script>   
   <script src="js/collab-path.js?v=a73209d07b"></script>
   <script src="js/collab-diff.js?v=9ce3a10f1a"></script>
   <script src="js/collab-host.js?v=9081fd009a"></script>
   <script src="js/collab-signal.js?v=082b7ba127"></script>
   <script src="js/collab-link.js?v=c9291264a2"></script>
-  <script src="js/collab-session.js?v=36ede62d4d"></script>
+  <script src="js/collab-session.js?v=9fba521cb3"></script>
   <script src="js/collab-bridge.js?v=e382b19ab1"></script>
   <script src="js/collab-media.js?v=e52a045325"></script>
   <script src="js/collab-qr.js?v=fcdcb03f9d"></script>
   <script src="js/collab-ui.js?v=4ba40f4c2c"></script>
-  <script src="js/collab-presence.js?v=9938d722d3"></script>
+  <script src="js/collab-presence.js?v=0f85cb9eae"></script>
   <script src="js/collab-comments.js?v=d002b13c34"></script>
   <script>    var fmSwHeld = null;
     function fmSwBusy() {
@@ -2356,7 +2364,7 @@
       var held = fmSwHeld, F = window.FM || {};
       if (!held || held.saving) return Promise.resolve(false);
       if (F.collab && F.collab.active && F.collab.deferReload) { fmSwStop(); F.collab.deferReload(); return Promise.resolve(false); }
-      if (fmSwBusy()) return Promise.resolve(false);
+      if (fmSwBusy() || (F.aiConnect && F.aiConnect.isOn && F.aiConnect.isOn())) return Promise.resolve(false);
       var key = fmSwMediaKey(), S = F.storage || {};
       var saving = (key !== held.savedKey && S.save) ? Promise.resolve().then(function () { return S.save(); }) : null;
       held.saving = !!saving;
@@ -2364,7 +2372,7 @@
         held.saving = false;
         if (fmSwHeld !== held) return false;
         if (saving) held.savedKey = key;
-        if ((F.collab && F.collab.active) || fmSwBusy() || fmSwMediaKey() !== key) return false;
+        if ((F.collab && F.collab.active) || fmSwBusy() || (F.aiConnect && F.aiConnect.isOn && F.aiConnect.isOn()) || fmSwMediaKey() !== key) return false;
         try { if (S.unlandedFiles && S.unlandedFiles().length) return false; }
         catch (e) { return false; }
         try { if (S.flushSync && !S.flushSync() && S.unsavedOnScreen && S.unsavedOnScreen()) return false; }

@@ -42,7 +42,7 @@ window.FM = window.FM || {};
   const PN_LABELS = table({
     color: 'Colouring & Media', border: 'Outline & Shadows', blend: 'Mixing', transform: 'Position / Scale',
     speed: 'Speed', volume: 'Volume', element: 'Element Properties', editgroup: 'Edit Group',
-    captions: 'Captions', presets: 'Presets', effects: 'Effects', cameraopts: 'Lens', tts: 'Text to Voice'
+    followers: 'Followers', captions: 'Captions', presets: 'Presets', effects: 'Effects', cameraopts: 'Lens', moves: 'Moves', tts: 'Text to Voice'
   });
   let S = null;
   let autoTick = true;

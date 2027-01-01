@@ -234,9 +234,9 @@ window.FM = window.FM || {};
               'squish'],
     ramp:    ['highlightsshadows',
               'tonecurve'],
-    huracan:  ['shake', 'pulse'],
-    mclaren:  ['wiggle', 'drift'],
-    revuelto: ['swing', 'orbit'],
+    huracan:  ['shake', 'pulse', 'handheldshake'],
+    mclaren:  ['wiggle', 'drift', 'impactshake', 'rumbleshake'],
+    revuelto: ['swing', 'orbit', 'beatshake'],
     tesla:    ['spin', 'hit'],
   };
   const PHOTO_SUBJECT = {};
@@ -497,6 +497,10 @@ window.FM = window.FM || {};
     orbit: function (layers, hero) { hero.effects[0].params.radius = 14; hero.effects[0].params.speed = 0.7; },
     shake: function (layers, hero) { hero.effects[0].params.amount = 13; },
     hit: function (layers, hero) { hero.effects[0].params.time = 1.4; },
+    impactshake: function (layers, hero) { Object.assign(hero.effects[0].params, { strength: 26, length: 1.4, speed: 2, rumble: 0, blur: 0 }); },
+    beatshake: function (layers, hero) { Object.assign(hero.effects[0].params, { strength: 22, tempo: 80, length: 0.7, speed: 2, rumble: 0, blur: 0 }); },
+    handheldshake: function (layers, hero) { Object.assign(hero.effects[0].params, { amount: 13, speed: 3 }); },
+    rumbleshake: function (layers, hero) { Object.assign(hero.effects[0].params, { strength: 18, speed: 4, grow: 0, last: 0 }); },
     wiggle: function (layers, hero) { hero.effects[0].params.amount = 12; },
     mirrortile: function (layers, hero) { hero.effects[0].params.size = 26; },
     rasterextrude: function (layers, hero) { const p = hero.effects[0].params; p.depth = 34; p.darken = 0.9; },
@@ -765,7 +769,9 @@ window.FM = window.FM || {};
     const t1 = Math.min(anchor + span, Math.max(anchor, end - 0.001));
     return { t0: anchor, t1: t1, anchor: anchor, n: (t1 - anchor < 0.15) ? 1 : FRAMES };
   }
-  function showsAt(inst, w) {
+  function showsAt(inst, w, layer) {
+    const S = FM.fxShakes, jolt = S && inst && S.rows[inst.type] && S.pose(inst.type);
+    if (jolt) { let at = w.t0, far = 0; for (let k = 0; k < 40; k++) { const t = w.t0 + (w.t1 - w.t0) * k / 40, q = jolt(inst.params || {}, layer, t, FM.scene), d = q ? Math.hypot(q.x, q.y) : 0; if (d > far + 1e-6) { far = d; at = t; } } return at; }
     const keyed = Object.values((inst && inst.params) || {}).filter(function (p) { return p && Array.isArray(p.kf) && p.kf.length && p.kf.every(function (k) { return typeof k.v === 'number'; }); });
     let best = w.t0, top = 0;
     if (!keyed.length) return best;
@@ -914,7 +920,7 @@ window.FM = window.FM || {};
         } catch (e) { inst = null; }
         if (!inst) return syntheticFor(m);
         FM.fxRegistry.hitHere(inst, layer, w.anchor, true); scn = sceneWith(layer, inst);
-        if (m.preset) peak = showsAt(inst, w);
+        if (m.preset || (FM.fxShakes && FM.fxShakes.rows[inst.type])) peak = showsAt(inst, w, layer);
       }
       j = { scene: scn, w: w, r: rasterFor(FM.scene.project), frames: [], i: 0, shown: 0, peak: peak, p: 0 };
       jobs.set(key, j);

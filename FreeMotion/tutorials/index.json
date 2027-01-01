@@ -90,6 +90,18 @@
   "mode": "full"
  },
  {
+  "file": "29-turn-one-shape-into-another.md",
+  "title": "Turn one shape into another",
+  "group": "Make",
+  "mode": "full"
+ },
+ {
+  "file": "28-ask-for-an-edit.md",
+  "title": "Have AI edit for you with Ask & edit",
+  "group": "Make",
+  "mode": "full"
+ },
+ {
   "file": "15-camera.md",
   "title": "Add a camera and pan across your scene",
   "group": "Look",
@@ -138,9 +150,24 @@
   "mode": "full"
  },
  {
+  "file": "27-one-controller-many-layers.md",
+  "title": "Move several layers with one Controller",
+  "group": "Move",
+  "words": "null follow parent link rig one after the other delay shake together",
+  "mode": "full"
+ },
+ {
+  "file": "28-film-your-layers.md",
+  "title": "Film your layers with the camera",
+  "group": "Move",
+  "words": "camera moves push pan tilt swing zoom depth 3d parallax look at focus handheld cut second camera",
+  "mode": "full"
+ },
+ {
   "file": "26-one-layer-follows-another.md",
   "title": "Make one layer follow another",
   "group": "Move",
+  "words": "null controller parent pin rig",
   "mode": "full"
  },
  {

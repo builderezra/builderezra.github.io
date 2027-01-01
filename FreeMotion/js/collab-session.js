@@ -1289,6 +1289,12 @@ window.FM = window.FM || {};
           return false;
         }
       }
+      if (busy()) {
+        if (st.pre) preIdx++;
+        else (intoRedo ? undoStack : redoStack).push(st);
+        toast(intoRedo ? "Can't undo right now" : "Can't redo right now");
+        return false;
+      }
       if (A.flushPendingCommit) { try { A.flushPendingCommit(); } catch (e) {} }
       pushLocal('hot');
       if (!isOwner && S.active && S.outboxFull) {

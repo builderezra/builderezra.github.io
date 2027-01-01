@@ -21,7 +21,10 @@ window.FM = window.FM || {};
       return mem;
     },
     remembered: function () { try { return !!localStorage.getItem(LS_KEY); } catch (e) { return false; } },
-    forget: function () { mem = null; try { localStorage.removeItem(LS_KEY); } catch (e) {} },
+    forget: function () {
+      mem = null; try { localStorage.removeItem(LS_KEY); } catch (e) {}
+      try { if (FM.aiAgent) FM.aiAgent.stop(); if (FM.ai && FM.ai.cancel) FM.ai.cancel(); } catch (e) {}
+    },
     masked: function () { if (!mem) return ''; var k = mem.trim(); return k.length <= 12 ? 'sk-ant-…' : (k.slice(0, 7) + '…' + k.slice(-4)); },
   };
 })(window.FM);

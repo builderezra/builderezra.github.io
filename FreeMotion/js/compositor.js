@@ -2375,7 +2375,12 @@ window.FM = window.FM || {};
       var bk = p.blink == null ? 0 : FM.evalProp(p.blink, t); if (!(bk > 0)) bk = 0; if (bk > 6) bk = 6;
       var hideCur = (p.hidecaret == null ? 1 : (Math.round(FM.evalProp(p.hidecaret, t)) | 0)) !== 0;
       var dark = false;
-      if (cur && bk > 0) { var blt = (info && info.localT != null) ? info.localT : t; dark = Math.floor(blt * bk * 2) % 2 !== 0; }
+      var bkAnim = FM.isAnimated(p.blink);
+      if (cur && (bkAnim || bk > 0)) {
+        var blt = (info && info.localT != null) ? info.localT : t;
+        var bkStep = bkAnim ? (blt > 0 ? FM.integrateCount(p.blink, t - blt, t, function (u) { var k = FM.evalProp(p.blink, u); return k > 0 ? (k < 6 ? k : 6) * 2 : 0; }) : 0) : Math.floor(blt * bk * 2);
+        dark = bkStep % 2 !== 0;
+      }
       var glyph = !cur ? '' : (cur === 1 ? '/' : (cur === 2 ? '_' : '▌'));
       if (dark) st.ghost = { at: dir === 1 ? 'start' : 'end', ch: glyph };
       var src = st.text, toks, keep;
@@ -2559,13 +2564,17 @@ window.FM = window.FM || {};
     var st = { text: String(baseText == null ? '' : baseText), letterSpacing: baseSpacing || 0,
                wordSpacing: 0, lineHeight: (layer && layer.lineHeight) || 1.15,
                curve: (layer && layer.textCurve) || 0 };
+    var own = layer && layer.looks ? lookStart(layer, st.text) : null;
+    if (own) st.text = own.text;
+    else if (layer && layer.caps) st.text = FM.textSaid(layer, st.text);
     var fx = layer && layer.effects;
     if (fx && fx.length) {
       var info = { localT: FM.fxLocalTime(layer, t), fps: (scene && scene.project && scene.project.fps) || 30 };
       var typed = typedNow(layer);
       for (var i = 0; i < fx.length; i++) { var e = fx[i]; if (e.enabled === false) continue; var fn = TEXT_FX[e.type]; if (!fn || (typed && (e.type === 'textprogress' || e.type === 'textrandomizer'))) continue;
-        var g0 = st.ghost, s0 = st.text, L0 = st.layout;
+        var g0 = st.ghost, s0 = st.text, L0 = st.layout, o0 = st.odometer;
         fn(st, e.params || {}, t, info);
+        if (own && st.text !== s0) lookAfter(own, s0, st, e.type, function (T) { fn(T, e.params || {}, t, info); }, st.odometer && st.odometer !== o0);
         if (g0 && st.ghost === g0 && st.text !== s0 && (g0.at === 'end' ? st.text.slice(-1) : st.text.charAt(0)) !== g0.ch) delete st.ghost;
         if (L0 && st.layout === L0 && st.text !== s0) delete st.layout; }
       var lay = st.layout;
@@ -2583,6 +2592,7 @@ window.FM = window.FM || {};
         }
       }
     }
+    if (own) lookOn(st, own);
     return st;
   };
   function wnoise(u) { return Math.sin(u * 6.283) * 0.5 + Math.sin(u * 14.77 + 1.3) * 0.3 + Math.sin(u * 28.6 + 2.7) * 0.2; }
@@ -2623,6 +2633,7 @@ window.FM = window.FM || {};
     return { byId: byId, at: at };
   }
   FM._frameIndex = frameIndex;
+  FM._frameLayer = (scene, id) => frameLayer(scene, id); FM._sceneDrawn = () => (_frameIdx && _frameIdx.scene) || null;
   function frameLayer(scene, id) {
     const x = _frameIdx;
     if (!x || !scene || x.layers !== scene.layers) return undefined;
@@ -2634,21 +2645,24 @@ window.FM = window.FM || {};
   }
   function applyParentChain(ctx, layer, t, scene) {
     if (!layer.parent || !scene) return 0;
-    const chain = [];
+    const chain = [], when = [];
     const seen = new Set([layer.id]);
-    let pid = layer.parent;
+    let pid = layer.parent, kid = layer, tt = t;
     while (pid && !seen.has(pid)) {
       seen.add(pid);
       const hit = frameLayer(scene, pid);
-      const pl = (hit && !hit.splitOf) ? hit : FM.clipAt(scene, pid, t);
+      let pl = (hit && !hit.splitOf) ? hit : FM.clipAt(scene, pid, tt);
       if (!pl) break;
-      chain.push(pl);
-      pid = pl.parent;
+      const own = pl.type === 'null' && FM.lead, d = own && pl.late ? FM.lead.late(pl, kid, scene) : 0;
+      if (d) { tt -= d; if (pl.splitOf) pl = FM.clipAt(scene, pid, tt) || pl; }
+      kid = pl; pid = pl.parent;
+      chain.push(own && pl.held ? FM.lead.seen(pl) : pl); when.push(tt);
     }
+    if (_camParallax && _camParallax.far) _camParallax.far(ctx, chain.length ? chain[chain.length - 1] : layer, t);
     const from = linkDriven(ctx, layer, chain, t) ? sixOf(ctx) : null, back = from && plBack(from);
     let accumRot = 0;
     for (let i = chain.length - 1; i >= 0; i--) {
-      const pl = chain[i], ptr = pl.transform;
+      const pl = chain[i], ptr = pl.transform, t = when[i];
       const bv = FM.behaviorValue;
       let px = bv ? bv(pl, 'x', FM.evalProp(ptr.x, t), t) : FM.evalProp(ptr.x, t);
       let py = bv ? bv(pl, 'y', FM.evalProp(ptr.y, t), t) : FM.evalProp(ptr.y, t);
@@ -2732,9 +2746,325 @@ window.FM = window.FM || {};
   function hexToRGB(h) { h = String(h || '#000000').replace('#', ''); if (!/^(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(h)) h = cssHex1175(/^[0-9a-f]{4}$/i.test(h) ? '#' + h : h, 0, '#000000').slice(1); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0]; }
   function textFillAlpha(layer) { const v = layer.fillOpacity; return (v == null || !isFinite(v)) ? 1 : clamp01(v); }
   function fillTextA(ctx, str, x, y, fa) {
-    if (!(fa < 1)) { ctx.fillText(str, x, y); return; }
+    if (!(fa < 1)) { fillInk(ctx, str, x, y); return; }
     const a = ctx.globalAlpha;
-    ctx.globalAlpha = a * fa; ctx.fillText(str, x, y); ctx.globalAlpha = a;
+    ctx.globalAlpha = a * fa; fillInk(ctx, str, x, y); ctx.globalAlpha = a;
+  }
+  let _under = null;
+  FM.textSaid = function (layer, s) { return layer && layer.caps ? String(s == null ? '' : s).toUpperCase() : s; };
+  FM.setTextCurve = function (layer, v) {
+    if (layer.curveLines == null && !(Math.abs(layer.textCurve || 0) > 0.5) && Math.abs(v) > 0.5 && FM.fullEditor && FM.fullEditor()) layer.curveLines = true;
+    layer.textCurve = v;
+  };
+  const LOOK_KEYS = ['bold', 'italic', 'underline', 'caps', 'color', 'size'], CODE0 = 0xE000, CODE_N = 6144, CODED = /[\uE000-\uF7FF]/, FILL = '\u034F';
+  const lookKey = r => LOOK_KEYS.map(k => (r[k] == null ? '' : r[k])).join('|');
+  const _looksBy = new Map(), _movedLooks = new WeakMap();
+  function lookOf(r) {
+    const key = lookKey(r), flag = v => (v == null ? null : !!v);
+    let L = _looksBy.get(key);
+    if (!L) {
+      L = { key: key, bold: flag(r.bold), italic: flag(r.italic), underline: flag(r.underline), caps: flag(r.caps), color: typeof r.color === 'string' && r.color ? r.color : null, size: isFinite(+r.size) && +r.size > 0 ? Math.max(10, Math.min(500, +r.size)) / 100 : 1 };
+      if (_looksBy.size > 2000) _looksBy.clear();
+      _looksBy.set(key, L);
+    }
+    return L;
+  }
+  function shiftLooks(was, now, at) {
+    const most = Math.min(was.length, now.length);
+    let p = 0, q = 0;
+    while (p < most && was[p] === now[p]) p++;
+    while (q < most - p && was[was.length - 1 - q] === now[now.length - 1 - q]) q++;
+    const pe = was.length - q, ins = now.slice(p, now.length - q), d = now.length - was.length, out = [];
+    at.forEach((r, i) => {
+      let a = r.a, b = r.b, pre = 0;
+      const n = Object.assign({}, r);
+      delete n.pre;
+      if (p === pe && p === a) {
+        const own = i && at[i - 1].b === a ? '' : /\S*$/.exec(ins)[0];
+        a += ins.length - own.length; b += ins.length; pre = own.length;
+      } else if (p === pe && p === b) b += /^\S*/.exec(ins)[0].length;
+      else if (b <= p) { } else if (a >= pe) { a += d; b += d; }
+      else if (a <= p && pe <= b) {
+        b += d;
+        if (r.pre && pe <= a + r.pre) { const end = a + r.pre + d; if (/\s/.test(ins)) a = p + ins.search(/\S*$/); pre = Math.max(0, end - a); }
+      } else if (p <= a && b <= pe) return;
+      else if (a < p) b = p;
+      else { a = p + ins.length; b += d; }
+      if (!(b > a)) return;
+      n.a = a; n.b = b;
+      if (pre) n.pre = pre;
+      out.push(n);
+    });
+    return out;
+  }
+  FM._shiftLooks = shiftLooks;
+  FM.wordLooks = function (layer, s) {
+    const L = layer && layer.looks;
+    if (!L || layer.type !== 'text' || !Array.isArray(L.at) || (layer.captions && layer.captions.length)) return null;
+    const text = String(layer.text == null ? '' : layer.text);
+    if (s != null && s !== text) return null;
+    let at = L.at;
+    if (typeof L.of === 'string' && L.of !== text) {
+      let m = _movedLooks.get(L);
+      if (!m || m.text !== text) { m = { text: text, at: shiftLooks(L.of, text, at) }; _movedLooks.set(L, m); }
+      at = m.at;
+    }
+    return at.length ? at : null;
+  };
+  FM.keepLooks = function (layer) {
+    if (!layer || !layer.looks || (layer.captions && layer.captions.length)) return;
+    const at = FM.wordLooks(layer);
+    if (!at) delete layer.looks; else if (layer.looks.of !== layer.text) layer.looks = { of: String(layer.text || ''), at: at };
+  };
+  FM.setLook = function (layer, a, b, key, value) {
+    const text = String(layer.text || ''), own = [], at = [];
+    (FM.wordLooks(layer) || []).forEach(r => { for (let i = Math.max(0, r.a); i < Math.min(text.length, r.b); i++) own[i] = r; });
+    for (let i = Math.max(0, a); i < Math.min(text.length, b); i++) {
+      const n = {};
+      if (key) { LOOK_KEYS.forEach(k => { if (own[i] && own[i][k] != null) n[k] = own[i][k]; }); if (value == null) delete n[key]; else n[key] = value; }
+      own[i] = Object.keys(n).length ? n : null;
+    }
+    for (let i = 0; i < text.length; i++) {
+      if (!own[i]) continue;
+      const last = at[at.length - 1], n = {};
+      if (last && last.b === i && lookKey(last) === lookKey(own[i])) { last.b++; continue; }
+      LOOK_KEYS.forEach(k => { if (own[i][k] != null) n[k] = own[i][k]; });
+      at.push(Object.assign({ a: i, b: i + 1 }, n));
+    }
+    if (at.length) layer.looks = { of: text, at: at }; else delete layer.looks;
+  };
+  FM.lookAt = function (layer, a, b, key, whole) {
+    const text = String(layer.text || ''), R = FM.wordLooks(layer) || [];
+    let v, first = true;
+    for (let i = Math.max(0, a); i < Math.min(text.length, b); i++) {
+      if (/\s/.test(text[i])) continue;
+      const r = R.find(x => i >= x.a && i < x.b), w = r && r[key] != null ? r[key] : whole;
+      if (first) { v = w; first = false; } else if (v !== w) return undefined;
+    }
+    return first ? whole : v;
+  };
+  const _codes = [], _codeOf = new Map(), CODE_HALF = CODE_N / 2;
+  let _codeHalf = 0, _codeUsed = 0;
+  function lookCode(ch, look) {
+    const key = look.key + '\u001f' + ch;
+    let i = _codeOf.get(key);
+    if (i === undefined || (i < CODE_HALF) !== !_codeHalf) {
+      if (_codeUsed === CODE_HALF) {
+        _codeHalf ^= 1; _codeUsed = 0;
+        for (let k = _codeHalf * CODE_HALF, n = 0; n < CODE_HALF; n++, k++) { if (_codes[k] && _codeOf.get(_codes[k].key) === k) _codeOf.delete(_codes[k].key); _codes[k] = null; }
+        FM.fontGen = (FM.fontGen || 0) + 1;
+      }
+      i = _codeHalf * CODE_HALF + _codeUsed++;
+      _codes[i] = { key: key, ch: ch, look: look }; _codeOf.set(key, i);
+    }
+    return String.fromCharCode(CODE0 + i);
+  }
+  const lookCoded = s => _codes[s.charCodeAt(0) - CODE0] || null;
+  function lookPlain(s) {
+    if (!CODED.test(s)) return s;
+    let out = '';
+    for (let i = 0; i < s.length; i++) { const e = lookCoded(s[i]); if (!e) { out += s[i]; continue; } out += e.ch; while (s[i + 1] === FILL) i++; }
+    return out;
+  }
+  const NO_LOOK = lookOf({});
+  function lookStart(layer, s) {
+    const R = FM.wordLooks(layer, s);
+    if (!R) return null;
+    const own = { list: [null], at: new Array(s.length).fill(0), text: s };
+    R.forEach(r => { own.list.push(lookOf(r)); own.at.fill(own.list.length - 1, Math.max(0, r.a), Math.max(0, r.b)); });
+    if (layer.caps || R.some(r => r.caps)) {
+      const at = own.at;
+      let k = 0;
+      own.at = []; own.text = '';
+      graphemes(s).forEach(g => {
+        const L = own.list[at[k]], u = (L && L.caps != null ? L.caps : layer.caps) ? g.toUpperCase() : g;
+        for (let i = 0; i < u.length; i++) own.at.push(at[k]);
+        own.text += u; k += g.length;
+      });
+    }
+    return own;
+  }
+  function lookAfter(own, was, st, type, run, wheel) {
+    const now = st.text, at = own.at;
+    if (/^text(reverse|repeat|pad|progress)$/.test(type)) {
+      let tags = '', k = 0;
+      graphemes(was).forEach(g => { for (let i = 0; i < g.length; i++) tags += /\s/.test(g[0]) ? g[i] : i ? FILL : String.fromCharCode(CODE0 + at[k]); k += g.length; });
+      const T = { text: tags, letterSpacing: 0, wordSpacing: 0, lineHeight: 1, curve: 0 };
+      run(T);
+      if (T.text.length === now.length) {
+        let last = 0;
+        own.at = Array.from(T.text, c => (last = c === FILL ? last : /[\uE000-\uF8FF]/.test(c) ? c.charCodeAt(0) - CODE0 : 0));
+        return;
+      }
+    }
+    if (now.length === was.length) return;
+    const most = Math.min(was.length, now.length);
+    let p = 0, q = 0;
+    while (p < most && was[p] === now[p]) p++;
+    while (q < most - p && was[was.length - 1 - q] === now[now.length - 1 - q]) q++;
+    const mid = at.slice(p, was.length - q), one = !wheel && mid.length && mid.every(v => v === mid[0]) ? mid[0] : 0;
+    own.at = at.slice(0, p).concat(new Array(now.length - p - q).fill(one), q ? at.slice(was.length - q) : []);
+  }
+  function lookCodes(s, own) {
+    if (own.at.length !== s.length || !(CODED.test(s) || own.at.some(v => v))) return s;
+    let out = '', k = 0;
+    graphemes(s).forEach(g => {
+      const L = own.list[own.at[k]];
+      out += /^\s/.test(g) || !(L || CODED.test(g)) ? g : lookCode(g, L || NO_LOOK) + FILL.repeat(g.length - 1);
+      k += g.length;
+    });
+    return out;
+  }
+  function lookOn(st, own) {
+    const was = st.text, od = st.odometer;
+    st.text = lookCodes(was, own);
+    if (st.layout && typeof st.layout.text === 'string') st.layout = { text: lookCodes(st.layout.text, own), hide: st.layout.hide };
+    if (od && od.text === was) st.odometer = Object.assign({}, od, { text: st.text }, typeof od.plain === 'string' ? { plain: lookCodes(od.plain, own) } : {});
+  }
+  function lookSaid(layer, s) {
+    const own = layer.looks ? lookStart(layer, s) : null;
+    return own ? lookCodes(own.text, own) : FM.textSaid(layer, s);
+  }
+  function lookTall(line) {
+    if (!CODED.test(line)) return 1;
+    let a = 0;
+    for (let i = 0; i < line.length; i++) { const e = lookCoded(line[i]); if (e) a = Math.max(a, e.look.size); else if (line[i] !== FILL && /\S/.test(line[i])) a = Math.max(a, 1); }
+    return a || 1;
+  }
+  const lookUp = a => 0.85 * (a - 1), lookDown = a => 0.15 * (a - 1);
+  function lookPitch(lines) {
+    let k = 1;
+    if (lines.length > 1 && lines.some(l => CODED.test(l))) lines.slice(1).reduce((a, l) => { const b = lookTall(l); k = Math.max(k, (a + b) / 2); return b; }, lookTall(lines[0]));
+    return k;
+  }
+  const _dressed = new WeakMap(), _runMemo = new Map(), DRESS = ['measureText', 'fillText', 'strokeText'];
+  let _litInk = null;
+  function bare(ctx, k) { const w = _dressed.get(ctx); return (w && w.had[k]) || Object.getPrototypeOf(ctx)[k]; }
+  function dress(ctx, on) {
+    const w = _dressed.get(ctx);
+    if (w && !(on && ctx.fillText === w.mine.fillText)) { DRESS.forEach(k => { if (ctx[k] !== w.mine[k]) return; if (w.had[k]) ctx[k] = w.had[k]; else delete ctx[k]; }); _dressed.delete(ctx); }
+    if (!on || _dressed.has(ctx)) return;
+    const had = {}, mine = {
+      measureText: s => (CODED.test(s) ? lookMeasure(ctx, String(s)) : bare(ctx, 'measureText').call(ctx, s)),
+      fillText: (s, x, y) => { if (CODED.test(s)) lookPaint(ctx, 'fillText', String(s), x, y); else bare(ctx, 'fillText').call(ctx, s, x, y); },
+      strokeText: (s, x, y) => { if (CODED.test(s)) lookPaint(ctx, 'strokeText', String(s), x, y); else bare(ctx, 'strokeText').call(ctx, s, x, y); }
+    };
+    DRESS.forEach(k => { if (Object.prototype.hasOwnProperty.call(ctx, k)) had[k] = ctx[k]; ctx[k] = mine[k]; });
+    _dressed.set(ctx, { had: had, mine: mine });
+  }
+  const fontPx = font => parseFloat((/([\d.]+)px/.exec(font) || [])[1]) || 96;
+  function lookFont(font, L) {
+    const m = /([\d.]+)px/.exec(font);
+    if (!m || !L) return font;
+    const head = font.slice(0, m.index), it = L.italic != null ? L.italic : /italic|oblique/.test(head), bo = L.bold != null ? L.bold : /bold|[6-9]00/.test(head);
+    return (it ? 'italic ' : '') + (bo ? '700 ' : '') + (+m[1] * L.size) + 'px' + font.slice(m.index + m[0].length);
+  }
+  function lookMid(ctx, measure) {
+    const was = ctx.textBaseline;
+    ctx.textBaseline = 'alphabetic'; const a = measure.call(ctx, 'x').fontBoundingBoxAscent;
+    ctx.textBaseline = 'middle'; const b = measure.call(ctx, 'x').fontBoundingBoxAscent;
+    ctx.textBaseline = was;
+    return isFinite(a - b) ? a - b : 0.35 * fontPx(ctx.font);
+  }
+  function lookRuns(ctx, s) {
+    const font = ctx.font, key = [font, spacingOn(ctx), spacingOn(ctx, true), ctx.textBaseline, FM.fontGen || 0, s].join('\u001f');
+    let R = _runMemo.get(key);
+    if (R) return R;
+    const at = [];
+    for (let i = 0; i < s.length; i++) {
+      const e = lookCoded(s[i]);
+      if (!e) { at.push({ s: s[i], look: null, lv: 0 }); continue; }
+      at.push({ s: e.ch, look: e.look, lv: 0 });
+      while (s[i + 1] === FILL) i++;
+    }
+    for (let i = 1; i < at.length; i++) {
+      if (at[i].look || !at[i - 1].look || !/\s/.test(at[i].s)) continue;
+      let j = i;
+      while (j < at.length && !at[j].look && /\s/.test(at[j].s)) j++;
+      if (j < at.length && at[j].look === at[i - 1].look) for (let k = i; k < j; k++) at[k].look = at[j].look;
+      i = j;
+    }
+    const said = at.map(c => c.s).join('');
+    if (BIDI_RTL.test(said)) {
+      const gs = graphemes(said), lv = bidiLevels(gs), by = [];
+      gs.forEach((g, i) => { for (let k = 0; k < g.length; k++) by.push(lv[i]); });
+      let o = 0;
+      at.forEach(c => { c.lv = by[o] || 0; o += c.s.length; });
+    }
+    const runs = [];
+    at.forEach(c => { const r = runs[runs.length - 1]; if (r && r.look === c.look && r.lv === c.lv) r.s += c.s; else runs.push({ s: c.s, look: c.look, lv: c.lv, rtl: !!(c.lv & 1) }); });
+    const measure = bare(ctx, 'measureText'), al = ctx.textAlign, dir = ctx.direction, low = ctx.textBaseline === 'middle';
+    let x = 0, known = true;
+    ctx.textAlign = 'left';
+    const mid = low ? lookMid(ctx, measure) : 0;
+    runs.forEach(r => {
+      r.font = lookFont(font, r.look);
+      ctx.font = r.font; ctx.direction = r.rtl ? 'rtl' : 'ltr';
+      r.m = measure.call(ctx, r.s); r.w = r.m.width; r.up = low ? mid - lookMid(ctx, measure) : 0;
+      try { if (document.fonts && document.fonts.check && !document.fonts.check(r.font, r.s)) known = false; } catch (e) {}
+    });
+    ctx.font = font; ctx.textAlign = al; if (dir) ctx.direction = dir;
+    const seen = bidiOrder(runs.map(r => r.lv)).map(i => runs[i]);
+    seen.forEach(r => { r.x = x; x += r.w; });
+    R = { runs: seen, w: x };
+    if (known) { if (_runMemo.size > 800) _runMemo.clear(); _runMemo.set(key, R); }
+    return R;
+  }
+  const lookLeft = (ctx, w) => { const al = ctx.textAlign; return al === 'center' ? w / 2 : al === 'right' || al === 'end' ? w : 0; };
+  function lookMeasure(ctx, s) {
+    const R = lookRuns(ctx, s), left = lookLeft(ctx, R.w), most = f => R.runs.reduce((n, r) => { const v = f(r); return isFinite(v) && v > n ? v : n; }, -Infinity);
+    return { width: R.w, actualBoundingBoxLeft: most(r => left - r.x + r.m.actualBoundingBoxLeft), actualBoundingBoxRight: most(r => r.x - left + r.m.actualBoundingBoxRight),
+      actualBoundingBoxAscent: most(r => r.m.actualBoundingBoxAscent - r.up), actualBoundingBoxDescent: most(r => r.m.actualBoundingBoxDescent + r.up),
+      fontBoundingBoxAscent: most(r => r.m.fontBoundingBoxAscent - r.up), fontBoundingBoxDescent: most(r => r.m.fontBoundingBoxDescent + r.up) };
+  }
+  function lookPaint(ctx, how, s, x, y) {
+    const R = lookRuns(ctx, s), font = ctx.font, al = ctx.textAlign, dir = ctx.direction, ink = ctx.fillStyle, x0 = x - lookLeft(ctx, R.w), draw = bare(ctx, how), own = how === 'fillText' && !(_litInk && ink === _litInk);
+    ctx.textAlign = 'left';
+    R.runs.forEach(r => {
+      if (!/\S/.test(r.s)) return;
+      ctx.font = r.font; if (dir) ctx.direction = r.rtl ? 'rtl' : 'ltr';
+      if (own && r.look && r.look.color) ctx.fillStyle = r.look.color;
+      draw.call(ctx, r.s, x0 + r.x, y + r.up);
+      if (own) ctx.fillStyle = ink;
+    });
+    ctx.font = font; ctx.textAlign = al; if (dir) ctx.direction = dir;
+  }
+  function underFor(layer, whole) { return layer.underline || (layer.looks && (FM.wordLooks(layer) || []).some(r => r.underline)) ? { fs: layer.fontSize || 96, whole: whole, all: !!layer.underline } : null; }
+  function underAt(ctx, s, x, y) {
+    const w = ctx.measureText(s).width, al = ctx.textAlign, more = _under.whole ? 0 : _under.fs * 0.012;
+    const x0 = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
+    if (!CODED.test(s)) return _under.all === false ? [] : [{ x: x0 - more, y: y + _under.fs * 0.4, w: w + 2 * more, h: Math.max(1, _under.fs * 0.065) }];
+    const bars = [];
+    lookRuns(ctx, s).runs.forEach(r => {
+      const L = r.look, a = L ? L.size : 1, col = (L && L.color) || null, last = bars[bars.length - 1];
+      if (!(L && L.underline != null ? L.underline : _under.all)) return;
+      if (last && last.a === a && last.col === col && Math.abs(last.to - r.x) < 0.01) { last.w += r.w; last.to += r.w; return; }
+      bars.push({ x: x0 + r.x - more, y: y + r.up + _under.fs * a * 0.4, w: r.w + 2 * more, h: Math.max(1, _under.fs * a * 0.065), a: a, col: col, to: r.x + r.w });
+    });
+    return bars;
+  }
+  function fillInk(ctx, s, x, y) {
+    const cast = ctx.shadowBlur || ctx.shadowOffsetX || ctx.shadowOffsetY || (ctx.filter && ctx.filter !== 'none'), many = cast && CODED.test(s) && lookRuns(ctx, s).runs.length > 1;
+    if (!_under && !many) { ctx.fillText(s, x, y); return; }
+    const bars = _under ? underAt(ctx, s, x, y) : [], fs = (_under ? _under.fs : fontPx(ctx.font)) * Math.max(1, lookTall(s)), W = ctx.measureText(s).width, X = x - lookLeft(ctx, W);
+    const at = (ctx.globalAlpha < 1 || cast)
+      ? inkPlates(ctx, [X - fs / 2, X + W + fs / 2], [y - fs * 1.25, y + fs * 1.25]) : null;
+    if (at && !at.plate) return;
+    const P = at ? at.plate(3) : ctx;
+    P.fillText(s, x, y);
+    const ink = P.fillStyle, lit = _litInk && ink === _litInk;
+    bars.forEach(r => { if (r.col && !lit) P.fillStyle = r.col; P.fillRect(r.x, r.y, r.w, r.h); P.fillStyle = ink; });
+    if (at) at.lay(P);
+  }
+  function edgeUnder(ctx, s, x, y) {
+    const bars = underAt(ctx, s, x, y);
+    if (_under.whole) { bars.forEach(r => ctx.strokeRect(r.x, r.y, r.w, r.h)); return; }
+    ctx.beginPath();
+    bars.forEach(r => {
+      ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + r.w, r.y);
+      ctx.moveTo(r.x, r.y + r.h); ctx.lineTo(r.x + r.w, r.y + r.h);
+    });
+    ctx.stroke();
   }
   const _inkP = [];
   function inkPlate(k, w, h) {
@@ -2765,6 +3095,7 @@ window.FM = window.FM || {};
     if (!(W > 0 && H > 0)) return {};
     const plate = k => {
       const g = inkPlate(k, W, H);
+      dress(g, _dressed.has(ctx));
       g.setTransform(M.a, M.b, M.c, M.d, M.e - x0, M.f - y0);
       g.font = ctx.font; g.textAlign = ctx.textAlign; g.textBaseline = ctx.textBaseline; g.fillStyle = ctx.fillStyle;
       if ('letterSpacing' in ctx) g.letterSpacing = spacingOn(ctx);
@@ -2790,27 +3121,32 @@ window.FM = window.FM || {};
     const P = at.plate(0);
     if (past) {
       edge(P);
-      P.globalCompositeOperation = 'destination-out'; P.fillStyle = '#000000'; P.fillText(s, x, y);
-      P.globalCompositeOperation = 'lighter'; P.globalAlpha = fa; P.fillStyle = ctx.fillStyle; P.fillText(s, x, y);
+      P.globalCompositeOperation = 'destination-out'; P.fillStyle = '#000000'; fillInk(P, s, x, y);
+      P.globalCompositeOperation = 'lighter'; P.globalAlpha = fa; P.fillStyle = ctx.fillStyle; fillInk(P, s, x, y);
     } else if (!(fa < 1) && typeof ctx.fillStyle === 'string' && ctx.fillStyle.charAt(0) === '#') {
-      P.fillText(s, x, y);
+      fillInk(P, s, x, y);
       P.globalCompositeOperation = 'source-atop'; edge(P);
     } else {
-      P.globalAlpha = fa; P.fillText(s, x, y); P.globalAlpha = 1;
+      P.globalAlpha = fa; fillInk(P, s, x, y); P.globalAlpha = 1;
       P.globalCompositeOperation = 'destination-out'; edge(P);
       const Q = at.plate(1);
       edge(Q);
-      Q.globalCompositeOperation = 'destination-in'; Q.fillStyle = '#000000'; Q.fillText(s, x, y);
+      Q.globalCompositeOperation = 'destination-in'; Q.fillStyle = '#000000'; if (_under || CODED.test(s)) inkKeep(at, Q, s, x, y); else Q.fillText(s, x, y);
       P.setTransform(1, 0, 0, 1, 0, 0); P.globalCompositeOperation = 'lighter'; P.drawImage(Q.canvas, 0, 0, at.W, at.H, 0, 0, at.W, at.H);
     }
     at.lay(P);
     return true;
   }
+  function inkKeep(at, Q, s, x, y) {
+    const K = at.plate(4);
+    K.fillStyle = '#000000'; fillInk(K, s, x, y);
+    Q.save(); Q.setTransform(1, 0, 0, 1, 0, 0); Q.drawImage(K.canvas, 0, 0, at.W, at.H, 0, 0, at.W, at.H); Q.restore();
+  }
   function inkText(ctx, s, x, y, fa, on, w, pos, col) {
-    const edge = c => { c.lineJoin = 'round'; c.miterLimit = 2; c.lineWidth = pos === 'center' ? w : w * 2; c.strokeStyle = col; c.strokeText(s, x, y); };
+    const edge = c => { c.lineJoin = 'round'; c.miterLimit = 2; c.lineWidth = pos === 'center' ? w : w * 2; c.strokeStyle = col; c.strokeText(s, x, y); if (_under) edgeUnder(c, s, x, y); };
     if (_inkRound) {
       if (_inkRound === 1) { if (ctx.globalAlpha < 1) inkInside(ctx, s, x, y, 0, edge, pos === 'center' ? w / 2 : w); else { ctx.save(); edge(ctx); ctx.restore(); } }
-      else if (_inkRound === 2) { ctx.save(); ctx.fillStyle = '#000000'; ctx.fillText(s, x, y); ctx.restore(); }
+      else if (_inkRound === 2) { ctx.save(); ctx.fillStyle = '#000000'; fillInk(ctx, s, x, y); ctx.restore(); }
       else fillTextA(ctx, s, x, y, fa);
       return;
     }
@@ -2843,6 +3179,7 @@ window.FM = window.FM || {};
     if (layer.type === 'text') return clear(layer.color);
     return mode === 'none' || (mode === 'media' ? !/^data:image\/jpe?g/i.test(layer.fillImage || '') : clear(layer.fill));
   }
+  const capTexts = layer => [].concat.apply([], layer.captions.map(c => (c && layer.capWords ? FM.capParts(layer, c).map(p => p.text || '') : [(c && c.text) || ''])));
   function typedNow(layer) {
     const q = FM._typingCue;
     return !!q && !!layer && ((q.type === 'text' && q.id === layer.id) || (Array.isArray(layer.captions) && layer.captions.indexOf(q) >= 0));
@@ -2861,6 +3198,12 @@ window.FM = window.FM || {};
     const k = ghost.at === 'start' ? 0 : chars.length - 1;
     return chars[k] === ghost.ch ? k : -1;
   }
+  function lookApart(layer, te, lines) {
+    if (!layer || !layer.looks || !te) return lines;
+    if (te.lineHeight0 == null) te.lineHeight0 = te.lineHeight || 1.15;
+    te.lineHeight = te.lineHeight0 * lookPitch(lines);
+    return lines;
+  }
   function textPlanLines(ctx, layer, te) {
     const lay = te && te.layout, P = te ? te.text : '';
     if (lay && typeof lay.text === 'string' && typeof P === 'string' && lay.text.length === P.length) {
@@ -2877,9 +3220,9 @@ window.FM = window.FM || {};
         plan.push({ p: p, h: h });
         any = true;
       }
-      if (ok) return { lines: lines, plan: any ? plan : null };
+      if (ok) return { lines: lookApart(layer, te, lines), plan: any ? plan : null };
     }
-    return { lines: FM.textLines(ctx, layer, P), plan: null };
+    return { lines: lookApart(layer, te, FM.textLines(ctx, layer, P)), plan: null };
   }
   function planRuns(ctx, lay, pl, al) {
     const out = [], p = pl.p, h = pl.h;
@@ -2962,10 +3305,11 @@ window.FM = window.FM || {};
     live.sort((a, b) => (a.c.start - b.c.start) || (a.i - b.i));
     const own = [];
     live.forEach(o => {
-      const sp = (FM.captions && FM.captions.animSpan) ? FM.captions.animSpan(o.c, layer.duration) : { from: Math.max(0, o.c.start), to: Math.min(layer.duration, o.c.end) };
+      const c = FM.capPart(layer, o.c, lt);
+      const sp = (FM.captions && FM.captions.animSpan) ? FM.captions.animSpan(c, layer.duration) : { from: Math.max(0, c.start), to: Math.min(layer.duration, c.end) };
       const held = FM._typingCue && o.c === FM._typingCue;
       const ck = held ? { t0: t - 1e4, t1: t + 1e4, n: 0 } : { t0: layer.start + sp.from, t1: layer.start + sp.to, n: 0 };
-      String(o.c.text).split('\n').forEach(() => own.push(ck));
+      String(c.text).split('\n').forEach(() => own.push(ck));
     });
     const para = lines.para;
     return lines.map((ln, li) => own[Math.max(0, Math.min(own.length - 1, para ? para[li] : li))]);
@@ -2983,7 +3327,9 @@ window.FM = window.FM || {};
   FM._graphemes = graphemes;
   FM._graphemesFallback = function (s) { return String(s == null ? '' : s).match(GRAPHEME_RE) || []; };
   const BIDI_RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u200F\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+  const rtl = s => BIDI_RTL.test(lookPlain(s));
   function bidiType(g) {
+    if (CODED.test(g)) g = lookPlain(g);
     const c = g.codePointAt(0);
     if (c === undefined) return 'ON';
     if (c >= 0x30 && c <= 0x39) return 'EN';
@@ -3054,7 +3400,7 @@ window.FM = window.FM || {};
     return ord;
   }
   function bidiUnitXs(line, units, widths, x0) {
-    if (units.length < 2 || !BIDI_RTL.test(line)) return null;
+    if (units.length < 2 || !rtl(line)) return null;
     const gs = graphemes(line), lv = bidiLevels(gs), at = new Uint8Array(line.length), strong = new Uint8Array(line.length);
     let off = 0;
     gs.forEach((g, i) => {
@@ -3082,7 +3428,7 @@ window.FM = window.FM || {};
     return xs;
   }
   function bidiGlyphOrder(line, gs) {
-    if (gs.length < 2 || !BIDI_RTL.test(line)) return null;
+    if (gs.length < 2 || !rtl(line)) return null;
     const ord = bidiOrder(bidiLevels(gs));
     return ord.every((k, i) => k === i) ? null : ord;
   }
@@ -3092,15 +3438,16 @@ window.FM = window.FM || {};
     return m;
   })();
   function bidiMirrors(line, gs) {
-    if (!gs.some(g => BIDI_MIRROR[g]) || !BIDI_RTL.test(line)) return null;
+    const other = g => { const e = CODED.test(g) && lookCoded(g); return e ? BIDI_MIRROR[e.ch] && lookCode(BIDI_MIRROR[e.ch], e.look) : BIDI_MIRROR[g]; };
+    if (!gs.some(g => other(g)) || !rtl(line)) return null;
     const lv = bidiLevels(gs), m = [];
     let any = false;
-    gs.forEach((g, i) => { if ((lv[i] & 1) && BIDI_MIRROR[g]) { m[i] = BIDI_MIRROR[g]; any = true; } });
+    gs.forEach((g, i) => { if ((lv[i] & 1) && other(g)) { m[i] = other(g); any = true; } });
     return any ? m : null;
   }
   FM._bidiMirrors = bidiMirrors;
   function bidiSpanFn(ctx, s, x0) {
-    if (!BIDI_RTL.test(s)) return null;
+    if (!rtl(s)) return null;
     const gs = graphemes(s), lv = bidiLevels(gs), runs = [];
     let off = 0;
     gs.forEach((g, i) => {
@@ -3139,7 +3486,7 @@ window.FM = window.FM || {};
     const wide = s => ctx.measureText(s).width + (wsp ? wsp * (s.split(' ').length - 1) : 0);
     const units = animUnits(line, unit), widths = units.map(wide);
     let xs = null, W = widths.reduce((a, b) => a + b, 0);
-    if (unit !== 'line' && units.length > 1 && !BIDI_RTL.test(line)) {
+    if (unit !== 'line' && units.length > 1 && !rtl(line)) {
       let s = '';
       xs = [];
       units.forEach((u, i) => { s += u; xs.push(!i ? 0 : i < 240 ? wide(s) - widths[i] : xs[i - 1] + wide(units[i - 1] + u) - widths[i]); });
@@ -3154,11 +3501,137 @@ window.FM = window.FM || {};
   FM.typeTime = function (layer) {
     const an = (layer && layer.textAnim) || {};
     if (an.typeIn != null && an.typeIn >= 0) return an.typeIn;
-    const unit = an.unit || 'char', gap = an.stagger != null ? an.stagger : 0.04, caps = layer && Array.isArray(layer.captions) && layer.captions.length ? layer.captions.map(c => (c && c.text) || '') : [(layer && layer.text) || ''];
+    const unit = an.unit || 'char', gap = an.stagger != null ? an.stagger : 0.04, caps = layer && Array.isArray(layer.captions) && layer.captions.length ? capTexts(layer) : [(layer && layer.text) || ''];
     return Math.max(0, Math.max.apply(null, caps.map(s => String(s).split('\n').reduce((k, l) => k + animUnits(l, unit).length, 0))) - 1) * gap;
   };
+  FM.textLeaves = function (layer) { const an = layer && layer.textAnim, o = an && an.out; return !!(o && o.preset && o.preset !== 'none' && an.durOut > 0); };
+  const SOFT_AT = [[0, 0]].concat([0, 1, 2, 3, 4].map(k => [0.42 * Math.cos(k * 1.2566), 0.42 * Math.sin(k * 1.2566)]), [0, 1, 2, 3, 4, 5, 6, 7].map(k => [0.92 * Math.cos(k * 0.7854 + 0.4), 0.92 * Math.sin(k * 0.7854 + 0.4)]));
+  function wayPasses(A) {
+    if (A.half) return [{ x: -A.half, y: 0, cut: -1 }, { x: A.half, y: 0, cut: 1 }];
+    return A.soft > 0.5 ? SOFT_AT.map(q => ({ x: q[0] * A.soft, y: q[1] * A.soft, of: SOFT_AT.length })) : null;
+  }
+  function wayCut(ctx, A, q) {
+    if (A.rise) { ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 1e5 + A.rise - A.dy); ctx.clip(); }
+    if (!q) return;
+    if (q.cut) { ctx.translate(q.x, 0); ctx.beginPath(); ctx.rect(-1e5, q.cut < 0 ? -1e5 : 0, 2e5, 1e5); ctx.clip(); return; }
+    ctx.translate(q.x, q.y);
+    ctx.globalAlpha = 1 - Math.pow(1 - Math.min(0.985, ctx.globalAlpha), 1 / q.of);
+  }
+  function wayWrap(ctx, W, q) {
+    const A = W.A;
+    ctx.translate(W.x, W.y); if (W.a) ctx.rotate(W.a);
+    ctx.translate(A.dx, A.dy); if (A.rot) ctx.rotate(A.rot);
+    if (A.sc !== 1 || A.scx !== 1 || A.scy !== 1) ctx.scale(A.sc * A.scx, A.sc * A.scy);
+    ctx.globalAlpha *= Math.max(0, Math.min(1, A.alpha));
+    wayCut(ctx, A, q);
+    if (W.a) ctx.rotate(-W.a); ctx.translate(-W.x, -W.y);
+  }
+  function wayLay(ways, lay) {
+    let all = [[]];
+    ways.forEach(A => { const ps = wayPasses(A) || [null]; all = [].concat.apply([], all.map(a => ps.map(q => a.concat([q])))); });
+    all.forEach(lay);
+  }
+  FM.textBoxNow = function (layer) {
+    const b = (layer && layer.box) || {}, n = (v, d) => (v != null && isFinite(+v) ? Math.max(0, Math.min(100, +v)) : d);
+    return { color: typeof b.color === 'string' ? b.color : '#000000', opacity: n(b.opacity, 55), round: n(b.round, 2500 / 74), room: n(b.room, 40), all: b.all !== false };
+  };
+  function boxRow(line, x0, x1, y, ways) {
+    const row = { x0: x0, x1: x1, y: y, tall: lookTall(line), blank: !/\S/.test(line), q: 1, alpha: 1, ways: [], dx: 0, dy: 0 };
+    let share = 1, back = false;
+    ways.forEach((w, k) => {
+      const us = w[1], come = us.map(u => Math.min(1, 2 * (u.A.came == null ? u.A.alpha : u.A.came)));
+      if (!us.length) return;
+      const A = us[0].A, most = Math.max.apply(null, come);
+      row.alpha *= A.outA;
+      if (w[0] === 'line' && !A.rise) {
+        if (A.alpha < 1 || A.dx || A.dy || A.rot || A.sc !== 1 || A.scx !== 1 || A.scy !== 1 || A.soft || A.half) row.ways.push(us[0]);
+        if (k) { row.dx = A.dx; row.dy = A.dy; } else row.q = Math.min(row.q, most);
+        row.fade = Math.min(row.fade == null ? 1 : row.fade, Math.max(0, A.alpha));
+        return;
+      }
+      let all = 0, there = 0;
+      us.forEach((u, i) => { all += u.w; there += u.w * come[i]; });
+      share = Math.min(share, all > 0 ? there / all : most);
+      row.q = Math.min(row.q, most); row.alpha *= Math.min(1, 1.5 * most);
+      if (us.length > 1 && us[0].m > us[us.length - 1].m) back = true;
+    });
+    if (share < 1) { if (back) row.x0 = x1 - (x1 - x0) * share; else row.x1 = x0 + (x1 - x0) * share; }
+    return row;
+  }
+  function boxOutline(ctx, x0, x1, y0, y1, r, arc, along) {
+    r = Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2);
+    if (!arc) {
+      if (!(r > 0)) { ctx.rect(x0, y0, x1 - x0, y1 - y0); return; }
+      ctx.moveTo(x0 + r, y0); ctx.arcTo(x1, y0, x1, y1, r); ctx.arcTo(x1, y1, x0, y1, r); ctx.arcTo(x0, y1, x0, y0, r); ctx.arcTo(x0, y0, x1, y0, r); ctx.closePath();
+      return;
+    }
+    let first = true;
+    const to = (u, d) => {
+      const a = u / along, R = Math.max(1, arc.R - arc.sign * d), x = R * Math.sin(a), y = arc.R * arc.sign - arc.sign * R * Math.cos(a);
+      if (first) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      first = false;
+    };
+    const n = Math.max(1, Math.ceil((x1 - x0) / along / 0.05)), corner = (cx, cy, from) => { for (let i = 0; i <= (r > 0 ? 6 : 0); i++) { const a = (from + i / 6) * Math.PI / 2; to(cx + r * Math.cos(a), cy + r * Math.sin(a)); } };
+    const edge = (a, b, d) => { for (let i = 1; i < n; i++) to(a + (b - a) * i / n, d); };
+    corner(x0 + r, y0 + r, 2); edge(x0 + r, x1 - r, y0);
+    corner(x1 - r, y0 + r, 3); corner(x1 - r, y1 - r, 0); edge(x1 - r, x0 + r, y1);
+    corner(x0 + r, y1 - r, 1);
+    ctx.closePath();
+  }
+  function paintTextBox(ctx, layer, t, rows, arc) {
+    const B = FM.textBoxNow(layer), fs = layer.fontSize || 96, K = layer.stroke, kw = K && K.enabled ? Math.max(0, +FM.evalProp(K.width, t) || 0) : 0, ow = K && K.position === 'inside' ? 0 : K && K.position === 'center' ? kw / 2 : kw;
+    const px = fs * B.room / 100 + ow, hh = fs / 2 + fs * 0.6 * B.room / 100 + ow, round = hh * B.round / 100, lit = rows.filter(r => !r.blank);
+    if (!(B.opacity > 0) || !lit.length) return;
+    const on = y => (arc ? Math.max(1, arc.R - arc.sign * y) : 1);
+    let bars;
+    if (B.all && rows.length > 1) {
+      let last = lit[0].q;
+      rows.forEach(r => { if (r.blank) r.q = last; else last = r.q; });
+      const s = lit.reduce((a, r) => (r.q > a.q ? r : a)), k = (r, x) => x * on(s.y) / on(r.y);
+      let x0 = s.x0, x1 = s.x1, y0 = s.y, y1 = s.y;
+      lit.forEach(r => { x0 += Math.min(0, k(r, r.x0) - x0) * r.q; x1 += Math.max(0, k(r, r.x1) - x1) * r.q; });
+      rows.slice(0, rows.indexOf(s)).reverse().forEach(r => { y0 += (r.y - y0) * r.q; });
+      rows.slice(rows.indexOf(s) + 1).forEach(r => { y1 += (r.y - y1) * r.q; });
+      bars = [{ x0: x0, x1: x1, y0: y0 - fs * lookUp(rows[0].tall) * rows[0].q, y1: y1 + fs * lookDown(rows[rows.length - 1].tall) * rows[rows.length - 1].q, on: on(s.y), dx: s.dx, dy: s.dy, ways: [], alpha: Math.max.apply(null, lit.map(r => r.alpha * (r.fade == null ? 1 : r.fade))) }];
+    } else bars = lit.map(r => ({ x0: r.x0, x1: r.x1, y0: r.y - fs * lookUp(r.tall), y1: r.y + fs * lookDown(r.tall), on: on(r.y), dx: 0, dy: 0, ways: r.ways, alpha: r.alpha }));
+    bars = bars.filter(b => b.alpha > 0);
+    if (!bars.length) return;
+    const trace = (g, b) => boxOutline(g, b.x0 - px, b.x1 + px, b.y0 - hh, b.y1 + hh, round, arc, b.on), base = ctx.globalAlpha, op = B.opacity / 100;
+    ctx.save();
+    ctx.fillStyle = B.color;
+    if (bars.every(b => !b.ways.length && !b.dx && !b.dy && b.alpha === bars[0].alpha)) {
+      ctx.globalAlpha = base * op * bars[0].alpha;
+      ctx.beginPath(); bars.forEach(b => trace(ctx, b)); ctx.fill();
+      ctx.restore();
+      return;
+    }
+    const at = bars.length > 1 && op < 1 ? inkPlates(ctx, [-1e5, 1e5], [-1e5, 1e5]) : null, P = at && at.plate ? at.plate(0) : ctx, a = P === ctx ? base * op : 1;
+    bars.forEach(b => wayLay(b.ways.map(w => w.A), qs => {
+      P.save();
+      P.globalAlpha = a * b.alpha;
+      P.translate(b.dx, b.dy);
+      b.ways.forEach((w, i) => wayWrap(P, w, qs[i]));
+      P.fillStyle = B.color;
+      P.beginPath(); trace(P, b); P.fill();
+      P.restore();
+    }));
+    if (P !== ctx) { ctx.globalAlpha = base * op; at.lay(P); }
+    ctx.restore();
+  }
+  function textBoxStill(ctx, layer, t, lines, lh, total, curveDeg) {
+    if (Math.abs(curveDeg) > 0.5) {
+      const line = lines.join(' '), A = layer.curveLines === true ? arcLines(ctx, lines, curveDeg, lh) : arcLayout(ctx, line, curveDeg);
+      if (!A) return;
+      paintTextBox(ctx, layer, t, A.rows ? lines.map((l, i) => boxRow(l, -A.tws[i] / 2, A.tws[i] / 2, i * lh - total / 2, [])) : [boxRow(line, -A.tw / 2, A.tw / 2, 0, [])], A);
+      A.restore();
+      return;
+    }
+    const sp = parseFloat(spacingOn(ctx)) || 0, al = layer.align || 'center';
+    paintTextBox(ctx, layer, t, lines.map((l, i) => { const W = ctx.measureText(l).width, x = al === 'center' ? -W / 2 : al === 'right' ? -W : 0; return boxRow(l, x, x + W - sp, i * lh - total / 2, []); }), null);
+  }
+  const WAY_REST = { alpha: 1, dx: 0, dy: 0, sc: 1, scx: 1, scy: 1, rot: 0, outA: 1, soft: 0, half: 0, rise: 0 };
 
-  function drawAnimatedText(ctx, layer, t, lines, lh, total, curveDeg, ghost, hl, plan, upright) {
+  function drawAnimatedText(ctx, layer, t, lines, lh, total, curveDeg, ghost, hl, plan, upright, box) {
     const an = layer.textAnim || {};
     const preset = an.preset || 'fade';
     function easeOutBounce(v) {
@@ -3172,13 +3645,28 @@ window.FM = window.FM || {};
       const x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
       return x - Math.floor(x);
     }
-    const unit = an.unit || 'char';
+    const inUnit = preset === 'none' ? 'line' : an.unit || 'char';
     const durIn = an.durIn != null ? an.durIn : 0.6;
-    const durOut = an.durOut || 0;
+    const gone = FM.textLeaves(layer) && !(an.out.preset === 'fade' && an.out.unit === 'line') ? an.out : null;
+    const durOut = gone ? 0 : an.durOut || 0;
     const stagger = an.stagger != null ? an.stagger : 0.04;
     const fs = layer.fontSize || 96;
     const align = layer.align || 'center';
     const clocks = textClocks(layer, t, lines);
+    let going = false;
+    if (gone) {
+      const st = gone.preset === 'typewriter' ? 0 : gone.stagger != null ? gone.stagger : 0.04, whole = gone.unit === 'line';
+      const bent = curveDeg != null && Math.abs(curveDeg) > 0.5;
+      lines.forEach((l, i) => { const ck = clocks[i]; ck.L = whole ? 1 : (ck.L || 0) + (ck.L && bent ? 1 : 0) + animUnits(l, gone.unit || 'char').length; ck.M = (ck.M || 0) + (ck.M && bent && inUnit !== 'line' ? 1 : 0) + animUnits(l, inUnit).length; });
+      clocks.forEach(ck => {
+        const all = an.durOut + Math.max(0, ck.L - 1) * st, steps = Math.max(0, ck.M - 1) * stagger;
+        const come = preset === 'none' ? 0 : preset !== 'typewriter' ? durIn + steps : an.typeIn != null && an.typeIn >= 0 ? (layer.captions && layer.captions.length ? Math.min(an.typeIn, 0.9 * (ck.t1 - ck.t0)) : an.typeIn) : steps;
+        ck.k = Math.min(1, 0.9 * (ck.t1 - ck.t0) / (all + come)); ck.j = ck.k; ck.st = st * ck.k; ck.l = ck.i = 0;
+        if (ck.t1 - t < all * ck.k) going = true;
+      });
+    }
+    if (box) clocks.forEach(ck => { ck.i = ck.l = 0; });
+    const UNITS = ['line', 'word', 'char'], outUnit = gone ? gone.unit || 'char' : '', unit = going && UNITS.indexOf(outUnit) > UNITS.indexOf(inUnit) ? outUnit : inUnit;
     const fillA = textFillAlpha(layer);
     const baseAlpha = ctx.globalAlpha;
     const stk = layer.stroke, sbw = stk ? (FM.evalProp(stk.width, t) || 0) : 0, scol = stk ? (FM.evalProp(stk.color, t) || '#000') : '#000', drawStroke = stk && stk.enabled && sbw > 0;
@@ -3194,12 +3682,16 @@ window.FM = window.FM || {};
     }
     const typing = preset === 'typewriter' && an.typeIn != null && an.typeIn >= 0, tracked = Array.isArray(layer.captions) && layer.captions.length > 0;
     const typedAt = (gi, ck) => ck.N > 1 ? gi * (tracked ? Math.min(an.typeIn, 0.9 * (ck.t1 - ck.t0)) : an.typeIn) / (ck.N - 1) : 0;
-    const animFor = (gi, ck) => {
+    const IN = { preset, durIn, stagger, typing };
+    const inFor = ck => !(ck.j < 1) ? IN : Object.assign({}, IN, typing ? { typing: false, durIn: 0, stagger: typedAt(1, ck) * ck.j } : { durIn: durIn * ck.j, stagger: stagger * ck.j });
+    const animFor = (gi, ck, way) => {
+      const { preset, durIn, stagger, typing } = way || inFor(ck);
       const tIn = t - ck.t0, tToEnd = ck.t1 - t;
       const p = durIn > 0 ? Math.min(1, Math.max(0, (tIn - gi * stagger) / durIn)) : (tIn >= gi * stagger ? 1 : 0);
       const pe = easeOutCubic(p);
       const outA = durOut > 0 ? Math.min(1, Math.max(0, tToEnd / durOut)) : 1;
       let alpha = 1, dx = 0, dy = 0, sc = 1, scx = 1, scy = 1, rot = 0;
+      let soft = 0, half = 0, rise = 0;
       if (preset === 'fade') alpha = p;
       else if (preset === 'fade-up') { alpha = p; dy = (1 - pe) * fs * 0.6; }
       else if (preset === 'typewriter') alpha = (typing ? tIn >= typedAt(gi, ck) - 1e-6 : p > 0) ? 1 : 0;
@@ -3216,12 +3708,30 @@ window.FM = window.FM || {};
         dx = (hash2(gi, step) - 0.5) * fs * 0.09;
         dy = (hash2(gi + 977, step) - 0.5) * fs * 0.09;
       }
-      return { alpha, dx, dy, sc, scx, scy, rot, outA };
+      else if (preset === 'blur') { alpha = Math.min(1, p * 1.5); soft = (1 - pe) * fs * 0.16; sc = 1 + (1 - pe) * 0.06; }
+      else if (preset === 'rise') { const ow = drawStroke ? sbw : 0; alpha = p > 0 ? 1 : 0; dy = (1 - pe) * (fs * 1.15 + ow * 2); rise = p < 1 ? fs * 0.52 + ow : 0; }
+      else if (preset === 'flip') { alpha = Math.min(1, p * 6); scy = Math.cos((1 - easeOutBack(p)) * Math.PI / 2); }
+      else if (preset === 'bounce') {
+        const land = [[1 / 2.75, 0.3], [2 / 2.75, 0.16], [2.5 / 2.75, 0.07]].reduce((k, l) => k + l[1] * Math.max(0, 1 - Math.abs(p - l[0]) / 0.08), 0);
+        alpha = Math.min(1, p * 8); scy = 1 - land; scx = 1 + land * 0.6; dy = -(1 - easeOutBounce(p)) * fs * 2 + land * fs * 0.35;
+      }
+      else if (preset === 'fly') { alpha = Math.min(1, p * 1.6); dx = (hash2(gi, 2) - 0.5) * fs * 6.4 * (1 - pe); dy = (hash2(gi, 9) - 0.5) * fs * 4 * (1 - pe); rot = (hash2(gi, 5) - 0.5) * 5 * (1 - pe); }
+      else if (preset === 'split') { alpha = Math.min(1, p * 1.4); half = (1 - pe) * fs * ((way ? outUnit : inUnit) === 'char' ? 1.1 : 2.6); }
+      else if (preset === 'swing') { alpha = Math.min(1, p * 6); rot = Math.cos(p * 12) * Math.exp(-p * 4) * (1 - p) * 1.1; dx = -Math.sin(rot) * fs * 0.42; dy = -(1 - Math.cos(rot)) * fs * 0.42; }
+      else if (preset === 'flicker') alpha = p <= (way ? 1 / 12 : 0) ? 0 : p >= 1 || hash2(gi + 31, Math.floor(p * 12)) > 0.6 - p * 0.45 ? 1 : 0.08;
+      return { alpha, dx, dy, sc, scx, scy, rot, outA, soft, half, rise, came: preset === 'none' ? 1 : preset === 'typewriter' ? alpha : pe };
+    };
+    const leaveFor = (gi, ck) => {
+      const left = Math.max(0, ck.t1 - t), d = an.durOut * ck.k;
+      if (gone.preset === 'typewriter') return Object.assign({}, WAY_REST, { alpha: left > (gi + 1) * d / (ck.L + 1) ? 1 : 0 });
+      const A = animFor(gi, { t0: t - left, t1: Infinity, ph: ck.ph }, { preset: gone.preset, durIn: d, stagger: ck.st, typing: false });
+      if (gone.preset === 'wave' || gone.preset === 'jitter') { const k = Math.min(1, 3 * (1 - Math.min(1, Math.max(0, (left - gi * ck.st) / d)))); A.dx *= k; A.dy *= k; }
+      return A;
     };
     if (curveDeg != null && Math.abs(curveDeg) > 0.5) {
       const line = lines.join(' ');
       const prevBase = ctx.textBaseline;
-      const A0 = arcLayout(ctx, line, curveDeg);
+      const A0 = layer.curveLines === true ? arcLines(ctx, lines, curveDeg, lh) : arcLayout(ctx, line, curveDeg);
       const done = () => { if (A0) A0.restore(); ctx.textAlign = prevAlign; ctx.textBaseline = prevBase; };
       if (!A0) { done(); return; }
       const chars = A0.chars, cw = A0.widths, sign = A0.sign, arcAt = A0.at;
@@ -3229,33 +3739,49 @@ window.FM = window.FM || {};
       const gp = planGlyphs(chars, planJoin(lines, plan));
       const cMid = A0.mid, ord = A0.ord;
       const mir = A0.mir;
-      const ranges = [];
-      if (unit === 'line') { if (chars.length) ranges.push([0, chars.length]); }
+      const rangesOf = unit => { const ranges = [];
+      if (unit === 'line') { if (A0.rows) A0.rows.forEach(r => { if (r[1] > r[0]) ranges.push(r.slice()); }); else if (chars.length) ranges.push([0, chars.length]); }
       else if (unit === 'word') { chars.forEach((c, i) => { const sp = /^\s+$/.test(c), last = ranges[ranges.length - 1]; if (last && last.sp === sp) last[1] = i + 1; else { const r = [i, i + 1]; r.sp = sp; ranges.push(r); } }); }
       else chars.forEach((c, i) => ranges.push([i, i + 1]));
+      return ranges; };
+      const ranges = rangesOf(unit);
       const lineOf = [];
       lines.forEach((ln, li) => { graphemes(ln).forEach(() => lineOf.push(li)); if (li < lines.length - 1) lineOf.push(li); });
       const clockOf = i => clocks[lineOf.length === chars.length ? lineOf[i] : 0];
-      if (typing) ranges.forEach(rg => { const ck = clockOf(rg[0]); ck.N = (ck.N || 0) + 1; });
+      if (typing) rangesOf(inUnit).forEach(rg => { const ck = clockOf(rg[0]); ck.N = (ck.N || 0) + 1; });
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (grad) ctx.fillStyle = buildGradient(ctx, grad, gbox, t);
-      ranges.forEach((rg) => {
-        const ck = clockOf(rg[0]);
-        const A = animFor(ck.n++, ck);
+      const placeOf = rg => {
         const i0 = rg[0], i1 = rg[1] - 1;
         let uL = Infinity, uR = -Infinity;
         if (ord) for (let i = rg[0]; i < rg[1]; i++) { uL = Math.min(uL, cMid[i] - cw[i] / 2); uR = Math.max(uR, cMid[i] + cw[i] / 2); }
-        const U = arcAt(ord ? (uL + uR) / 2 : ((cMid[i0] - cw[i0] / 2) + (cMid[i1] + cw[i1] / 2)) / 2);
+        return arcAt(ord ? (uL + uR) / 2 : ((cMid[i0] - cw[i0] / 2) + (cMid[i1] + cw[i1] / 2)) / 2);
+      };
+      const wrapsOf = (u, k, way) => rangesOf(u).map(r => { const ck = clockOf(r[0]), U = placeOf(r); return { from: r[0], to: r[1], x: U.x, y: U.y, a: sign * U.a, m: cMid[r[0]], w: cw.slice(r[0], r[1]).reduce((n, v) => n + v, 0), A: way(k === 'l' && u === 'line' ? 0 : ck[k]++, ck) }; });
+      if (box) {
+        const ways = [[inUnit, wrapsOf(inUnit, 'i', animFor)]].concat(going ? [[outUnit, wrapsOf(outUnit, 'l', leaveFor)]] : []);
+        paintTextBox(ctx, layer, t, A0.rows ? A0.rows.map((r, i) => boxRow(lines[i], -A0.tws[i] / 2, A0.tws[i] / 2, i * lh - total / 2, ways.map(w => [w[0], w[1].filter(u => u.from >= r[0] && u.from < r[1])]))) : [boxRow(line, -A0.tw / 2, A0.tw / 2, 0, ways)], A0);
+        done();
+        return;
+      }
+      const wraps = going ? [wrapsOf(outUnit, 'l', leaveFor)].concat(unit !== inUnit ? [wrapsOf(inUnit, 'i', animFor)] : []) : [];
+      ranges.forEach((rg) => {
+        const ck = clockOf(rg[0]);
+        const A = unit === inUnit ? animFor(ck.n++, ck) : WAY_REST;
+        const U = placeOf(rg), Ws = wraps.map(w => w.find(r => rg[0] < r.to));
+        wayLay(Ws.map(w => w.A).concat(A), qs => {
         ctx.save();
         ctx.globalAlpha = baseAlpha * Math.max(0, Math.min(1, A.alpha)) * A.outA;
+        Ws.forEach((w, i) => wayWrap(ctx, w, qs[i]));
         ctx.translate(U.x, U.y);
         ctx.rotate(sign * U.a);
         ctx.translate(A.dx, A.dy);
         if (A.rot) ctx.rotate(A.rot);
         if (A.sc !== 1 || A.scx !== 1 || A.scy !== 1) ctx.scale(A.sc * A.scx, A.sc * A.scy);
+        wayCut(ctx, A, qs[Ws.length]);
         const ca = Math.cos(-sign * U.a), sa = Math.sin(-sign * U.a);
         for (let i = rg[0]; i < rg[1]; i++) {
-          if (i === gskip) continue;
+          if (i === gskip || (A0.gaps && A0.gaps[i])) continue;
           const pc0 = gp ? gp[i] : chars[i], pc = (mir && mir[i] && pc0 === chars[i]) ? mir[i] : pc0;
           if (gp && !/\S/.test(pc)) continue;
           const C = arcAt(cMid[i]), rx = C.x - U.x, ry = C.y - U.y;
@@ -3266,11 +3792,25 @@ window.FM = window.FM || {};
           ctx.restore();
         }
         ctx.restore();
+        });
       });
       done();
       return;
     }
-    if (typing) lines.forEach((line, li) => { const ck = clocks[li]; ck.N = (ck.N || 0) + animUnits(line, unit).length; });
+    if (typing) lines.forEach((line, li) => { const ck = clocks[li]; ck.N = (ck.N || 0) + animUnits(line, inUnit).length; });
+    const wrapsOf = (line, u, x, sp, yy, ck, k, way) => {
+      const P = unitPlaces(ctx, line, u, sp), bx = P.xs ? P.xs.map(v => x + v) : u !== 'line' ? bidiUnitXs(line, P.units, P.widths, x) : null;
+      let o = 0, l = x;
+      return P.units.map((s, i) => { const at = bx ? bx[i] : l, w = P.widths[i]; o += s.length; l += w; return { to: o, x: at + Math.max(0, w - sp) / 2, y: yy, a: 0, m: at, w: w, A: way(k === 'l' && u === 'line' ? 0 : ck[k]++, ck) }; });
+    };
+    if (box) {
+      paintTextBox(ctx, layer, t, lines.map((line, li) => {
+        const sp = parseFloat(spacingOn(ctx)) || 0, W = unitPlaces(ctx, line, inUnit, sp).W, x = align === 'center' ? -W / 2 : align === 'right' ? -W : 0, yy = li * lh - total / 2, ck = clocks[li];
+        return boxRow(line, x, x + W - sp, yy, [[inUnit, wrapsOf(line, inUnit, x, sp, yy, ck, 'i', animFor)]].concat(going ? [[outUnit, wrapsOf(line, outUnit, x, sp, yy, ck, 'l', leaveFor)]] : []));
+      }), null);
+      ctx.textAlign = prevAlign;
+      return;
+    }
     lines.forEach((line, li) => {
       const yy = li * lh - total / 2;
       const ck = clocks[li];
@@ -3282,7 +3822,7 @@ window.FM = window.FM || {};
       let x = align === 'center' ? -lineW / 2 : align === 'right' ? -lineW : 0;
       const x0 = x, bidiX = P.xs ? P.xs.map(v => x0 + v) : unit !== 'line' ? bidiUnitXs(line, units, widths, x) : null;
       let mirU = null;
-      if (unit !== 'line' && BIDI_RTL.test(line)) {
+      if (unit !== 'line' && rtl(line)) {
         const gl = unit === 'char' ? units : graphemes(line), mg = bidiMirrors(line, gl);
         if (mg) {
           const at = Object.create(null);
@@ -3295,12 +3835,13 @@ window.FM = window.FM || {};
       const gU = (ghost && ghost.ch && li === (ghost.at === 'start' ? 0 : lines.length - 1) && units.length) ? (ghost.at === 'start' ? 0 : units.length - 1) : -1;
       const hlo = hl ? hlAnimLine(ctx, hl, li, lines.length, units, widths, x, sp, fs, yy, lh, bidiX) : null;
       const over = hlo && hlo.H.style === 1 ? [] : null;
+      const wraps = going ? [wrapsOf(line, outUnit, x, sp, yy, ck, 'l', leaveFor)].concat(unit !== inUnit ? [wrapsOf(line, inUnit, x, sp, yy, ck, 'i', animFor)] : []) : [];
       units.forEach((u, ui) => {
         if (bidiX) x = bidiX[ui];
         const w = widths[ui];
         const wDraw = Math.max(0, w - sp);
-        const { alpha, dx, dy, sc, scx, scy, rot, outA } = animFor(ck.n++, ck);
-        const uo = uoff;
+        const A = unit === inUnit ? animFor(ck.n++, ck) : WAY_REST, { alpha, dx, dy, sc, scx, scy, rot, outA } = A;
+        const uo = uoff, Ws = wraps.map(w => w.find(r => uo < r.to));
         uoff += u.length;
         let runs = null;
         if (pl) {
@@ -3314,12 +3855,14 @@ window.FM = window.FM || {};
         if (ui === gU && !paint) { x += w; return; }
         const paintRuns = () => runs.forEach(r => inkText(ctx, r.s, -wDraw / 2 + r.x, 0, fillA, drawStroke, sbw, spos, scol));
         const at = x, xe = P.xs && ui + 1 < units.length ? bidiX[ui + 1] : x + w;
-        const put = (part) => {
+        const put = (part) => wayLay(Ws.map(w => w.A).concat(A), qs => {
           ctx.save();
           ctx.globalAlpha = baseAlpha * Math.max(0, Math.min(1, alpha)) * outA;
+          Ws.forEach((w, i) => wayWrap(ctx, w, qs[i]));
           ctx.translate(at + wDraw / 2 + dx, yy + dy);
           if (rot) ctx.rotate(rot);
           if (sc !== 1 || scx !== 1 || scy !== 1) ctx.scale(sc * scx, sc * scy);
+          wayCut(ctx, A, qs[Ws.length]);
           if (grad) ctx.fillStyle = buildGradient(ctx, grad, { x: gbox.x - (at + wDraw / 2), y: gbox.y - yy, w: gbox.w, h: gbox.h }, t);
           if (hlo && hlNear(hlo, ui)) {
             hlAnimPiece(ctx, hlo, ui, at, xe, wDraw, (fill) => {
@@ -3331,7 +3874,7 @@ window.FM = window.FM || {};
           else if (runs) paintRuns();
           else inkText(ctx, paint, px, 0, fillA, drawStroke, sbw, spos, scol);
           ctx.restore();
-        };
+        });
         if (over) { put('box'); over.push(put); } else put();
         x += w;
       });
@@ -3417,7 +3960,7 @@ window.FM = window.FM || {};
       const live = [];
       caps.forEach((c, i) => { if (c && lt >= c.start && lt < c.end && (c.text || '') !== '') live.push({ c: c, i: i }); });
       live.sort((a, b) => (a.c.start - b.c.start) || (a.i - b.i));
-      live.forEach(o => String(o.c.text).split('\n').forEach(() => paraCue.push(o.c)));
+      live.forEach(o => { const c = FM.capPart(layer, o.c, lt); String(c.text).split('\n').forEach(() => paraCue.push(c)); });
     }
     const whole = { start: 0, end: layer.duration > 0 ? layer.duration : 1 };
     const groups = [], byCue = new Map(), out = lines.map(() => []);
@@ -3606,7 +4149,7 @@ window.FM = window.FM || {};
     if (!units.length || !us.some(u => u.on)) return null;
     const offs = [], xs = []; let off = 0, xx = x0;
     units.forEach((u, k) => { offs.push(off); xs.push(bxs ? bxs[k] : xx); off += u.length; xx += widths[k]; });
-    if (BIDI_RTL.test(units.join(''))) return hlAnimLineVis(ctx, hl, li, n, units, widths, offs, xs, us, sp, fs, yy, lh);
+    if (rtl(units.join(''))) return hlAnimLineVis(ctx, hl, li, n, units, widths, offs, xs, us, sp, fs, yy, lh);
     const xAt = (i) => {
       let k = 0;
       while (k + 1 < units.length && offs[k + 1] <= i) k++;
@@ -3795,7 +4338,7 @@ window.FM = window.FM || {};
   FM._drawOdometerLines = drawOdometerLines;
   function odoPlain(te) { return !!(te && te.odometer && typeof te.odometer.plain === 'string' && te.odometer.text === te.text); }
   function odoToPlain(te) { return Object.assign({}, te, { text: te.odometer.plain, odometer: null }); }
-  FM.textHasAnim = function (layer) { return layer.textAnim && layer.textAnim.preset && layer.textAnim.preset !== 'none'; };
+  FM.textHasAnim = function (layer) { return (layer.textAnim && layer.textAnim.preset && layer.textAnim.preset !== 'none') || FM.textLeaves(layer); };
   function arcLayout(ctx, line, curveDeg) {
     const chars = graphemes(line);
     const prevLS = ('letterSpacing' in ctx) ? spacingOn(ctx) : null;
@@ -3816,10 +4359,44 @@ window.FM = window.FM || {};
     const mid = [];
     let s = 0;
     chars.forEach((c0, k) => { const i = ord ? ord[k] : k; mid[i] = s + widths[i] / 2; s += widths[i] + sp; });
-    return { chars: chars, widths: widths, mid: mid, at: at, sign: sign, ord: ord, mir: mir, restore: restore };
+    return { chars: chars, widths: widths, mid: mid, at: at, sign: sign, ord: ord, mir: mir, restore: restore, tw: tw, R: R };
   }
-  function drawArcLine(ctx, line, layer, curveDeg, drawStroke, sbw, scol, ghost, pj, upright, bpos) {
-    const A = arcLayout(ctx, line, curveDeg);
+  const ARC_GAP = 1000;
+  function arcLines(ctx, lines, curveDeg, lh) {
+    if (!(lh > 0) || lines.length < 2) return arcLayout(ctx, lines.join(' '), curveDeg);
+    let back = null, some = null;
+    const rows = lines.map(ln => { if (back) { back(); back = null; } const A = arcLayout(ctx, ln, curveDeg); if (A) { back = A.restore; some = ln; } return A; });
+    if (some == null) return null;
+    if (!back) back = arcLayout(ctx, some, curveDeg).restore;
+    const sign = curveDeg >= 0 ? 1 : -1, off = i => i * lh - (lines.length - 1) * lh / 2, tws = rows.map(A => (A ? A.tw : 0));
+    let R0 = Math.max.apply(null, tws) / Math.abs(curveDeg * Math.PI / 180);
+    rows.forEach((A, i) => { if (A) R0 = Math.max(R0, sign * off(i) + Math.max(lh * 0.6, tws[i] / 6.1)); });
+    const chars = [], widths = [], mid = [], base = [], spans = [], gaps = [];
+    let ord = null, mir = null, s = 0;
+    rows.forEach((A, i) => {
+      const n = chars.length;
+      base.push(s);
+      if (A) {
+        A.chars.forEach((ch, k) => { chars.push(ch); widths.push(A.widths[k]); mid.push(s + A.mid[k]); });
+        if (A.ord) { ord = ord || []; A.ord.forEach((c, k) => { ord[n + k] = n + c; }); }
+        if (A.mir) { mir = mir || []; A.chars.forEach((ch, k) => { mir[n + k] = A.mir[k]; }); }
+      }
+      spans.push([n, chars.length]);
+      s += tws[i];
+      if (i < rows.length - 1) { gaps[chars.length] = true; chars.push(' '); widths.push(0); mid.push(s); }
+      s += ARC_GAP;
+    });
+    if (ord) for (let k = 0; k < chars.length; k++) if (ord[k] == null) ord[k] = k;
+    const at = v => {
+      let i = 0;
+      while (i < base.length - 1 && v >= base[i + 1] - ARC_GAP / 2) i++;
+      const y0 = off(i), R = R0 - sign * y0, a = (v - base[i] - tws[i] / 2) / R;
+      return { a: a, x: R * Math.sin(a), y: y0 + sign * (R - R * Math.cos(a)) };
+    };
+    return { chars: chars, widths: widths, mid: mid, at: at, sign: sign, ord: ord, mir: mir, restore: back, rows: spans, gaps: gaps, R: R0, tws: tws };
+  }
+  function drawArcLine(ctx, line, layer, curveDeg, drawStroke, sbw, scol, ghost, pj, upright, bpos, lh) {
+    const A = Array.isArray(line) ? arcLines(ctx, line, curveDeg, lh) : arcLayout(ctx, line, curveDeg);
     if (!A) return;
     const chars = A.chars, mir = A.mir;
     const gskip = ghostIndex(chars, ghost);
@@ -3828,7 +4405,7 @@ window.FM = window.FM || {};
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     chars.forEach((c0, k) => {
       const i = A.ord ? A.ord[k] : k, ch = chars[i];
-      if (i === gskip) return;
+      if (i === gskip || (A.gaps && A.gaps[i])) return;
       const pc0 = gp ? gp[i] : ch, pc = (mir && mir[i] && pc0 === ch) ? mir[i] : pc0;
       if (gp && !/\S/.test(pc)) return;
       const p = A.at(A.mid[i]);
@@ -3927,9 +4504,17 @@ window.FM = window.FM || {};
     if (!_pmPool[d]) _pmPool[d] = { plate: document.createElement('canvas'), mask: document.createElement('canvas') };
     return _pmPool[d];
   }
+  function maskBack(a, layer, t, d, s, ox, oy) {
+    const m = _camParallax.far.of(layer, t); if (!m || (layer.masks || []).some(k => k && k.own === 1)) return a;
+    const k = s || 1, X = ox || 0, Y = oy || 0, slot = pmSlot(d), c = slot.back || (slot.back = document.createElement('canvas')); if (c.width !== a.width || c.height !== a.height) { c.width = a.width; c.height = a.height; }
+    const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(m.g, 0, 0, m.g, k * (m.g * X + m.x - X), k * (m.g * Y + m.y - Y)); g.drawImage(a, 0, 0); return c;
+  }
   function maskAlphaAt(layer, t, W, H, d, s, ox, oy, scene) {
     try { return FM.buildMaskAlpha(layer, t, W, H, pmSlot(d).mask, s, ox, oy, scene); } catch (e) { return null; }
   }
+  { const flat = maskAlphaAt; maskAlphaAt = function (layer, t, W, H, d, s, ox, oy, scene) {
+    const a = flat(layer, t, W, H, d, s, ox, oy, scene); return a && _camParallax && _camParallax.far ? maskBack(a, layer, t, d, s, ox, oy) : a;
+  }; }
   function drawPenMaskLayer(ctx, layer, t, scene) {
     const opacity = (FM.layerOpacity ? FM.layerOpacity(layer, t) : clamp01(FM.evalProp(layer.transform.opacity, t)));
     if (opacity <= 0) return;
@@ -4327,14 +4912,15 @@ window.FM = window.FM || {};
     const sway = i => !env ? 0 : env * HIT_SWAY[i].reduce((v, f, k) => v + (k ? 0.38 : 0.62) * Math.sin(2 * Math.PI * (f * run + (dice >>> (4 + 8 * i + 4 * k) & 15) / 16)), 0);
     return { x: ux * far * d + HIT_FAR * min * sway(0), y: uy * far * d + HIT_FAR * min * sway(1), sx: ux * len, sy: uy * len, len: len, calm: calm, turn: (tw * (way || dice & 8 ? 1 : -1) * d + 1.6 * Math.min(1, Math.abs(tw) / 8) * sway(2)) * Math.PI / 180, size: Math.max(0.05, 1 + (fparam(p, 'size', 85, t) / 100 - 1) * (1 - x)) };
   }
-  const isHit = e => !!e && e.type === 'hit' && e.enabled !== false, hasHit = l => { let on = false; FM.eachFx(l, e => { if (isHit(e)) on = true; }); return on; };
+  const JOLTS = Object.create(null), poseOf = (e, layer, t, scene) => (JOLTS[e.type] || hitPose)(e.params || {}, layer, t, scene);
+  const isHit = e => !!e && (e.type === 'hit' || !!JOLTS[e.type]) && e.enabled !== false, hasHit = l => { let on = false; FM.eachFx(l, e => { if (isHit(e)) on = true; }); return on; };
   const hitLooks = dt => { const n = Math.max(12, Math.min(60, Math.ceil(dt / 0.02))); return Array.from({ length: n + 1 }, (_, k) => (k / n - 0.5) * dt); };
   function hitsSeen(layer, t, scene) {
     const on = layer.type === 'group' && layer._hitFrom == null ? Object.assign({}, layer, { _hitFrom: hitFrom(layer, scene) }) : layer;
     if (layer.motionBlur && layer.motionBlur.enabled) return null; const open = []; let back = false;
     const walk = l => (l || []).forEach(e => { if (!e || e.enabled === false) return; if (e.type === 'objectblur') open.push(e.params || {}); const d = e.type === 'linearrepeat' && e.params && e.params.delay; if (e.type === 'timeecho' || FM.isAnimated(d) || +d) back = true; if (FM.isFxContainer(e)) walk(e.effects); }); walk(layer.effects); if (back) return null;
     const at = [t]; open.forEach(p => { const dt = Math.max(0, Math.min(12, fparam(p, 'shutter', 0.5, t))) / (scene.project.fps || 30), tc = t + Math.max(-100, Math.min(100, fparam(p, 'phase', 0, t))) / 200 * dt; if (dt > 0) hitLooks(dt).forEach(k => at.push(tc + k)); });
-    return e => at.some(v => hitPose(e.params || {}, on, v, scene));
+    return e => at.some(v => poseOf(e, on, v, scene));
   }
   function hitsNow(layer, t, scene) {
     const seen = hitsSeen(layer, t, scene); if (!seen) return layer; let gone = false; const left = l => l.filter(e => { const out = isHit(e) && !seen(e); gone = gone || out; return !out; });
@@ -4480,6 +5066,7 @@ window.FM = window.FM || {};
   const isMover = e => !!e && e.enabled !== false && !!MOVER_FX[e.type];
   const moversIn = list => (list || []).some(e => isMover(e) || (!!e && e.enabled !== false && e.type === FM.FX_CONTAINER && Array.isArray(e.effects) && e.effects.some(isMover)));
   FM.movesByFx = l => !!l && l.type !== 'group' && moversIn(l.effects);
+  FM.movesLayer = type => !!MOVER_FX[type];
   function linkDriven(ctx, layer, chain, t) { return _CTM_OK && typeof ctx.getTransform === 'function' && chain.some((pl, i) => (i ? chain[i - 1] : layer).parentFx !== false && moversIn(effectiveFx(pl, t))); }
   const _inkOf = new WeakMap();
   const plFew = pts => pts.length < 33 ? pts : Array.from({ length: 32 }, (_, i) => { const x = Math.cos(i * Math.PI / 16), y = Math.sin(i * Math.PI / 16); return pts.reduce((m, q) => (q[0] - m[0]) * x + (q[1] - m[1]) * y > 0 ? q : m); });
@@ -4533,14 +5120,14 @@ window.FM = window.FM || {};
     for (let n = 0; n < todo.length; n++) {
       const q = todo[n], box = layBox(shape, lay, 1), cut = plCut(box, F);
       if (q.e.type === 'tiles') { const T = placeTile(q.e, tt, Math.round(fparam(q.e.params || {}, 'source', 0, tt)) === 1 ? box : cut); if (T) { shape = [plEnds(plCut(T.all, F))]; lay = [[one, 1]]; } continue; }
-      const gone = !(cut.x1 - cut.x0 > 2 && cut.y1 - cut.y0 > 2) && !wraps(q.e, tt), b = gone ? plBoth(F, box) : F, U = gone ? { x0: b.x0 - 8, y0: b.y0 - 8, x1: b.x1 + 8, y1: b.y1 + 8 } : F, L = Object.assign({}, pl, { effects: q.under }), was = _linkBox;
+      const gone = !(cut.x1 - cut.x0 > 2 && cut.y1 - cut.y0 > 2 && (pl.type !== 'null' || plIn(box, F, 0))) && !wraps(q.e, tt), b = gone ? plBoth(F, box) : F, U = gone ? { x0: b.x0 - 8, y0: b.y0 - 8, x1: b.x1 + 8, y1: b.y1 + 8 } : F, L = Object.assign({}, pl, { effects: q.under }), was = _linkBox;
       let laid = null, real = null; _linkBox = { l: L, b: own };
       try { laid = placeStamps(q.e, L, tt, scene, box, U, null, 0, !seen); if (n + 1 < todo.length) real = placeStamps(q.e, L, tt, scene, box, U, null, 0); } catch (err) { continue; } finally { _linkBox = was; }
       let z = laid.reduce((a, v) => (a && a[1] > v[1] ? a : v), null); if (!z) { const mx = (box.x0 + box.x1) / 2, my = (box.y0 + box.y1) / 2, k = 1e-6; z = [[k, 0, 0, k, mx * (1 - k), my * (1 - k)], 1, 0]; }
       m = plMul(plPart(z, q.s, box), m); turn += z[2] * q.s;
       if (real && real.length) { lay = [].concat.apply([], lay.map(v => real.map(r => [plMul(plPart(r, q.s, box), v[0]), v[1] * r[1]]))); if (lay.length > 48) lay = lay.sort((a, v) => v[1] - a[1]).slice(0, 48); }
     }
-    return { m: m, turn: turn };
+    return pl.held && FM.lead ? FM.lead.passed(pl, at, { m: m, turn: turn }) : { m: m, turn: turn };
   }
   let _linkWas = null;
   function linkStep(pl, at, t, scene, calm) {
@@ -4686,14 +5273,14 @@ window.FM = window.FM || {};
       ops.forEach((e, i) => {
         const b = layBox(shape, lay, px); boxes.push(b);
         if (e.type === 'tiles') {
-          const hq = e._hit ? hitPose(e._hit.params || {}, layer, when, scene) : null, hb = hq ? hitBox(shape[0], lay[lay.length - 1][0], b, P) : null, ax = e._hit ? hitAxis(e._hit.params || {}, when, hb, P, mSrc, hq && hq.calm ? 0 : null, scene) : 0, T = e._hit ? (ax < 0 ? null : placeTile({ params: { gap: 0, axis: ax, mirror: Math.round(fparam(e._hit.params || {}, 'edges', 0, when)) === 0 ? 1 : 0 } }, when, hb)) : placeTile(e, when, Math.round(fparam(e.params || {}, 'source', 0, when)) === 1 ? b : plCut(b, U)); does.push(T);
+          const hq = e._hit ? poseOf(e._hit, layer, when, scene) : null, hb = hq ? hitBox(shape[0], lay[lay.length - 1][0], b, P) : null, ax = e._hit ? hitAxis(e._hit.params || {}, when, hb, P, mSrc, hq && hq.calm ? 0 : null, scene) : 0, T = e._hit ? (ax < 0 ? null : placeTile({ params: { gap: 0, axis: ax, mirror: Math.round(fparam(e._hit.params || {}, 'edges', 0, when)) !== 1 ? 1 : 0 } }, when, hb)) : placeTile(e, when, Math.round(fparam(e.params || {}, 'source', 0, when)) === 1 ? b : plCut(b, U)); does.push(T);
           if (T) {
             shape = [plEnds(plCut(T.all, U))]; lay = [[one, 1]];
             const c = copies[i] || (copies[i] = plEnds(U).map(q => [Math.max(-T.nx, Math.min(T.nx, Math.floor((q[0] - T.x) / T.sx))), Math.max(-T.ny, Math.min(T.ny, Math.floor((q[1] - T.y) / T.sy)))]));
             corner = corner.concat(c.map(n => [T.x + n[0] * T.sx, T.y + n[1] * T.sy]));
           }
         } else {
-          let s = [[one, 1]]; if (mid && !isHit(e)) s = mid.does[i]; else try { s = placeStamps(e, under[i], alone && e.type === 'drift' ? t : when, scene, mid ? mid.boxes[i] : b, U, wholeOver[i] ? farBox : null, u && nth[i] ? (k * [0, 0.7548776662, 0.569840291, 0.8191725134][Math.min(3, nth[i])] + 0.5) % 1 - 0.5 : u); } catch (err) { broke = true; } does.push(s);
+          let s = [[one, 1]]; if (mid && !isHit(e)) s = mid.does[i]; else try { s = placeStamps(e, under[i], alone && e.type === 'drift' ? t : when, scene, mid ? mid.boxes[i] : b, U, wholeOver[i] ? farBox : null, JOLTS[e.type] ? (ob ? 0 : u) : u && nth[i] ? (k * [0, 0.7548776662, 0.569840291, 0.8191725134][Math.min(3, nth[i])] + 0.5) % 1 - 0.5 : u); } catch (err) { broke = true; } does.push(s);
           if (s.length) { lay = [].concat.apply([], lay.map(q => s.map(z => [plMul(z[0], q[0]), q[1] * z[1]]))); if (lay.length > 48) lay = lay.sort((x, y) => y[1] - x[1]).slice(0, 48); corner = corner.map(v => plPut(s[s.length - 1][0], v)); }
         }
       });
@@ -4749,7 +5336,7 @@ window.FM = window.FM || {};
     if (blurs) {
       let far = 0; if (movers) { const at = []; for (let k = 0; k <= 8; k++) { const m = moment(tc + (k / 8 - 0.5) * dt); if (m != null) at.push(stepAt(m).corner); }
         for (let c = Math.min.apply(null, at.map(q => q.length)) - 1; c >= 0; c--) { let l = 0; for (let k = 1; k < at.length; k++) l += Math.hypot(at[k][c][0] - at[k - 1][c][0], at[k][c][1] - at[k - 1][c][1]); far = Math.max(far, l); } if (goes) far = Math.max(far, way); } else far = way;
-      if (ops.some(e => isHit(e) && hitLooks(dt).some(k => { const m = moment(tc + k); const q = m != null && hitPose(e.params || {}, layer, m, scene); return q && !q.calm; }))) far = Infinity;
+      if (ops.some(e => isHit(e) && hitLooks(dt).some(k => { const m = moment(tc + k); const q = m != null && poseOf(e, layer, m, scene); return q && !q.calm && !q.shutter; }))) far = Infinity;
       const asked = Math.max(2, Math.min(48, Math.round(num(mb.samples, 8)))), N = Math.max(2, Math.min(slow ? Math.min(asked, 8) : asked < 8 ? asked : Math.max(asked, alone ? 48 : 24), Math.ceil(far * ps / 1.5)));
       when = []; share = 1 / N;
       for (let k = 0; k < N; k++) { const m = moment(tc + ((k + 0.5) / N - 0.5) * dt); if (m != null) when.push(m); }
@@ -4760,7 +5347,7 @@ window.FM = window.FM || {};
     if (looks > 40) return false;
     const fit = Math.min(Math.floor(96 / looks), Math.floor(room / each)); if (fit < 1) return false;
     if (steps.length > Math.max(2, fit)) { const n = Math.max(2, fit); steps = Array.from({ length: n }, (_, k) => steps[Math.floor((k + 0.5) * steps.length / n)]); share = share * when.length / n; }
-    let lens = steps.map(w => ops.reduce((m, e) => { const q = isHit(e) ? hitPose(e.params || {}, layer, movers ? w.tau : t, scene) : null; return q ? Math.max(m, q.len * ps) : m; }, 0)), smear = Math.max.apply(null, lens); const bear = [];
+    let lens = steps.map(w => ops.reduce((m, e) => { const q = isHit(e) ? poseOf(e, layer, movers ? w.tau : t, scene) : null; return q && !(ob && q.shutter) ? Math.max(m, q.len * ps) : m; }, 0)), smear = Math.max.apply(null, lens); const bear = [];
     if (smear > 0.75) {
       const cap = Math.min(slow ? 12 : _df && _df.ms > 0 ? 48 : 96, fit), few = Math.max(8, Math.floor(cap / Math.min(4, Math.ceil(smear / 2))));
       if (steps.length > few) {
@@ -4991,7 +5578,7 @@ window.FM = window.FM || {};
   const STILL_HOLD = _names({ transform: 1, effects: 1, parent: 1, parentMode: 1, parentWeight: 1, parentFx: 1, mask: 1, masks: 1, shadow: 1, stroke: 1, fill: 1,
     fillMode: 1, fillOpacity: 1, fillGradient: 1, colorGrade: 1, cornerRadius: 1, crop: 1, flipH: 1, flipV: 1, mediaRev: 1,
     shape: 1, shapeW: 1, shapeH: 1, sides: 1, points: 1, subs: 1, closed: 1, text: 1, color: 1, fontFamily: 1, fontSize: 1, bold: 1, italic: 1, align: 1,
-    letterSpacing: 1, lineHeight: 1, wrapWidth: 1, textCurve: 1, captionBg: 1, trimPath: 1, repeater: 1, _olUnit: 1, __fmNoDfc: 1 });
+    letterSpacing: 1, lineHeight: 1, wrapWidth: 1, textCurve: 1, captionBg: 1, trimPath: 1, repeater: 1, soft: 1, turns: 1, _olUnit: 1, __fmNoDfc: 1 });
   const STILL_SKIP = _names({ id: 1, type: 1, name: 1, boxHeld: 1, visible: 1, locked: 1, solo: 1, start: 1, duration: 1, trimStart: 1, speed: 1, reversed: 1,
     loopMode: 1, frameBlend: 1, blendMode: 1, volume: 1, muted: 1, fadeIn: 1, fadeOut: 1, fadeInLead: 1, fadeOutTail: 1, audioFx: 1, autoDuck: 1,
     clipColor: 1, clipColorSet: 1, labelColor: 1, trIn: 1, sm: 1, splitOf: 1, karaokeOf: 1, twinKind: 1, twinSourceWasMuted: 1, fromPreset: 1,
@@ -5000,6 +5587,7 @@ window.FM = window.FM || {};
   const KEEP_MAX = 8400000;
   const _kept = new Map(), _elNo = new WeakMap(), _keepStats = { laid: 0, made: 0 };
   let _keepOn = false, _keepAt = 0, _elLast = 0, _doubt = 0, _softs = 0, _askedNow = new Set(), _askedWas = _askedNow;
+  ['box', 'looks', 'underline', 'caps', 'curveLines'].forEach(k => { STILL_HOLD[k] = 1; });
   STILL_SKIP._leant = 1;
   const _asleep = v => v == null || v === false || v === '' || (typeof v === 'object' && (Array.isArray(v) ? !v.length : v.enabled === false || v.preset === 'none' || !Object.keys(v).length));
   function stillLine(layer, t, scene, np, fx) {
@@ -5013,6 +5601,9 @@ window.FM = window.FM || {};
     } else if (ty === 'text') {
       const F = document.fonts; if (!F || typeof F.check !== 'function') return null;
       try { if (!F.check((layer.italic ? 'italic ' : '') + (layer.bold ? '700 ' : '') + (FM.evalProp(layer.fontSize, t) || 96) + 'px ' + (layer.fontFamily || 'sans-serif'), String(layer.text || '') || ' ')) return null; } catch (e) { return null; }
+      if (FM.textLeaves(layer)) return null;
+      const faces = FM.wordLooks(layer) || [], base = 'px ' + (layer.fontFamily || 'sans-serif');
+      try { if (faces.some(r => !F.check(((r.italic != null ? r.italic : layer.italic) ? 'italic ' : '') + ((r.bold != null ? r.bold : layer.bold) ? '700 ' : '') + 96 + base, String(layer.text).slice(r.a, r.b) || ' '))) return null; } catch (e) { return null; }
       out.push(F.size, FM.fontGen || 0);
     } else if (ty !== 'shape') return null;
     const val = v => {
@@ -5052,6 +5643,7 @@ window.FM = window.FM || {};
     if (layer.fillMode === 'media' || layer.crop && layer._cropEditing) return null;
     const z = layer.transform.z != null ? FM.evalProp(layer.transform.z, t) : 0;
     if (_camLens && (camDefocus(layer, t) > 0 || camFogAmt(layer, t) > 0)) return null;
+    const back = _camParallax && _camParallax.far ? _camParallax.far.of(layer, t) : null; if (back) out.push('far', back.g, back.x, back.y);
     if (z && _camLens) { out.push('z', _camLens.F); if (_camParallax) out.push(_camParallax.x, _camParallax.y, _camParallax.z); }
     const P = scene && scene.project; if (!P) return null;
     out.push('plate', np.W, np.H, np.ps, np.OX, np.OY, P.width, P.height, (layer.effects || []).indexOf(fx), FM._exporting ? 'export' : 'stage');
@@ -5280,8 +5872,7 @@ window.FM = window.FM || {};
     const W = _np.W, H = _np.H, PWp = _np.PWp, PHp = _np.PHp;
     const _fm = (_tf && TILT_FRAME_FX[fx.type]) ? Math.min(Math.max(1, Math.round(PW * ps)), Math.max(1, Math.round(PH * ps))) : 0;
     const _sm = FM.glFx && FM.glFx.needsSmooth[fx.type] && Math.round(+FM.evalProp((fx.params || {}).smooth, t) || 0) === 1;
-    const _dw = _df && _df.within < 1 && fx.type === 'tiltshift' ? _df.within : 0;
-    const _fpars = q => (_fm || _sm || _dw) ? Object.assign({}, q, _fm ? { _fmFrameMin: _fm } : null, _sm ? { samples: 32 } : null, _dw ? { _fmWithin: _dw } : null) : q;
+    const _fpars = q => (_fm || _sm) ? Object.assign({}, q, _fm ? { _fmFrameMin: _fm } : null, _sm ? { samples: 32 } : null) : q;
     const _ch = FM.glFx && FM.glFx.recipes[fx.type] ? FM.glFx.planFx(fx.type, W, H, _fpars(pxToPlate(fx, resolveFxColors(fx.params || {}, t), t, ps, fn)), t, ps, layer, scene, fx, OX, OY) : null;
     const d = _pfDepth++;
     try {
@@ -6135,7 +6726,10 @@ window.FM = window.FM || {};
             let ku = fu - q.u0, kv = fv - q.v0;
             ku = ku < 0 ? 0 : (ku >= q.nu ? q.nu - 1 : ku); kv = kv < 0 ? 0 : (kv >= q.nv ? q.nv - 1 : kv);
             const c = (kv * q.nu + ku) * 4; sr = q.tab[c]; sg = q.tab[c + 1]; sb = q.tab[c + 2];
-          } else { const ci = (ccy * W + ccx) * 4; sr = s[ci]; sg = s[ci + 1]; sb = s[ci + 2]; }
+          } else {
+            const ci = (ccy * W + ccx) * 4, si = s[ci + 3] === 0 ? i : ci;
+            sr = s[si]; sg = s[si + 1]; sb = s[si + 2];
+          }
           const dist = shape === 1 ? Math.max(Math.abs(dx), Math.abs(dy)) : shape === 2 ? Math.abs(dx) + Math.abs(dy) : Math.hypot(dx, dy);
           let tone;
           if (nS === 1) tone = 1 - (sr * 0.299 + sg * 0.587 + sb * 0.114) / 255;
@@ -6275,17 +6869,36 @@ window.FM = window.FM || {};
     const gw = one ? W : Math.ceil(W / sc), gh = one ? H : Math.ceil(H / sc), C = mono ? 1 : 3, top = Math.round(255 / step);
     const row = new Float64Array(gw * C);
     let E0 = new Float64Array(gw * C), E1 = new Float64Array(gw * C), E2 = new Float64Array(gw * C);
+    let hasClear = false;
+    for (let i = 3; i < d.length; i += 4) if (d[i] !== 255) { hasClear = true; break; }
+    const aSum = hasClear ? new Int32Array(gw) : null;
     for (let gy = 0; gy < gh; gy++) {
       const y0 = one ? gy : gy * sc, y1 = one ? gy + 1 : Math.min(H, y0 + sc);
       row.fill(0);
-      for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
-        const i = (y * W + x) * 4, k = (one ? x : Math.floor(x / sc)) * C;
-        if (mono) row[k] += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114; else { row[k] += d[i]; row[k + 1] += d[i + 1]; row[k + 2] += d[i + 2]; }
+      if (!hasClear) {
+        for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4, k = (one ? x : Math.floor(x / sc)) * C;
+          if (mono) row[k] += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114; else { row[k] += d[i]; row[k + 1] += d[i + 1]; row[k + 2] += d[i + 2]; }
+        }
+        if (!one) for (let gx = 0; gx < gw; gx++) { const n = (y1 - y0) * (Math.min(W, (gx + 1) * sc) - gx * sc); for (let c = 0; c < C; c++) row[gx * C + c] /= n; }
+      } else {
+        aSum.fill(0);
+        for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4, a = d[i + 3];
+          if (!a) continue;
+          const gx = one ? x : Math.floor(x / sc), k = gx * C;
+          aSum[gx] += a;
+          if (mono) row[k] += (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) * a;
+          else { row[k] += d[i] * a; row[k + 1] += d[i + 1] * a; row[k + 2] += d[i + 2] * a; }
+        }
+        for (let gx = 0; gx < gw; gx++) { const as = aSum[gx]; if (as > 0) for (let c = 0; c < C; c++) row[gx * C + c] /= as; }
+        if (method === 2) for (let gx = 0; gx < gw; gx++) if (aSum[gx] === 0) for (let c = 0; c < C; c++) E1[gx * C + c] = 0;
       }
-      if (!one) for (let gx = 0; gx < gw; gx++) { const n = (y1 - y0) * (Math.min(W, (gx + 1) * sc) - gx * sc); for (let c = 0; c < C; c++) row[gx * C + c] /= n; }
       const ltr = (gy & 1) === 0, dir = ltr ? 1 : -1;
       for (let k = 0; k < gw; k++) {
-        const gx = ltr ? k : gw - 1 - k, xa = gx + dir, xb = gx - dir, xc = gx + 2 * dir;
+        const gx = ltr ? k : gw - 1 - k;
+        if (hasClear && aSum[gx] === 0) continue;
+        const xa = gx + dir, xb = gx - dir, xc = gx + 2 * dir;
         for (let c = 0; c < C; c++) {
           const j = gx * C + c, v = row[j] + E0[j];
           let qi = Math.round(v / step); qi = qi < 0 ? 0 : (qi > top ? top : qi);
@@ -6298,14 +6911,16 @@ window.FM = window.FM || {};
           } else {
             const e8 = e / 8;
             if (xa >= 0 && xa < gw) { E0[xa * C + c] += e8; E1[xa * C + c] += e8; }
-            if (xc >= 0 && xc < gw) E0[xc * C + c] += e8;
+            if (xc >= 0 && xc < gw && (!hasClear || aSum[xa] > 0)) E0[xc * C + c] += e8;
             if (xb >= 0 && xb < gw) E1[xb * C + c] += e8;
             E1[j] += e8; E2[j] += e8;
           }
         }
       }
       for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
-        const i = (y * W + x) * 4, k = (one ? x : Math.floor(x / sc)) * C;
+        const i = (y * W + x) * 4;
+        if (hasClear && d[i + 3] === 0) continue;
+        const k = (one ? x : Math.floor(x / sc)) * C;
         if (mono) monoOut(i, row[k]); else { d[i] = row[k]; d[i + 1] = row[k + 1]; d[i + 2] = row[k + 2]; }
       }
       const r0 = E0; E0 = E1; E1 = E2; E2 = r0; E2.fill(0);
@@ -6396,7 +7011,8 @@ window.FM = window.FM || {};
       const iz = 1 / zoom;
       const sample = function (sx, sy, o, di) {
         let ix = sx | 0, iy = sy | 0;
-        if (ix < 0 || iy < 0 || ix >= W || iy >= H) { d[di + o] = 0; return; }
+        if (ix < 0) ix = 0; else if (ix >= W) ix = W - 1;
+        if (iy < 0) iy = 0; else if (iy >= H) iy = H - 1;
         d[di + o] = src[((iy * W + ix) << 2) + o];
       };
       for (let y = 0; y < H; y++) {
@@ -6415,13 +7031,14 @@ window.FM = window.FM || {};
             d[di] = src[si]; d[di + 1] = src[si + 1]; d[di + 2] = src[si + 2]; d[di + 3] = src[si + 3];
             continue;
           }
+          let ax = bx | 0, ay = by | 0;
+          if (ax < 0 || ay < 0 || ax >= W || ay >= H) { d[di] = d[di + 1] = d[di + 2] = d[di + 3] = 0; continue; }
           const g = chroma * 0.045 * r;
           const fr = f * (1 + g), fb = f * (1 - g);
           sample(cx + dx * fr, cy + dy * fr, 0, di);
           sample(cx + dx * f, cy + dy * f, 1, di);
           sample(cx + dx * fb, cy + dy * fb, 2, di);
-          let ax = bx | 0, ay = by | 0;
-          d[di + 3] = (ax < 0 || ay < 0 || ax >= W || ay >= H) ? 0 : src[((ay * W + ax) << 2) + 3];
+          d[di + 3] = src[((ay * W + ax) << 2) + 3];
         }
       }
     },
@@ -6439,7 +7056,9 @@ window.FM = window.FM || {};
       const by = p.by == null ? 0 : (Math.round(FM.evalProp(p.by, t)) | 0);
       const seed = p.seed == null ? 0 : (Math.round(FM.evalProp(p.seed, t)) | 0);
       const rr = p.reroll == null ? 0 : FM.evalProp(p.reroll, t);
-      const mixH = seed !== 0 || rr > 0, epoch = rr > 0 ? Math.floor(t * rr) : 0;
+      const rrAnim = FM.isAnimated(p.reroll);
+      const rrSum = rrAnim && t > 0 ? FM.integrateProp(p.reroll, 0, t, (u) => { const v = FM.evalProp(p.reroll, u); return isFinite(v) && v > 0 ? v : 0; }) : 0;
+      const mixH = seed !== 0 || rr > 0 || rrSum > 0, epoch = rrAnim ? (rrSum > 0 ? Math.floor(rrSum + 1e-9) : 0) : (rr > 0 ? Math.floor(t * rr) : 0);
       const lines = diag ? W + H - 1 : (vert ? W : H);
       let span = vert ? H : W;
       const stride = diag ? (dirn === 2 ? W + 1 : 1 - W) : (vert ? W : 1), lineStep = vert ? 1 : W;
@@ -6622,7 +7241,7 @@ window.FM = window.FM || {};
       const jit = Math.max(0, Math.min(20, p.jitter == null ? 0 : FM.evalProp(p.jitter, t))) * s * amt;
       const src = fxSrc(d);
       const Y = new Float32Array(W), Cb = new Float32Array(W), Cr = new Float32Array(W);
-      const k = Math.max(1, Math.round(bleed));
+      const k = Math.max(1, Math.round(bleed)), ring = Math.max(2, Math.round(5 * s));
       const frame = Math.floor(t * 30);
       const rowNoise = function (yy) {
         let h = ((yy * 7919 + frame * 104729) * 374761393) | 0;
@@ -6641,19 +7260,20 @@ window.FM = window.FM || {};
       const bandH = Math.max(2, H * 0.055);
       const headY = H - Math.max(2, H * 0.028);
       for (let y = 0; y < H; y++) {
-        let shift = wob * rowNoise(y) * 2;
+        const line = Math.floor((y + 0.5) / s);
+        let shift = wob * rowNoise(line) * 2;
         let wash = 0;
         const bd = Math.abs(y - bandC);
         if (bd < bandH) {
           const w = 1 - bd / bandH;
-          shift += trk * w * W * 0.09 * (rowNoise(y + 5000) + 0.35);
+          shift += trk * w * W * 0.09 * (rowNoise(line + 5000) + 0.35);
           wash = trk * w;
         }
-        if (head > 0 && y >= headY) shift += head * W * 0.16 * (rowNoise(y + 9000) + 0.4);
+        if (head > 0 && y >= headY) shift += head * W * 0.16 * (rowNoise(line + 9000) + 0.4);
         const sh = Math.round(shift);
         const sy = vj === 0 ? y : (((y - vj) % H) + H) % H;
         let st0 = W, st1 = -1;
-        if (snow > 0 && rowNoise(y + 13000) + 0.5 < snow * 0.06) { st0 = Math.floor((rowNoise(y + 17000) + 0.5) * W); st1 = st0 + 2 + Math.floor((rowNoise(y + 19000) + 0.5) * W * 0.25); }
+        if (snow > 0 && rowNoise(line + 13000) + 0.5 < snow * 0.06) { st0 = Math.floor((rowNoise(line + 17000) + 0.5) * W); st1 = st0 + Math.max(1, Math.round(2 * s)) + Math.floor((rowNoise(line + 19000) + 0.5) * W * 0.25); }
         for (let x = 0; x < W; x++) {
           let sx = x - sh; if (sx < 0) sx = 0; else if (sx >= W) sx = W - 1;
           const i = ((sy * W) + sx) << 2;
@@ -6667,8 +7287,8 @@ window.FM = window.FM || {};
           sCb += Cb[x]; sCr += Cr[x];
           if (x >= k) { sCb -= Cb[x - k]; sCr -= Cr[x - k]; }
           const nk = x + 1 < k ? x + 1 : k;
-          s5 += Y[x]; if (x >= 5) s5 -= Y[x - 5];
-          const n5 = x + 1 < 5 ? x + 1 : 5;
+          s5 += Y[x]; if (x >= ring) s5 -= Y[x - ring];
+          const n5 = x + 1 < ring ? x + 1 : ring;
           let yy = Y[x] + (Y[x] - s5 / n5) * halo * 1.6;
           let cb = sCb / nk, cr = sCr / nk;
           if (wash > 0) { yy = yy + (235 - yy) * wash * 0.35; cb *= 1 - wash * 0.8; cr *= 1 - wash * 0.8; }
@@ -7038,7 +7658,8 @@ window.FM = window.FM || {};
       const sp = p.spacing == null ? 2 : Math.max(2, Math.round(FM.evalProp(p.spacing, t)));
       const th = p.thickness == null ? 1 : Math.max(1, Math.round(FM.evalProp(p.thickness, t)));
       const roll = p.roll == null ? 0 : FM.evalProp(p.roll, t);
-      const off = FM.isAnimated(p.roll) ? FM.integrateProp(p.roll, 0, t) - 1e-9 : roll ? roll * t : 0;
+      const ps = arguments[5] > 0 ? arguments[5] : 1;
+      const off = FM.isAnimated(p.roll) ? FM.integrateProp(p.roll, 0, t) * ps - 1e-9 : roll ? roll * t * ps : 0;
       const plain = sp === 2 && th === 1 && !roll && off === 0;
       let soft = p.softness == null ? 0 : FM.evalProp(p.softness, t) / 100; soft = !(soft > 0) ? 0 : (soft > 1 ? 1 : soft);
       const vert = (p.dir == null ? 0 : (Math.round(FM.evalProp(p.dir, t)) | 0)) === 1;
@@ -7253,8 +7874,8 @@ window.FM = window.FM || {};
             ccy = Math.min(H - 1, Math.floor(y / size) * size + (size >> 1));
             dx = x - (Math.floor(x / size) * size + r2); dy = y - (Math.floor(y / size) * size + r2);
           }
-          const ci = (ccy * W + ccx) * 4;
-          const l = (s[ci] * 0.299 + s[ci + 1] * 0.587 + s[ci + 2] * 0.114) / 255;
+          const ci = (ccy * W + ccx) * 4, si = s[ci + 3] === 0 ? i : ci;
+          const l = (s[si] * 0.299 + s[si + 1] * 0.587 + s[si + 2] * 0.114) / 255;
           const dist = shape === 1 ? Math.max(Math.abs(dx), Math.abs(dy))
                      : shape === 2 ? Math.abs(dx) + Math.abs(dy)
                      : Math.hypot(dx, dy);
@@ -7737,7 +8358,7 @@ window.FM = window.FM || {};
         else { moAr=0; moAg=0; moAb=0; moAa=0; }
         var moY0=moBy+moIn, moYe=moY1-moIn, moX0=moBx+moIn, moXe=moX1-moIn;
         for(var moY2=moY0;moY2<moYe;moY2++){ var moRow2=moY2*moW4; for(var moX2=moX0;moX2<moXe;moX2++){ var moJ=moRow2+moX2*4; d[moJ]=moAr; d[moJ+1]=moAg; d[moJ+2]=moAb; d[moJ+3]=moAa; } } } } },
-    lensblur: function(d,W,H,p,t){ var lbBB=arguments[6]; var lb_r=FM.evalProp(p.radius,t); lb_r=(lb_r==null?10:lb_r); if(lb_r<0)lb_r=0; if(lb_r>120)lb_r=120; if(lb_r<1)return;
+    lensblur: function(d,W,H,p,t){ var lbBB=arguments[6], lbPs=arguments[5]>0?arguments[5]:1; var lb_r=FM.evalProp(p.radius,t); lb_r=(lb_r==null?10:lb_r); if(lb_r<0)lb_r=0; if(lb_r>120)lb_r=120; var lbRp=lb_r/lbPs; if(lbRp<1)return;
       var lb_n=p.samples==null?16:Math.max(8,Math.min(32,Math.round(FM.evalProp(p.samples,t))));
       var lb_bl=p.blades==null?0:(Math.round(FM.evalProp(p.blades,t))|0);
       var lb_sides=lb_bl===1?6:(lb_bl===2?5:(lb_bl===3?4:0));
@@ -7764,13 +8385,39 @@ window.FM = window.FM || {};
         if(lb_sides){ var lb_aa=lb_rotR?lb_a-lb_rotR:lb_a; var lb_lo=lb_aa-Math.floor(lb_aa/lb_sec)*lb_sec-lb_sec/2; lb_rd*=lb_ap/Math.cos(lb_lo); }
         lb_ox[lb_k]=Math.cos(lb_a)*lb_rd;lb_oy[lb_k]=Math.sin(lb_a)*lb_rd;
         if(lb_ratio<100) lb_ox[lb_k]*=lb_ratio/100; else if(lb_ratio>100) lb_oy[lb_k]*=100/lb_ratio; }
-      var lbDn=null, lbF=0, lbRp=lb_r/(arguments[5]>0?arguments[5]:1);
+      var lbDn=null, lbF=0;
       var lbSg=lbRp>=60?lbRp*lbRp/100:1+(lbRp*lbRp/100-1)*Math.max(0,(lbRp-30)/30);
       if(lbRp>30){ lbDn=genScratch('lbDn',Uint8ClampedArray,W*H*4); lensBlurDense(lb_s,lbDn,W,H,lb_r,lb_glow?lb_wt:null,lbSg,lb_sides,lb_rotR,lb_ratio);
         if(lbRp>=34){ d.set(lbDn.subarray(0,d.length)); return; } lbF=(lbRp-30)/4; }
       var lbPad=Math.ceil(lb_r)+1;
       var lbY0=lbBB?Math.max(0,lbBB.y-lbPad):0, lbY1=lbBB?Math.min(H-1,lbBB.y+lbBB.h-1+lbPad):H-1;
       var lbX0=lbBB?Math.max(0,lbBB.x-lbPad):0, lbX1=lbBB?Math.min(W-1,lbBB.x+lbBB.w-1+lbPad):W-1;
+      if(lb_r<1){
+        var lbWm1=W-1, lbHm1=H-1;
+        for(var lb_y=lbY0;lb_y<=lbY1;lb_y++){for(var lb_x=lbX0;lb_x<=lbX1;lb_x++){ var lb_sr=0,lb_sg=0,lb_sb=0,lb_sa=0,lb_ws=0;
+          for(lb_k=0;lb_k<lb_n;lb_k++){
+            var lb_fx=lb_x+lb_ox[lb_k], lb_fy=lb_y+lb_oy[lb_k];
+            var lb_x0=Math.floor(lb_fx), lb_y0=Math.floor(lb_fy), lb_tx=lb_fx-lb_x0, lb_ty=lb_fy-lb_y0;
+            var lb_x1=lb_x0+1, lb_y1=lb_y0+1;
+            if(lb_x0<0)lb_x0=0; else if(lb_x0>lbWm1)lb_x0=lbWm1;
+            if(lb_x1<0)lb_x1=0; else if(lb_x1>lbWm1)lb_x1=lbWm1;
+            if(lb_y0<0)lb_y0=0; else if(lb_y0>lbHm1)lb_y0=lbHm1;
+            if(lb_y1<0)lb_y1=0; else if(lb_y1>lbHm1)lb_y1=lbHm1;
+            var lb_i00=lb_y0*lb_w4+lb_x0*4, lb_i10=lb_y0*lb_w4+lb_x1*4, lb_i01=lb_y1*lb_w4+lb_x0*4, lb_i11=lb_y1*lb_w4+lb_x1*4;
+            var lb_w00=(1-lb_tx)*(1-lb_ty), lb_w10=lb_tx*(1-lb_ty), lb_w01=(1-lb_tx)*lb_ty, lb_w11=lb_tx*lb_ty;
+            var lb_cr=lb_s[lb_i00]*lb_w00+lb_s[lb_i10]*lb_w10+lb_s[lb_i01]*lb_w01+lb_s[lb_i11]*lb_w11;
+            var lb_cg=lb_s[lb_i00+1]*lb_w00+lb_s[lb_i10+1]*lb_w10+lb_s[lb_i01+1]*lb_w01+lb_s[lb_i11+1]*lb_w11;
+            var lb_cb=lb_s[lb_i00+2]*lb_w00+lb_s[lb_i10+2]*lb_w10+lb_s[lb_i01+2]*lb_w01+lb_s[lb_i11+2]*lb_w11;
+            var lb_ca=lb_s[lb_i00+3]*lb_w00+lb_s[lb_i10+3]*lb_w10+lb_s[lb_i01+3]*lb_w01+lb_s[lb_i11+3]*lb_w11;
+            if(lb_glow){
+              var lb_ll=(lb_cr*0.299+lb_cg*0.587+lb_cb*0.114)/255;
+              var lb_hh=lb_thP===60?(lb_ll>0.6?(lb_ll-0.6)*2.5:0):((lb_th<1&&lb_ll>lb_th)?(lb_ll-lb_th)/(1-lb_th):0);
+              var lb_w=1+lb_bloom*lb_hh*lb_hh;
+              lb_sr+=lb_cr*lb_w; lb_sg+=lb_cg*lb_w; lb_sb+=lb_cb*lb_w; lb_sa+=lb_ca*lb_w; lb_ws+=lb_w;
+            } else { lb_sr+=lb_cr; lb_sg+=lb_cg; lb_sb+=lb_cb; lb_sa+=lb_ca; } }
+          var lb_di=lb_y*lb_w4+lb_x*4, lb_dv=lb_glow?lb_ws:lb_n;
+          d[lb_di]=lb_sr/lb_dv; d[lb_di+1]=lb_sg/lb_dv; d[lb_di+2]=lb_sb/lb_dv; d[lb_di+3]=lb_sa/lb_dv; }}
+      } else {
       for(var lb_y=lbY0;lb_y<=lbY1;lb_y++){for(var lb_x=lbX0;lb_x<=lbX1;lb_x++){ var lb_sr=0,lb_sg=0,lb_sb=0,lb_sa=0,lb_ws=0;
         for(lb_k=0;lb_k<lb_n;lb_k++){ var lb_sx=lb_x+lb_ox[lb_k]|0,lb_sy=lb_y+lb_oy[lb_k]|0;
           if(lb_sx<0)lb_sx=0; else if(lb_sx>=W)lb_sx=W-1; if(lb_sy<0)lb_sy=0; else if(lb_sy>=H)lb_sy=H-1;
@@ -7780,6 +8427,7 @@ window.FM = window.FM || {};
           else { lb_sr+=lb_s[lb_si];lb_sg+=lb_s[lb_si+1];lb_sb+=lb_s[lb_si+2];lb_sa+=lb_s[lb_si+3]; } }
         var lb_di=lb_y*lb_w4+lb_x*4, lb_dv=lb_glow?lb_ws:lb_n;
         d[lb_di]=lb_sr/lb_dv;d[lb_di+1]=lb_sg/lb_dv;d[lb_di+2]=lb_sb/lb_dv;d[lb_di+3]=lb_sa/lb_dv;}}
+      }
       if(lbDn){ for(var lbq=0;lbq<d.length;lbq++) d[lbq]=d[lbq]+(lbDn[lbq]-d[lbq])*lbF; } },
     dots: function(d,W,H,p,t,ps){ var dt_sz = fparam(p, 'size', 16, t); dt_sz=Math.max(4,Math.min(80,dt_sz)); dt_sz=Math.max(2,dt_sz*(ps||1)); var dt_col=hexToRGB(p.color);
       var dt_rP=p.radius==null?0.32:FM.evalProp(p.radius,t); if(dt_rP<0.05)dt_rP=0.05; if(dt_rP>0.7)dt_rP=0.7;
@@ -8191,7 +8839,8 @@ window.FM = window.FM || {};
       var tsCenter = fparam(p, 'center', 0.5, t); tsCenter=tsCenter<0?0:(tsCenter>1?1:tsCenter);
       var tsSoft = fparam(p, 'softness', 0.5, t); tsSoft=tsSoft<0?0:(tsSoft>1?1:tsSoft);
       var tsAmt = fparam(p, 'blur', 1, t); tsAmt = tsAmt < 0.25 ? 0.25 : (tsAmt > 4 ? 4 : tsAmt);
-      var tsW4=W*4, tsLen=d.length, tsR=Math.max(1, Math.round(8 * tsAmt * (_df ? _df.within : 1))), tsWin=tsR*2+1;
+      var tsPs = arguments[5] > 0 ? arguments[5] : 1;
+      var tsW4=W*4, tsLen=d.length, tsR=Math.max(1, Math.round(8 * tsAmt * tsPs)), tsWin=tsR*2+1;
       var tsBand = fparam(p, 'band', 0, t); tsBand = tsBand < 0 ? 0 : (tsBand > 50 ? 50 : tsBand); var tsHalf = tsBand / 200;
       var tsShape = Math.round(fparam(p, 'shape', 0, t)) === 1 ? 1 : 0;
       var tsCx = fparam(p, 'cx', 0.5, t); tsCx = tsCx < 0 ? 0 : (tsCx > 1 ? 1 : tsCx);
@@ -8316,6 +8965,7 @@ window.FM = window.FM || {};
       var caCx=wCx(p,t,W,W/2), caCy=wCy(p,t,H,H/2), caNorm=1/Math.max(1,(caCx===W/2&&caCy===H/2)?Math.hypot(caCx,caCy):Math.hypot(Math.max(caCx,W-caCx),Math.max(caCy,H-caCy)));
       var caFr=p.fringe==null?0:(Math.round(FM.evalProp(p.fringe,t))|0); if(caFr!==1&&caFr!==2)caFr=0;
       var caS=fxSrc(d); var caW4=W*4; for(var caY=0;caY<H;caY++){ for(var caX=0;caX<W;caX++){ var caI=(caY*W+caX)*4; if(caS[caI+3]===0)continue; if(caQ>0){ var caPx=caX-caCx, caPy=caY-caCy, caR=Math.hypot(caPx,caPy), caRn=caR*caNorm; var caUx=caR>0?caPx/caR:0, caUy=caR>0?caPy/caR:0; var caVx=(1-caQ)*caCos+caQ*(caUx*caCos-caUy*caSin), caVy=(1-caQ)*caSin+caQ*(caUx*caSin+caUy*caCos); var caMag=caAmt*((1-caQ)+caQ*caRn); caDx=caVx*caMag; caDy=caVy*caMag; } var caRx=Math.round(caX+caDx); var caRy=Math.round(caY+caDy); if(caRx<0)caRx=0; else if(caRx>=W)caRx=W-1; if(caRy<0)caRy=0; else if(caRy>=H)caRy=H-1; var caBx=Math.round(caX-caDx); var caBy=Math.round(caY-caDy); if(caBx<0)caBx=0; else if(caBx>=W)caBx=W-1; if(caBy<0)caBy=0; else if(caBy>=H)caBy=H-1; var caRi=(caRy*W+caRx)*4; var caBi=(caBy*W+caBx)*4;
+        if(caFr!==0&&caS[caRi+3]===0&&caS[caBi+3]===0)continue;
         if(caFr===0){ d[caI]=caS[caRi]; d[caI+1]=caS[caI+1]; d[caI+2]=caS[caBi+2]; }
         else if(caFr===1){ d[caI]=caS[caBi]; d[caI+1]=caS[caRi+1]; d[caI+2]=caS[caBi+2]; }
         else { d[caI]=caS[caBi]; d[caI+1]=caS[caBi+1]; d[caI+2]=caS[caRi+2]; }
@@ -8397,8 +9047,12 @@ window.FM = window.FM || {};
         var blkV = (blkCyc + blkPh) % 1; if (blkV < 0) blkV += 1; blkOn = blkV < blkDuty / 100 ? 1 : 0;
         if (blkSoft > 0) blkOn = strobeSoft966(blkV, blkDuty / 100, blkSoft / 100);
       }
-      else if (blkDuty === 50 && blkPh === 0 && blkSoft === 0) blkOn = (Math.floor(blkTime * blkRate) & 1) ? 0 : 1;
-      else { var blkU = (blkTime * blkRate / 2 + blkPh) % 1; if (blkU < 0) blkU += 1; blkOn = blkU < blkDuty / 100 ? 1 : 0; if (blkSoft > 0) blkOn = strobeSoft966(blkU, blkDuty / 100, blkSoft / 100); }
+      else {
+        var blkRateAnim = FM.isAnimated(p.rate);
+        var blkRatePhase = blkRateAnim ? FM.integrateProp(p.rate, 0, blkTime, function (u) { var r = FM.evalProp(p.rate, u); if (r == null || !isFinite(r)) return 2; return r < 0.5 ? 0.5 : (r > 12 ? 12 : r); }) : blkTime * blkRate;
+        if (blkDuty === 50 && blkPh === 0 && blkSoft === 0) blkOn = (Math.floor(blkRatePhase + (blkRateAnim ? 1e-9 : 0)) & 1) ? 0 : 1;
+        else { var blkU = (blkRatePhase / 2 + blkPh) % 1; if (blkU < 0) blkU += 1; blkOn = blkU < blkDuty / 100 ? 1 : 0; if (blkSoft > 0) blkOn = strobeSoft966(blkU, blkDuty / 100, blkSoft / 100); }
+      }
       if (blkOn === 1) return;
       var blkN = W * H;
       if (blkOn > 0) { var blkF = blkOn + (1 - blkOn) * blkMin / 100; for (var blkS = 0; blkS < blkN; blkS++) { var blkC = blkS * 4 + 3; if (d[blkC] > 0) d[blkC] = d[blkC] * blkF; } return; }
@@ -8494,6 +9148,7 @@ window.FM = window.FM || {};
       var dsBB=dsBurn*0.003, dsBc=dsBurn>0?hexToRGB(p.color||'#ff7a1a'):null;
       var dsPlain=dsDir===0&&dsSoft===0&&dsSpd===0&&dsBurn===0;
       var dsThr=(dsAmt>=1)?4294967296:Math.floor(dsAmt*4294967296);
+      var dsEnd=dsSoft>0?Math.max(0,dsAmt-1+dsSoft):0;
       for(var dsY=0;dsY<H;dsY++){ var dsHy=dsGr===1?dsY:Math.floor(dsY/dsGr); for(var dsX=0;dsX<W;dsX++){ var dsI=(dsY*W+dsX)<<2; if(d[dsI+3]===0)continue;
         var dsHx=dsGr===1?dsX:Math.floor(dsX/dsGr);
         var dsH=(dsHx*374761393+dsHy*668265263+dsFr*2246822519)>>>0; dsH=(dsH^(dsH>>>13))>>>0; dsH=(dsH*1274126177)>>>0; dsH=(dsH^(dsH>>>16))>>>0;
@@ -8502,6 +9157,7 @@ window.FM = window.FM || {};
         if(dsDir){ var dsU=dsDir===1?(dsX/(W-1||1)):(dsDir===2?(1-dsX/(W-1||1)):(dsDir===3?(dsY/(H-1||1)):(1-dsY/(H-1||1))));
           var dsW=(p.front==null?100:FM.evalProp(p.front,t))/100; if(!(dsW>=0.02))dsW=0.02; if(dsW>1)dsW=1;
           dsA=(dsAmt*(1+dsW)-dsU)/dsW; if(dsA<0)dsA=0; else if(dsA>1)dsA=1; }
+        if(dsEnd>0)dsA=dsDir?dsA*(1+dsEnd):dsA+dsEnd;
         var dsR=dsH/4294967296;
         if(dsBurn>0){ dissolveBurn966(d,dsI,dsA,dsR,dsSoft,dsBB,dsBc); continue; }
         if(dsSoft<=0){ if(dsR<dsA)d[dsI+3]=0; continue; }
@@ -8543,14 +9199,14 @@ window.FM = window.FM || {};
           var rq_f = (Math.atan2(rq_dy, rq_dx) - rw_startRad) % rw_TAU; if(rq_f<0) rq_f += rw_TAU; rq_f /= rw_TAU;
           var rq_arc = rw_TAU*Math.sqrt(rq_dx*rq_dx + rq_dy*rq_dy);
           var rq_sd = rq_f <= rw_prog ? Math.min(rq_f, rw_prog - rq_f) : -Math.min(rq_f - rw_prog, 1 - rq_f);
-          var rq_c = rq_sd*rq_arc/rw_sf + 0.5; if(rq_c >= 1) continue; var rq_i = (rq_y*W + rq_x)*4 + 3; d[rq_i] = rq_c <= 0 ? 0 : d[rq_i]*rq_c; } } return; }
+          var rq_c = rq_sd*rq_arc/rw_sf + rw_prog; if(rq_c >= 1) continue; var rq_i = (rq_y*W + rq_x)*4 + 3; d[rq_i] = rq_c <= 0 ? 0 : d[rq_i]*rq_c; } } return; }
       for(var rw_y=0; rw_y<H; rw_y++){ var rw_dy = rw_y - rw_cy; var rw_row = rw_y*W; for(var rw_x=0; rw_x<W; rw_x++){ var rw_dx = rw_x - rw_cx; var rw_ang = Math.atan2(rw_dy, rw_dx); var rw_frac = (rw_ang - rw_startRad) % rw_TAU; if(rw_frac<0) rw_frac += rw_TAU; rw_frac = rw_frac / rw_TAU; if(rw_frac > rw_prog){ d[(rw_row + rw_x)*4 + 3] = 0; } } } },
     solidmatte: function(d,W,H,p,t){ var sm_amt = fparam(p, 'amount', 1, t); if(sm_amt<0) sm_amt=0; if(sm_amt>1) sm_amt=1; var sm_col=hexToRGB(p.color); var sm_cr=sm_col[0], sm_cg=sm_col[1], sm_cb=sm_col[2]; var sm_n=W*H, sm_i=0; for(var sm_k=0; sm_k<sm_n; sm_k++){ if(d[sm_i+3]>0){ d[sm_i]=d[sm_i]+(sm_cr-d[sm_i])*sm_amt; d[sm_i+1]=d[sm_i+1]+(sm_cg-d[sm_i+1])*sm_amt; d[sm_i+2]=d[sm_i+2]+(sm_cb-d[sm_i+2])*sm_amt; } sm_i+=4; } },
     mattechoker: function(d,W,H,p,t){ var mcBB=arguments[6];
       var mk_fe=p.feather==null?0:FM.evalProp(p.feather,t); if(mk_fe<0)mk_fe=0; if(mk_fe>20)mk_fe=20;
       var mk_ct=p.contrast==null?0:FM.evalProp(p.contrast,t); if(mk_ct<-1)mk_ct=-1; if(mk_ct>1)mk_ct=1;
       var mc_choke = fparam(p, 'choke', -4, t); mc_choke=Math.round(mc_choke); if(mc_choke<-20) mc_choke=-20; if(mc_choke>20) mc_choke=20; if(mc_choke===0 && mk_fe===0 && mk_ct===0) return;
-      var mcBound = mcBB && mk_ct >= 0;
+      var mcBound = mcBB;
       if(mc_choke===0){ mc_choke=0; } var mc_r=Math.abs(mc_choke); var mc_erode=mc_choke<0; var mc_N=W*H; var mc_a=new Float32Array(mc_N); var mc_b=new Float32Array(mc_N); var mc_i, mc_x, mc_y, mc_w4=W*4; for(mc_i=0; mc_i<mc_N; mc_i++){ mc_a[mc_i]=d[mc_i*4+3]; } var mc_win=mc_r*2+1;
       var mcPad=mc_r+Math.round(mk_fe)+1;
       var mcY0=mcBound?Math.max(0,mcBB.y-mcPad):0, mcY1=mcBound?Math.min(H-1,mcBB.y+mcBB.h-1+mcPad):H-1;
@@ -8567,13 +9223,14 @@ window.FM = window.FM || {};
           for(ky=0; ky<H; ky++){ mc_a[ky*W+kx]=ks*kI;
             var kAy=ky+kR+1; kAy=kAy>=H?H-1:kAy; var kBy=ky-kR; kBy=kBy<0?0:kBy; ks+=kT[kAy*W+kx]-kT[kBy*W+kx]; } }
       }
-      var mcK=mk_ct===0?0:(mk_ct>0?1+mk_ct*6:1+mk_ct*0.9);
+      var mcK=mk_ct===0?0:(mk_ct>0?1+mk_ct*6:1+mk_ct*0.6);
+      var mcRamp=function(v){ if(mcK<1){ var u=(v-127.5)/127.5; return 127.5+127.5*u*(mcK+(1-mcK)*u*u); } v=(v-127.5)*mcK+127.5; return v<0?0:(v>255?255:v); };
       if(mcBound){ for(mc_y=mcY0; mc_y<=mcY1; mc_y++){ var mcWrow=mc_y*W;
           for(mc_x=mcX0; mc_x<=mcX1; mc_x++){ var mvi=mcWrow+mc_x, mvb=mc_a[mvi];
-            if(mcK){ mvb=(mvb-127.5)*mcK+127.5; if(mvb<0)mvb=0; else if(mvb>255)mvb=255; }
+            if(mcK) mvb=mcRamp(mvb);
             d[mvi*4+3]=mvb; } }
       } else { for(mc_i=0; mc_i<mc_N; mc_i++){ var mv=mc_a[mc_i];
-        if(mcK){ mv=(mv-127.5)*mcK+127.5; if(mv<0)mv=0; else if(mv>255)mv=255; }
+        if(mcK) mv=mcRamp(mv);
         d[mc_i*4+3]=mv; } } },
     mattefringe: function(d, W, H, p, t, ps){
       var mfOp = p.opacity == null ? 1 : FM.evalProp(p.opacity, t); if (mfOp < 0) mfOp = 0; if (mfOp > 1) mfOp = 1;
@@ -9369,8 +10026,9 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         if(vcIsWall){ var vcF=1-vcE*(1-vcEw/(vcG*vcWall)); vcWallAt(vci,vcF); } } }
       if(vcFill===1) for(var vcq=0;vcq<W*H;vcq++){ var vcb=vcCell[vcq]; if(vcb<0)continue; var vcn=vcSum[vcb*4+3], vco=vcq*4; d[vco]=vcSum[vcb*4]/vcn; d[vco+1]=vcSum[vcb*4+1]/vcn; d[vco+2]=vcSum[vcb*4+2]/vcn; if(vcWallF[vcq]!==1)vcWallAt(vco,vcWallF[vcq]); } },
     touchup: function(d,W,H,p,t){
+      var toPs=arguments[5]>0?arguments[5]:1;
       var toSh11=p.shape==null?0:(Math.round(FM.evalProp(p.shape,t))|0), toAn11=p.angle==null?0:FM.evalProp(p.angle,t);
-      if(toSh11===1||(toAn11!==0&&isFinite(toAn11))){ touchup11(d,W,H,p,t,toSh11===1,toAn11); return; }
+      if(toSh11===1||(toAn11!==0&&isFinite(toAn11))){ touchup11(d,W,H,p,t,toSh11===1,toAn11,toPs); return; }
       var toX=p.x==null?30:FM.evalProp(p.x,t), toY=p.y==null?40:FM.evalProp(p.y,t);
       var toW=p.w==null?40:FM.evalProp(p.w,t), toHt=p.h==null?15:FM.evalProp(p.h,t);
       var rx=Math.round(toX/100*W), ry=Math.round(toY/100*H), rw=Math.round(toW/100*W), rh=Math.round(toHt/100*H);
@@ -9393,7 +10051,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
           }
         }
       } else if(toM===1){
-        var toR=Math.max(1,Math.round(Math.max(6,Math.min(rw,rh)/8)*toStr)), toWin=2*toR+1, toN=rw*rh;
+        var toR=Math.max(1,Math.round(Math.max(6*toPs,Math.min(rw,rh)/8)*toStr)), toWin=2*toR+1, toN=rw*rh;
         var toA=new Float32Array(toN*4), toB=new Float32Array(toN*4), s0, s1, s2, s3, ci, oi;
         for(toy=0;toy<rh;toy++){ var sR=((ry+toy)*W+rx)*4, dR=toy*rw*4; for(tox=0;tox<rw*4;tox++) toA[dR+tox]=toS[sR+tox]; }
         for(toy=0;toy<rh;toy++){
@@ -9413,7 +10071,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         for(toy=0;toy<rh;toy++){ for(tox=0;tox<rw;tox++){ toi=((ry+toy)*W+rx+tox)*4; var ri=(toy*rw+tox)*4; tok=toK(rx+tox,ry+toy);
           for(toc=0;toc<4;toc++) d[toi+toc]=tok>=1?toA[ri+toc]:d[toi+toc]+(toA[ri+toc]-d[toi+toc])*tok; } }
       } else {
-        var toBk=Math.max(1,Math.round(Math.max(6,Math.min(rw,rh)/8)*toStr));
+        var toBk=Math.max(1,Math.round(Math.max(6*toPs,Math.min(rw,rh)/8)*toStr));
         for(var by0=ry;by0<y1;by0+=toBk){ var bh=Math.min(toBk,y1-by0);
           for(var bx0=rx;bx0<x1;bx0+=toBk){ var bw=Math.min(toBk,x1-bx0), a0=0, a1=0, a2=0, a3=0, cnt=bw*bh;
             for(toy=by0;toy<by0+bh;toy++){ var mr=toy*W; for(tox=bx0;tox<bx0+bw;tox++){ toi=(mr+tox)*4; a0+=toS[toi]; a1+=toS[toi+1]; a2+=toS[toi+2]; a3+=toS[toi+3]; } }
@@ -10451,6 +11109,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const a = ends(cx, W), b = ends(ry, H); let x0 = 0, x1 = W, y0 = 0, y1 = H; while (!cx[x0]) x0++; while (!cx[x1 - 1]) x1--; while (!ry[y0]) y0++; while (!ry[y1 - 1]) y1--;
     return { x: a[0], y: b[0], w: a[1], h: b[1], whole: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
   }
+  const longer1246 = (a, b, c, d, det) => { const q = a * a + b * b + c * c + d * d; return Math.sqrt((q + Math.sqrt(Math.max(0, q * q - 4 * det * det))) / 2); };
   function dispDust1246(d, src, W, H, s, front, life, dist, ang, grain, glow, em, seed, sc, swAt, swB, ox, oy, M, box) {
     let mA = 1, mB = 0, mC = 0, mD = 1, grow = M ? Math.sqrt(Math.abs(M.a * M.d - M.b * M.c)) : 1;
     if (M && grow > 1e-4 && grow < 1e4) {
@@ -10473,6 +11132,8 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       if (M && (M.b !== 0 || M.c !== 0 || M.a !== M.d)) dispDust1246(d, src, W, H, s, front, life, dist, ang, grain, glow, em, seed, sc, swAt, swB, ox, oy, { a: grow, b: 0, c: 0, d: grow }, box);
       return;
     }
+    if (_dustSink && _dustSink.grid && _dustSink.grid({ nx: nx, ny: ny, first: [i0, j0], gp: gp, grow: grow, s: s, seed: seed, at: [ox, oy], right: [uX, uY], down: [vX, vY], far: [mXX, mXY, mYY], front: front, life: life, dist: dist, way: ang, spread: sc * Math.PI, glow: glow, em: em,
+      size: Math.sqrt(Math.abs(det)), long: longer1246(uX, uY, vX, vY, det), along: swAt, box: swB })) return;
     const hsh = (i, j, k) => {
       let h = (Math.imul(i + 1013, 374761393) + Math.imul(j + 2017, 668265263) + Math.imul(k + 1, 2246822519) + key) | 0;
       h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917);
@@ -10493,7 +11154,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       rx[c] = ox + X * s * mA + Y * s * mC; ry[c] = oy + X * s * mB + Y * s * mD; rn[c] = swAt ? n : (n + hsh(i, j, 2) * 0.06) / 1.06;
     }
     const there = (x, y) => x >= 0 && y >= 0 && x < W && y < H && src[((y | 0) * W + (x | 0)) * 4 + 3] > 0;
-    const sq = uX * uX + uY * uY + vX * vX + vY * vY, gS = Math.sqrt(Math.abs(det)), gL = Math.sqrt((sq + Math.sqrt(Math.max(0, sq * sq - 4 * det * det))) / 2);
+    const gS = Math.sqrt(Math.abs(det)), gL = longer1246(uX, uY, vX, vY, det);
     const fine = gp >= 14, look = fine ? Math.min(Math.ceil(gp / 4), Math.ceil(gL)) : 0, eX = uX / look, eY = uY / look, fX = vX / look, fY = vY / look;
     const seen = d ? null : _dustSink.see({ N: N, nx: nx, ny: ny, first: [i0, j0], look: look, flat: flat, at: [ox, oy], right: [uX, uY], down: [vX, vY] }, rx, ry), pick = seen || src;
     const holds = c => {
@@ -10643,6 +11304,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const row = k => Math.ceil(Math.max(1, k) / 1024) * 4096;
     const thing = (x, y, r, shape, c0, c1, c2, a) => { const i = n++ * 8; T[i] = x; T[i + 1] = y; T[i + 2] = r; T[i + 3] = shape; T[i + 4] = c0; T[i + 5] = c1; T[i + 6] = c2; T[i + 7] = a; };
     _dustSink = {
+      grid: ask && ask.grid ? o => ask.grid(o) && !!(P = o) : null,
       sums: () => ask.sums(),
       see: (o, rx, ry) => {
         const base = Math.ceil(o.N / 1024), more = o.look && o.flat ? Math.ceil(Math.max(o.nx, o.ny) * o.look / 1024) : 0, q = genScratch('dust_ask', Float32Array, (base + more) * 4096), eX = o.right[0] / o.look, fY = o.down[1] / o.look;
@@ -11231,7 +11893,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     }
   }
   FM._boxBlur11 = boxBlur11;
-  function touchup11(d, W, H, p, t, oval, angDeg) {
+  function touchup11(d, W, H, p, t, oval, angDeg, ps) {
     const X = p.x == null ? 30 : FM.evalProp(p.x, t), Y = p.y == null ? 40 : FM.evalProp(p.y, t);
     const BW = p.w == null ? 40 : FM.evalProp(p.w, t), BH = p.h == null ? 15 : FM.evalProp(p.h, t);
     const bx = Math.round(X / 100 * W), by = Math.round(Y / 100 * H), bw = Math.round(BW / 100 * W), bh = Math.round(BH / 100 * H);
@@ -11246,7 +11908,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const si = (py * W + px) * 4, li = (j * LW + i) * 4;
       L[li] = d[si]; L[li + 1] = d[si + 1]; L[li + 2] = d[si + 2]; L[li + 3] = d[si + 3];
     }
-    PIXEL_FX.touchup(L, LW, LH, { x: 100 / LW, y: 100 / LH, w: bw * 100 / LW, h: bh * 100 / LH, mode: Math.round(FM.evalProp(p.mode, t) || 0), feather: 0, strength: p.strength == null ? 1 : FM.evalProp(p.strength, t) }, t);
+    PIXEL_FX.touchup(L, LW, LH, { x: 100 / LW, y: 100 / LH, w: bw * 100 / LW, h: bh * 100 / LH, mode: Math.round(FM.evalProp(p.mode, t) || 0), feather: 0, strength: p.strength == null ? 1 : FM.evalProp(p.strength, t) }, t, ps);
     const ex = Math.abs(hx * c) + Math.abs(hy * s), ey = Math.abs(hx * s) + Math.abs(hy * c), half = hx < hy ? hx : hy;
     const x0 = Math.max(0, Math.floor(cx - ex) - 1), x1 = Math.min(W - 1, Math.ceil(cx + ex) + 1);
     const y0 = Math.max(0, Math.floor(cy - ey) - 1), y1 = Math.min(H - 1, Math.ceil(cy + ey) + 1);
@@ -11368,7 +12030,12 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     PIXEL_FX[type].__fmKernel = kernel;
   });
   const EDGE_LIGHT = Object.assign(Object.create(null), { boxblur: 1, zoomblur: 1, spinblur: 1, lensblur: 1, spinstreaks: 1, zoomstreaks: 1, touchup: 1 });
-  const EDGE_COLOUR = Object.assign(Object.create(null), { smoothedges: 1, sharpen: 1 });
+  const EDGE_COLOUR = Object.assign(Object.create(null), { smoothedges: 1, sharpen: 1, vhstape: 1 });
+  EDGE_COLOUR.mattechoker = 1;
+  function chokerGrows(p, t) {
+    const c = Math.max(-20, Math.min(20, Math.round(fparam(p, 'choke', -4, t)))), f = p.feather == null ? 0 : FM.evalProp(p.feather, t);
+    return c + (f > 0 ? Math.round(Math.min(20, f)) : 0) > 0;
+  }
   const EDGE_SOLID = 32 * 0x1000000;
   let _inLight = false, _edgeBare = false;
   function edgeSeen(d) {
@@ -11411,10 +12078,15 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     for (let j = n - W - 1; j >= 0; j--) { const q = D[j + W] + 1; if (q < D[j]) { D[j] = q; u[j] = (u[j] & 0xff000000) | (u[j + W] & 0xffffff); } }
     return own;
   }
-  function edgeWipe(u, own) {
+  function edgeMoved(own, lent, now) {
+    let r = own & 0xff000000;
+    for (let s = 0; s < 24; s += 8) { const c = ((own >>> s) & 255) + ((now >>> s) & 255) - ((lent >>> s) & 255); r |= (c < 0 ? 0 : c > 255 ? 255 : c) << s; }
+    return r >>> 0;
+  }
+  function edgeWipe(u, own, lent) {
     for (let i = 0, n = u.length; i < n; i++) {
       const v = u[i]; if (v < 0x1000000) { if (v) u[i] = 0; continue; }
-      if (own && own[i] < EDGE_SOLID && own[i] >= 0x1000000 && own[i] >>> 24 === v >>> 24) u[i] = own[i];
+      if (own && own[i] < EDGE_SOLID && own[i] >= 0x1000000 && own[i] >>> 24 === v >>> 24) u[i] = lent ? edgeMoved(own[i], lent[i], v) : own[i];
     }
   }
   function boxLaysOver(p, t) {
@@ -11425,8 +12097,9 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const kernel = PIXEL_FX[type], light = !!EDGE_LIGHT[type];
     const clean = function (self, a) {
       if (light && (_inLight || (type === 'boxblur' && boxLaysOver(a[3], a[4])))) return kernel.apply(self, a);
+      if (type === 'mattechoker' && !chokerGrows(a[3], a[4])) return kernel.apply(self, a);
       const u = edgeSeen(a[0]); if (!u) return kernel.apply(self, a);
-      if (!light) { const own = edgeFill(u, a[1], a[2]), r = kernel.apply(self, a); edgeWipe(u, own); return r; }
+      if (!light) { const own = edgeFill(u, a[1], a[2]), lent = own && type === 'vhstape' ? genScratch('edgeLent', Uint32Array, u.length) : null; if (lent) lent.set(u); const r = kernel.apply(self, a); edgeWipe(u, own, lent); return r; }
       edgeToLight(a[0], u); _inLight = true;
       try { return kernel.apply(self, a); } finally { _inLight = false; edgeFromLight(a[0], u); }
     };
@@ -11586,7 +12259,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         const i = (y * W + x) * 4 + 3;
         if (sf > 0) {
           const sd = dir === 2 ? prog - f : (f <= prog ? Math.min(f, prog - f) : -Math.min(f - prog, 1 - f));
-          let c = sd * (TAU * Math.sqrt(dx * dx + dy * dy) / per) / sf + 0.5;
+          let c = sd * (TAU * Math.sqrt(dx * dx + dy * dy) / per) / sf + prog;
           if (flip) c = 1 - c;
           if (c >= 1) continue;
           d[i] = c <= 0 ? 0 : d[i] * c;
@@ -11610,14 +12283,14 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         const sd = dir === 2 ? prog - f : (f <= prog ? Math.min(f, prog - f) : -Math.min(f - prog, 1 - f));
         const apu = TAU * Math.sqrt(dx * dx + dy * dy) / per;
         if (sf > 0) {
-          let c = sd * apu / sf + 0.5;
+          let c = sd * apu / sf + prog;
           if (flip) c = 1 - c;
           if (c < 1) d[i + 3] = c <= 0 ? 0 : d[i + 3] * c;
         } else if (flip ? f <= prog : f > prog) {
           d[i + 3] = 0;
         }
         if (!(bd > 0) || d[i + 3] === 0) continue;
-        const s = flip ? -sd * apu : sd * apu;
+        const edge = sf > 0 ? sd * apu + (prog - 0.5) * sf : sd * apu, s = flip ? -edge : edge;
         let w = bd + 0.5 - s;
         if (w <= 0) continue;
         if (w > 1) w = 1;
@@ -11773,6 +12446,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     if (!FM.glColor) return null;
     const list = (layer && layer.effects) || [];
     const matrix = [], blurs = [], glows = [];
+    const steps = [];
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (!e || e.enabled === false) continue;
@@ -11782,6 +12456,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         if (blurPlate(e)) continue;
         const r = FM.evalProp(p.radius, t);
         blurs.push(Number.isFinite(r) ? r : 6);
+        steps.push({ blur: blurs[blurs.length - 1] });
         continue;
       }
       if (e.type === 'glow') {
@@ -11789,13 +12464,23 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         const gp = Math.max(1, Math.min(4, Math.round(p.passes == null ? 1 : FM.evalProp(p.passes, t))));
         glows.push({ radius: Number.isFinite(gr) ? Math.max(0, gr) : 12,
                      color: glowColor(p, t), passes: gp });
+        steps.push({ glow: glows[glows.length - 1] });
         continue;
       }
       if (!FM.glColor.supports(e.type)) return null;
       const raw = e.type === 'hue' ? FM.evalProp(p.deg, t) : FM.evalProp(p.amount, t);
       matrix.push({ type: e.type, value: Number.isFinite(raw) ? raw : (e.type === 'hue' ? 0 : 1) });
+      steps.push({ op: matrix[matrix.length - 1] });
     }
-    return (matrix.length || blurs.length || glows.length) ? { matrix: matrix, blurs: blurs, glows: glows } : null;
+    for (const o of gradeOps(layer)) { matrix.push(o); steps.push({ op: o }); }
+    return (matrix.length || blurs.length || glows.length) ? { matrix: matrix, blurs: blurs, glows: glows, steps: steps } : null;
+  }
+  function gradeOps(layer) {
+    const cg = layer && layer.colorGrade, out = [];
+    if (!cg || fillOwnsColor(layer)) return out;
+    if (cg.hue) out.push({ type: 'hue', value: cg.hue });
+    if (cg.sat != null && Math.abs(cg.sat - 1) > 1e-3) out.push({ type: 'saturate', value: Math.max(0, cg.sat) });
+    return out;
   }
   function runCssOpsOnGPU(src, W, H, ops, ps, pool) {
     let cur = src;
@@ -11816,26 +12501,41 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       bx.setTransform(1, 0, 0, 1, 0, 0); bx.clearRect(0, 0, W, H);
       return { cv: wB, cx: bx };
     };
-    if (ops.matrix.length) {
-      const o = FM.glColor.apply(cur, W, H, ops.matrix);
+    const blurOf = (cv, rpx, opts) => {
+      if (!(rpx * 3 > 64)) return FM.glColor.blur(cv, W, H, rpx, opts);
+      const w = Math.max(1, Math.round(W * 16 / rpx)), h = Math.max(1, Math.round(H * 16 / rpx));
+      const wS = pool.S || (pool.S = document.createElement('canvas'));
+      if (wS.width !== w || wS.height !== h) { wS.width = w; wS.height = h; }
+      const sx = wS.getContext('2d');
+      sx.setTransform(1, 0, 0, 1, 0, 0); sx.clearRect(0, 0, w, h);
+      sx.imageSmoothingEnabled = true; sx.imageSmoothingQuality = 'high';
+      sx.drawImage(cv, 0, 0, w, h);
+      return FM.glColor.blur(wS, w, h, 16, opts);
+    };
+    const steps = ops.steps, idle = (s) => !s.op && !((s.glow ? s.glow.radius * GLOW_SIGMA : s.blur) * ps > 0.05);
+    for (let si = 0; si < steps.length; si++) {
+    if (steps[si].op) {
+      const run = [steps[si].op];
+      while (si + 1 < steps.length && (steps[si + 1].op || idle(steps[si + 1]))) { si++; if (steps[si].op) run.push(steps[si].op); }
+      const o = FM.glColor.apply(cur, W, H, run);
       if (!o) return null;
       if (ops.blurs.length || ops.glows.length) { const b2 = needB(); b2.cx.drawImage(o, 0, 0); cur = b2.cv; } else cur = o;
     }
-    for (let bi = 0; bi < ops.blurs.length; bi++) {
-      const rpx = ops.blurs[bi] * ps;
+    if (steps[si].blur != null) {
+      const rpx = steps[si].blur * ps;
       if (!(rpx > 0.05)) continue;
-      const o = FM.glColor.blur(cur, W, H, rpx, { premul: true });
+      const o = blurOf(cur, rpx, { premul: true });
       if (!o) return null;
-      const last = bi === ops.blurs.length - 1 && !ops.glows.length;
-      if (!last) { const b2 = needB(); b2.cx.drawImage(o, 0, 0); cur = b2.cv; } else cur = o;
+      const last = si === steps.length - 1 && o.width === W && o.height === H;
+      if (!last) { const b2 = needB(); b2.cx.drawImage(o, 0, 0, W, H); cur = b2.cv; } else cur = o;
     }
-    for (let gi = 0; gi < ops.glows.length; gi++) {
-      const g = ops.glows[gi];
+    if (steps[si].glow) {
+      const g = steps[si].glow;
       for (let pass = 0; pass < g.passes; pass++) {
-        const halo = FM.glColor.blur(cur, W, H, Math.max(0.05, g.radius * ps * GLOW_SIGMA));
+        const halo = blurOf(cur, Math.max(0.05, g.radius * ps * GLOW_SIGMA));
         if (!halo) continue;
         const c = needC();
-        c.cx.drawImage(halo, 0, 0);
+        c.cx.drawImage(halo, 0, 0, W, H);
         c.cx.globalCompositeOperation = 'source-in';
         c.cx.fillStyle = g.color;
         c.cx.fillRect(0, 0, W, H);
@@ -11843,6 +12543,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         c.cx.drawImage(cur, 0, 0);
         const b2 = needB(); b2.cx.drawImage(c.cv, 0, 0); cur = b2.cv;
       }
+    }
     }
     return cur;
   }
@@ -11876,6 +12577,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         behaviors: sansOpacityBehaviors(layer), __trA: null,
         transform: Object.assign({}, layer.transform, { opacity: 1 }),
       });
+      if (gradeOps(layer).length) tmp.colorGrade = Object.assign({}, layer.colorGrade, { hue: 0, sat: 1 });
       drawLayer(actx, tmp, t, scene);
       const outCv = runCssOpsOnGPU(wA, W, H, ops, ps, _slot);
       if (!outCv || outCv === wA) return false;
@@ -12416,12 +13118,14 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     try { FM.wantFrameCache(L.id); } catch (e) {}
   }
   const mgOn = v => v != null && (v && typeof v === 'object' ? Array.isArray(v.kf) && v.kf.some(q => q && Number(q.v) > 0) : Number(v) > 0);
+  const mgOff = v => v != null && (typeof v === 'object' ? Array.isArray(v.kf) && v.kf.some(q => q && !!Number(q.v)) : !!Number(v));
   FM.matchGradeFrameLayers = function (scene) {
     const out = Object.create(null), ls = (scene && scene.layers) || [];
     const walk = (L, effs) => (effs || []).forEach(e => {
       if (!e || e.enabled === false) return;
       if (Array.isArray(e.effects)) { walk(L, e.effects); return; }
-      if (e.type === 'timeecho') { if (L.type === 'video' && (!e.params || e.params.count == null || mgOn(e.params.count))) out[L.id] = 1; return; }
+      if (e.type === 'timeecho') { if (L.type === 'video' && (!e.params || e.params.count == null || mgOn(e.params.count))) out[L.id] = out[L.id] || 2; return; }
+      if (e.type === 'linearrepeat') { if (L.type === 'video' && e.params && mgOff(e.params.delay)) out[L.id] = out[L.id] || 2; return; }
       if (e.type !== 'matchgrade' || !e.params || !(mgOn(e.params.sample) || mgOn(e.params.smooth))) return;
       if (L.type === 'video') out[L.id] = 1;
       const R = e.params.source && ls.find(l => l.id === e.params.source);
@@ -12652,8 +13356,8 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
   }
   FM._displaceResample = displaceResample;
   FM._dispFitMap = dispFitMap;
-
   const POLAR_GLSL = [
+    'if (u_rad == 0.0 && u_ang == 0.0) return xy;',
     'vec4 m = fmField(xy);',
     'if (m.a <= 0.0) return xy;',
     'vec2 d = xy - vec2(u_cx, u_cy);',
@@ -12678,6 +13382,19 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     actx.globalAlpha = 1; actx.globalCompositeOperation = 'source-over'; actx.filter = 'none';
     const tmp = Object.assign({}, layer, { blendMode: 'normal', effects: (layer.effects || []).filter(e => e !== fx), behaviors: sansOpacityBehaviors(layer), __trA: null, transform: Object.assign({}, layer.transform, { opacity: 1 }) });
     drawLayer(actx, tmp, t, scene);
+    if (polar) {
+      const pq = fx.params || {}, rv0 = FM.evalProp(pq.radius, t), av0 = FM.evalProp(pq.angle, t);
+      if (((rv0 == null ? 40 : rv0) * ps) === 0 && ((av0 == null ? 30 : av0) * Math.PI / 180) === 0) {
+        ctx.save();
+        baseT(ctx);
+        ctx.globalAlpha = opacity;
+        ctx.globalCompositeOperation = BLEND[layer.blendMode] || 'source-over';
+        ctx.filter = 'none';
+        ctx.drawImage(_dspA, OX, OY, PWp, PHp);
+        ctx.restore();
+        return;
+      }
+    }
     const readA = function () { return actx.getImageData(0, 0, W, H).data; };
     const srcId = fx.params && fx.params.source;
     const mapLayer = fxSourceAt(scene, srcId, t, layer);
@@ -12901,6 +13618,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       var rr_dx=x-cx, rr_dy=y-cy, rr_r=Math.hypot(rr_dx,rr_dy);
       var rr_seg=C.seg, rr_a=Math.atan2(rr_dy,rr_dx), rr_rr=C.rr;
       var rr_base=rr_rr===0?rr_a:rr_a-rr_rr;
+      if(C.mir&&C.odd) rr_base-=6.283185307179586*Math.ceil((rr_base-Math.PI)/6.283185307179586);
       var rr_k=Math.floor(rr_base/rr_seg);
       var rr_a2=rr_base-rr_k*rr_seg;
       if(C.mir&&(rr_k&1)) rr_a2=rr_seg-rr_a2;
@@ -13076,7 +13794,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     var rr_mir = (p.mirror == null ? 0 : (Math.round(FM.evalProp(p.mirror, t)) | 0)) === 1;
     var rr_tw = p.twist == null ? 0 : FM.evalProp(p.twist, t);
     return { seg: Math.PI * 2 / rr_count, rr: rr_rot === 0 ? 0 : rr_rot * Math.PI / 180,
-             mir: rr_mir, tw: rr_tw, twRad: rr_tw * Math.PI / 180, cx: wCx(p, t, W, cx), cy: wCy(p, t, H, cy) };
+             mir: rr_mir, odd: (rr_count & 1) === 1, tw: rr_tw, twRad: rr_tw * Math.PI / 180, cx: wCx(p, t, W, cx), cy: wCy(p, t, H, cy) };
   };
 
   WARP_FX.gridrepeat.prep = function (W, H, cx, cy, maxR, p, t, ps) {
@@ -13089,7 +13807,11 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     var grClock = (arguments[8] == null) ? t : arguments[8];
     var grSx = p.scrollx == null ? 0 : (+FM.evalProp(p.scrollx, t) || 0), grSy = p.scrolly == null ? 0 : (+FM.evalProp(p.scrolly, t) || 0);
     grSx = Math.max(-200, Math.min(200, grSx)); grSy = Math.max(-200, Math.min(200, grSy));
-    var grScx = grSx ? Math.round(((grSx / 100 * grClock) % 2) * cellW) : 0, grScy = grSy ? Math.round(((grSy / 100 * grClock) % 2) * cellH) : 0;
+    var grAx = FM.isAnimated(p.scrollx), grAy = FM.isAnimated(p.scrolly);
+    var grDx = grAx ? FM.integrateProp(p.scrollx, t - grClock, t, function (u) { return Math.max(-200, Math.min(200, +FM.evalProp(p.scrollx, u) || 0)); }) : 0;
+    var grDy = grAy ? FM.integrateProp(p.scrolly, t - grClock, t, function (u) { return Math.max(-200, Math.min(200, +FM.evalProp(p.scrolly, u) || 0)); }) : 0;
+    var grScx = grAx ? (grDx ? Math.round(((grDx / 100) % 2) * cellW) : 0) : (grSx ? Math.round(((grSx / 100 * grClock) % 2) * cellW) : 0);
+    var grScy = grAy ? (grDy ? Math.round(((grDy / 100) % 2) * cellH) : 0) : (grSy ? Math.round(((grSy / 100 * grClock) % 2) * cellH) : 0);
     var grGap = p.gap == null ? 0 : (+FM.evalProp(p.gap, t) || 0); grGap = Math.max(0, Math.min(40, grGap)) / 100;
     var grGx0 = Math.floor(grGap / 2 * cellW) + 0.5, grGy0 = Math.floor(grGap / 2 * cellH) + 0.5;
     return { mir: grMir, stag: grStag, cellW: cellW, cellH: cellH,
@@ -13244,11 +13966,21 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     var yy = fparam(p, 'y', 50, t);
     var hh = fparam(p, 'height', 25, t);
     var amt = fparam(p, 'amount', 0.6, t); if (amt < 0) amt = 0; if (amt > 0.95) amt = 0.95;
-    return { cyy: H * yy / 100, half: H * hh / 200, f: 1 - amt };
+    var sf = p.softness == null ? 0 : (FM.evalProp(p.softness, t) || 0) * H / 100;
+    if (!(sf > 0) || !isFinite(sf)) sf = 0;
+    return { cyy: H * yy / 100, half: H * hh / 200, f: 1 - amt, amt: amt, sf: sf };
   };
   WARP_FX.stretchseg.glsl = [
     'if (u_half < 1.0) return xy;',
     'float dd = xy.y - u_cyy;',
+    'if (u_sf > 0.0) {',
+    '  float ad = abs(dd);',
+    '  if (ad > u_half) {',
+    '    if (ad >= u_half + u_sf) return xy;',
+    '    float pull = u_half * u_amt * (1.0 - (ad - u_half) / u_sf);',
+    '    return vec2(xy.x, xy.y - (dd < 0.0 ? -pull : pull));',
+    '  }',
+    '}',
     'if (dd < -u_half || dd > u_half) return xy;',
     'return vec2(xy.x, u_cyy + dd * u_f);'
   ].join('\n');
@@ -13325,6 +14057,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     'vec2 dxy = xy - vec2(u_cx, u_cy);',
     'float r = length(dxy);',
     'float base = atan(dxy.y, dxy.x) - u_rr;',
+    'if (u_mir > 0.5 && u_odd > 0.5) base -= 6.283185307179586 * ceil((base - 3.141592653589793) / 6.283185307179586);',
     'float k = floor(base / u_seg);',
     'float a2 = base - k * u_seg;',
     'if (u_mir > 0.5 && mod(k, 2.0) >= 0.5) a2 = u_seg - a2;',
@@ -14475,9 +15208,12 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const clock = tl == null ? t : tl;
     let rxD = fparam(p, 'rotx', defs.rotx, t), ryD = fparam(p, 'roty', defs.roty, t), rzD = fparam(p, 'rotz', defs.rotz, t);
     const spx = fparam(p, 'spinx', 0, t), spy = fparam(p, 'spiny', 0, t), spz = fparam(p, 'spinz', 0, t);
-    if (spx) rxD += spx * clock;
-    if (spy) ryD += spy * clock;
-    if (spz) rzD += spz * clock;
+    const drx = FM.isAnimated(p.spinx) ? FM.integrateProp(p.spinx, t - clock, t, u => fparam(p, 'spinx', 0, u)) : (spx ? spx * clock : 0);
+    const dry = FM.isAnimated(p.spiny) ? FM.integrateProp(p.spiny, t - clock, t, u => fparam(p, 'spiny', 0, u)) : (spy ? spy * clock : 0);
+    const drz = FM.isAnimated(p.spinz) ? FM.integrateProp(p.spinz, t - clock, t, u => fparam(p, 'spinz', 0, u)) : (spz ? spz * clock : 0);
+    if (drx) rxD += drx;
+    if (dry) ryD += dry;
+    if (drz) rzD += drz;
     const rx = rxD * Math.PI / 180;
     const ry = ryD * Math.PI / 180;
     const rz = rzD * Math.PI / 180;
@@ -14512,7 +15248,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
   let _gA = null, _gB = null;
   const _scratchPools = () => [_pmPool, _mbPool, _lpPoolD, _cfPoolD, _pfPool, _pfPoolD, _pfPoolG, _fcPool, _fcPoolD, _lpPool, _pairPool, _wpPool, _sqPool, _dspPool, _cfPool, _expPool, _dfPool, _miPool, _pxPool, _fbPool, _olPool, _adjFcPool, _mgPool, _slPool, _inkP, _footPool, _footCv];
   const _scratchOnes = () => [_adjBlendCv, _adjCssOut, _adjCv, _adjEdge, _adjTmp, _bbScan, _blendMaskCv, _camAcc, _camCv, _cbA, _cbNorm, _cbZ, _cfTex, _cfTexB, _cropA, _cropB, _dnA, _dnB, _dnC, _dnM,
-    _duA, _duB, _e1Cm, _e1Cs, _echoT, _fbCanvas, _fogA, _gA, _gB, _grCanvas, _halC, _lwA, _lwB, _manualCv, _maskCv, _meshBlk, _nbA, _nbS, _psA, _psB, _reC,
+    _duA, _duB, _e1Cg, _e1Cm, _e1Cs, _echoT, _fbCanvas, _fogA, _gA, _gB, _grCanvas, _halC, _lwA, _lwB, _manualCv, _maskCv, _meshBlk, _nbA, _nbS, _psA, _psB, _reC,
     _rgbA, _rgbB, _slC, _thA, _thB, _tiA, _tiB, _tileC, _trTint966, _wxMask];
   const _isCv = c => !!c && typeof c.getContext === 'function';
   const _eachScratch = fn => {
@@ -15225,8 +15961,9 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       B2.fillStyle = 'rgb(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ')';
       const outR = maxR * 1.12;
       const step = (Math.PI * 2) / count;
+      const turn = FM.isAnimated(p.spin) ? FM.integrateProp([p.spin], t - lt, t, (u) => fparam(p, 'spin', 0, u)) * Math.PI / 180 : spin * (tl || 0);
       if (parallel) {
-        const th = (p.angle == null ? 0 : FM.evalProp(p.angle, t)) * Math.PI / 180 + spin * (tl || 0);
+        const th = (p.angle == null ? 0 : FM.evalProp(p.angle, t)) * Math.PI / 180 + turn;
         const ux = Math.cos(th), uy = Math.sin(th), vx = -uy, vy = ux;
         let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
         [[0, 0], [W, 0], [0, H], [W, H]].forEach(function (q) {
@@ -15253,7 +15990,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       } else {
         for (let i = 0; i < count; i++) {
           const h1 = hash(i * 3 + 1), h2 = hash(i * 3 + 2), h3 = hash(i * 3 + 3);
-          const a = i * step + spin * (tl || 0) + (h1 - 0.5) * step * 2 * jit;
+          const a = i * step + turn + (h1 - 0.5) * step * 2 * jit;
           const ca = Math.cos(a), sa = Math.sin(a);
           const zr = oval ? innerR / Math.hypot(ca / zsx, sa / zsy) : innerR;
           const tip = Math.min(outR - 2, zr * (0.92 + 0.5 * h2 * jit));
@@ -15890,6 +16627,8 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const delay = Math.max(-1, Math.min(1, fparam(p, 'delay', 0, t)));
       const shaped = sizeStep !== 1 || turnStep !== 0;
       const timed = delay !== 0 && !!expand && typeof expand.at === 'function' && !!layer;
+      const filmed = timed && mgDrawable(layer);
+      if (timed && !filmed && n > 1) mgAsk(layer);
       if (!behind) B.drawImage(A, 0, 0);
       if (n < 2) { if (behind) B.drawImage(A, 0, 0); return; }
       const alongOf = (w, h) => Math.abs(Math.cos(ang)) * w + Math.abs(Math.sin(ang)) * h;
@@ -15927,7 +16666,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       }
       if (!src) src = timed ? { cv: A, x: 0, y: 0 } : moverSource(A, W, H, ps, expand, layer, t, scene, mats(offs));
       const life0 = (layer && layer.start) || 0, life1 = life0 + Math.max(0, (layer && layer.duration) || 0);
-      const at = k => { let t2 = t + k * delay; if (life1 > life0) t2 = Math.max(life0, Math.min(life1 - 1e-3, t2)); return expand.at(t2); };
+      const at = k => { let t2 = t + k * delay; if (life1 > life0) t2 = Math.max(life0, Math.min(life1 - 1e-3, t2)); if (!filmed) return expand.at(t2); _mgOff++; try { return expand.at(t2); } finally { _mgOff--; } };
       const trBl = Math.round(fparam(p, 'blend', 0, t)), trOp = trBl === 1 ? 'lighter' : (trBl === 2 ? 'screen' : null);
       let trTn = fparam(p, 'tint', 0, t); trTn = trTn > 0 ? (trTn < 100 ? trTn : 100) / 100 : 0;
       if (trOp || trTn > 0) {
@@ -15984,6 +16723,9 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const drift = Math.max(0, Math.min(200, fparam(p, 'drift', 0, t))) * (ps > 0 ? ps : 1);
       const spin = Math.max(-360, Math.min(360, fparam(p, 'spin', 0, t))) * Math.PI / 180;
       const clock = tl == null ? t : tl;
+      const driftAnim = FM.isAnimated(p.drift), spinAnim = FM.isAnimated(p.spin);
+      const driftDist = driftAnim ? FM.integrateProp(p.drift, t - clock, t, u => Math.max(0, Math.min(200, fparam(p, 'drift', 0, u)))) * (ps > 0 ? ps : 1) : 0;
+      const spinRad = spinAnim ? FM.integrateProp(p.spin, t - clock, t, u => Math.max(-360, Math.min(360, fparam(p, 'spin', 0, u)))) * Math.PI / 180 : 0;
       const behind = Math.round(fparam(p, 'order', 0, t)) === 1;
       const sblend = Math.round(fparam(p, 'blend', 0, t)), sgco = sblend === 1 ? 'lighter' : (sblend === 2 ? 'screen' : '');
       if (!behind) B.drawImage(A, 0, 0);
@@ -16004,8 +16746,8 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         if (a <= 0.004) continue;
         const sc = 1 + (hash(i * 5 + 3) - 0.5) * 2 * scaleV;
         let an = (hash(i * 5 + 4) - 0.5) * 2 * rot;
-        if (drift) { const hd = hash(i * 5 + 1000) * 2 * Math.PI, go = drift * (0.5 + hash(i * 5 + 1001)) * clock; dx += Math.cos(hd) * go; dy += Math.sin(hd) * go; }
-        if (spin) an += spin * (0.5 + hash(i * 5 + 1002)) * clock;
+        if (driftAnim ? driftDist : drift) { const hd = hash(i * 5 + 1000) * 2 * Math.PI, go = driftAnim ? driftDist * (0.5 + hash(i * 5 + 1001)) : drift * (0.5 + hash(i * 5 + 1001)) * clock; dx += Math.cos(hd) * go; dy += Math.sin(hd) * go; }
+        if (spinAnim ? spinRad : spin) an += spinAnim ? spinRad * (0.5 + hash(i * 5 + 1002)) : spin * (0.5 + hash(i * 5 + 1002)) * clock;
         if (cx0 + dx < -bb.w || cx0 + dx > W + bb.w || cy0 + dy < -bb.h || cy0 + dy > H + bb.h) continue;
         copies.push([dx, dy, a, sc <= 0.02 ? 0.02 : sc, an]);
       }
@@ -16197,13 +16939,14 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       stamp(d0[0], d0[1], 1);
       flush();
     },
-    hit: function (A, B, W, H, bb, p, t, tl, layer, ps, expand, scene) {
-      const q = hitPose(p, layer, t, scene), k = ps || 1; if (!q) { B.drawImage(A, 0, 0); return; }
+    hit: function (A, B, W, H, bb, p, t, tl, layer, ps, expand, scene, pose) {
+      const q = (pose || hitPose)(p, layer, t, scene), k = ps || 1; if (!q) { B.drawImage(A, 0, 0); return; }
+      const put = q.put || (u => ({ x: q.x + u * q.sx, y: q.y + u * q.sy, turn: q.turn, size: q.size }));
       const wb = wholeBox(A, W, H, bb, ps, expand, layer, t, scene), px = wb.x + wb.w / 2, py = wb.y + wb.h / 2;
-      const at = (pen, u) => { pen.translate(px + (q.x + u * q.sx) * k, py + (q.y + u * q.sy) * k); if (q.turn) pen.rotate(q.turn); if (q.size !== 1) pen.scale(q.size, q.size); pen.translate(-px, -py); };
+      const at = (pen, u) => { const v = put(u), z = pen.link && q.zoom ? v.size / q.zoom : v.size; pen.translate(px + v.x * k, py + v.y * k); if (v.turn) pen.rotate(v.turn); if (z !== 1) pen.scale(z, z); pen.translate(-px, -py); };
       if (!A.getContext) { B.save(); at(B, A.__fmStreak || 0); B.drawImage(A, 0, 0); B.restore(); return; }
-      const n0 = Math.max(1, Math.min(16, Math.ceil(q.len * k / 4))), n = n0 > 4 ? Math.ceil(n0 / 4) * 4 : n0, us = Array.from({ length: n }, (_, i) => n > 1 ? (i + 0.5) / n - 0.5 : 0), eb = exactBoxOf(A, bb), oX = A.__fmOX || 0, oY = A.__fmOY || 0;
-      const mats = us.map(u => { const m = new DOMMatrix().translateSelf(px + (q.x + u * q.sx) * k, py + (q.y + u * q.sy) * k); if (q.turn) m.rotateSelf(q.turn * 180 / Math.PI); return m.scaleSelf(q.size, q.size).translateSelf(-px, -py); });
+      const n0 = Math.max(1, Math.min(16, Math.ceil((q.shutter && _mbDepth > 0 ? 0 : q.len) * k / 4))), n = n0 > 4 ? Math.ceil(n0 / 4) * 4 : n0, us = Array.from({ length: n }, (_, i) => n > 1 ? (i + 0.5) / n - 0.5 : 0), eb = exactBoxOf(A, bb), oX = A.__fmOX || 0, oY = A.__fmOY || 0;
+      const mats = us.map(u => { const v = put(u), m = new DOMMatrix().translateSelf(px + v.x * k, py + v.y * k); if (v.turn) m.rotateSelf(v.turn * 180 / Math.PI); return m.scaleSelf(v.size, v.size).translateSelf(-px, -py); });
       const P = scene.project, F = { x: -oX * k, y: -oY * k, w: P.width * k, h: P.height * k }, share = b => { try { const s = _fx2d(plScan(10, 32, 32)); s.clearRect(0, 0, 32, 32); s.drawImage(A, b.x, b.y, b.w, b.h, 0, 0, 32, 32); const d = s.getImageData(0, 0, 32, 32).data, top = inkTop(d, 4); let c = 0; for (let i = 3; i < 4096; i += 4) if (d[i] * 2 > top) c++; return c / 1024; } catch (err) { return 1; } };
       const by = expand && bareMedia(layer, expand.fx, t) && airRound(layer) === 2 && !(layer.mask && layer.mask.enabled) && !hasPenMask(layer) && !moversOf(layer, expand.fx, t).length ? layerCTM(layer, t, scene) : null, all = by && Math.abs(by.b) + Math.abs(by.c) < 1e-3 * (Math.abs(by.a) + Math.abs(by.d)) ? putAABB(layer, [], t, scene) : null; let S = { cv: A, x: 0, y: 0 }, box = null;
       if (all) { const x = Math.ceil((all.x0 - oX) * k - 0.01), y = Math.ceil((all.y0 - oY) * k - 0.01); box = { x: x, y: y, w: Math.max(1, Math.floor((all.x1 - oX) * k + 0.01) - x), h: Math.max(1, Math.floor((all.y1 - oY) * k + 0.01) - y) }; }
@@ -16215,7 +16958,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         if (all) S = moverSource(A, W, H, ps, expand, layer, t, scene, mats); const X = Math.max(box.x, S.x), Y = Math.max(box.y, S.y), cw = Math.min(box.x + box.w, S.x + S.cv.width) - X, ch = Math.min(box.y + box.h, S.y + S.cv.height) - Y; if (!(cw > 0 && ch > 0)) return;
         if (all) box = { x: X, y: Y, w: cw, h: ch };
         const x0 = ax === 2 ? box.x : Math.floor(v.x0) - 1, y0 = ax === 1 ? box.y : Math.floor(v.y0) - 1, w = ax === 2 ? box.w : Math.ceil(v.x1) + 1 - x0, h = ax === 1 ? box.h : Math.ceil(v.y1) + 1 - y0, s = Math.min(1, Math.sqrt(6 * W * H / Math.max(1, w * h)));
-        const cv = plScan(9, Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))), r = cv.getContext('2d'), sx = cv.width / w, sy = cv.height / h, mir = Math.round(fparam(p, 'edges', 0, t)) === 0, air = s < 1 ? 1 : 0;
+        const cv = plScan(9, Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))), r = cv.getContext('2d'), sx = cv.width / w, sy = cv.height / h, mir = Math.round(fparam(p, 'edges', 0, t)) !== 1, air = s < 1 ? 1 : 0;
         r.setTransform(1, 0, 0, 1, 0, 0); r.globalAlpha = 1; r.globalCompositeOperation = 'source-over'; r.clearRect(0, 0, cv.width, cv.height);
         for (let j = Math.floor((y0 - box.y) / box.h); j <= Math.floor((y0 + h - box.y - 1) / box.h); j++) for (let i = Math.floor((x0 - box.x) / box.w); i <= Math.floor((x0 + w - box.x - 1) / box.w); i++) {
           const mi = mir && i & 1, mj = mir && j & 1; r.setTransform(mi ? -sx : sx, 0, 0, mj ? -sy : sy, (box.x + (i + (mi ? 1 : 0)) * box.w - x0) * sx, (box.y + (j + (mj ? 1 : 0)) * box.h - y0) * sy); r.drawImage(S.cv, X - S.x, Y - S.y, cw, ch, X - box.x - air, Y - box.y - air, cw + 2 * air, ch + 2 * air);
@@ -16293,7 +17036,9 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     drift: function (A, B, W, H, bb, p, t, tl, layer, ps, expand, scene) {
       const k = ps || 1;
       const vx = fparam(p, 'x', 120, t) * k, vy = fparam(p, 'y', 0, t) * k;
-      const dx = vx * tl, dy = vy * tl;
+      const sums = !(expand && expand.fx && expand.fx.smw), xAnim = sums && FM.isAnimated(p.x), yAnim = sums && FM.isAnimated(p.y);
+      const dx = xAnim ? FM.integrateProp(p.x, t - tl, t, u => fparam(p, 'x', 120, u)) * k : vx * tl;
+      const dy = yAnim ? FM.integrateProp(p.y, t - tl, t, u => fparam(p, 'y', 0, u)) * k : vy * tl;
       if (Math.round(fparam(p, 'wrap', 0, t)) === 1) {
         let x0 = bb.x, y0 = bb.y, bw = bb.w, bh = bb.h;
         const oX = A.__fmOX || 0, oY = A.__fmOY || 0;
@@ -16306,7 +17051,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
           const P = span + size; return (((at + d + size) % P) + P) % P - size - at;
         };
         const pr = scene && scene.project, far = !!pr && pastFrame(A, W, H, k, pr) > 0, sw = far ? pr.width * k : W, sh = far ? pr.height * k : H, ax = x0 + (far ? oX * k : 0), ay = y0 + (far ? oY * k : 0);
-        const wx = bw > 0 && vx !== 0 ? loop(ax, dx, vx, bw, sw) : dx, wy = bh > 0 && vy !== 0 ? loop(ay, dy, vy, bh, sh) : dy;
+        const wx = bw > 0 && (vx !== 0 || dx !== 0) ? loop(ax, dx, vx || dx, bw, sw) : dx, wy = bh > 0 && (vy !== 0 || dy !== 0) ? loop(ay, dy, vy || dy, bh, sh) : dy;
         const onPlate = whole && box.x0 >= oX - 0.5 && box.y0 >= oY - 0.5 && box.x1 <= oX + W / k + 0.5 && box.y1 <= oY + H / k + 0.5;
         const moved = !onPlate && expand && expand.shifted ? expand.shifted(wx, wy) : null;
         if (moved) { B.drawImage(moved, 0, 0); return; }
@@ -16411,6 +17156,15 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
 
       const maxLife = lifetime * (oldLife ? 1.3 : 1 + lifeVar);
       const keyedRate = FM.isAnimated(p.rate), effectStart = t - tl;
+      const keyedSpin = FM.isAnimated(p.spin);
+      const spinAt = function (when) {
+        let v = fparam(p, 'spin', 0, when);
+        if (!isFinite(v)) v = 0;
+        return (v < -720 ? -720 : (v > 720 ? 720 : v)) * Math.PI / 180;
+      };
+      const burstSpin = keyedSpin && burst ? FM.integrateProp(p.spin, effectStart, t, spinAt) : 0;
+      let spunFrom = null, spunLeft = 0;
+      const spunSince = function (born) { spunLeft = spunFrom === null ? FM.integrateProp(p.spin, born, t, spinAt) : spunLeft - FM.integrateProp(p.spin, spunFrom, born, spinAt); spunFrom = born; return spunLeft; };
       const rateAt = function (when) {
         let v = FM.evalProp(p.rate, when);
         if (!isFinite(v)) v = 40;
@@ -16446,8 +17200,8 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         birthTime = guess; birthPhase = index;
         return guess - effectStart;
       };
-
-      const start = (layer && layer.start) || 0;
+      const rawStart = (layer && layer.start) || 0;
+      const start = (layer && !(Number(layer.fxTimeOffset) || 0) && layer._clipStart == null && Math.abs(effectStart - rawStart) < 1e-12) ? rawStart : effectStart;
       const trx = (layer && layer.transform) ? layer.transform.x : null;
       const trY = (layer && layer.transform) ? layer.transform.y : null;
       const cx = W * 0.5, cy = H * 0.5;
@@ -16519,7 +17273,8 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
           const L = size * 0.8;
           B.beginPath(); B.moveTo(-L, 0); B.lineTo(L, 0); B.stroke();
         } else {
-          B.rotate(spinR * age + hsh(i * 4 + 3) * TAU);
+          const spinTurn = keyedSpin ? (burst ? burstSpin : spunSince(effectStart + bornT)) : spinR * age;
+          B.rotate(spinTurn + hsh(i * 4 + 3) * TAU);
           B.fillStyle = col; B.beginPath();
           if (shape === 1) { B.rect(-rad, -rad, size, size); }
           else if (shape === 2) { B.moveTo(0, -rad); B.lineTo(rad * 0.8660254, rad * 0.5); B.lineTo(-rad * 0.8660254, rad * 0.5); }
@@ -16563,15 +17318,19 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     if (dd <= 0 && gsh === 0) { ctx.save(); baseT(ctx); ctx.globalAlpha = opacity; ctx.globalCompositeOperation = BLEND[layer.blendMode] || 'source-over'; ctx.filter = 'none'; ctx.drawImage(_rgbA, OX, OY, PWp, PHp); ctx.restore(); return; }
     const src = actx.getImageData(0, 0, W, H).data;
     const bctx = _rgbB.getContext('2d'); const out = bctx.createImageData(W, H); const o = out.data;
-    const ang = (pp.angle == null ? 0 : FM.evalProp(pp.angle, t)) * Math.PI / 180;
+    const deg = pp.angle == null ? 0 : FM.evalProp(pp.angle, t);
+    const angDeg = ((deg % 360) + 360) % 360;
     const radl = (pp.radial == null ? 0 : FM.evalProp(pp.radial, t)) / 100;
-    const plain = (ang === 0 && radl === 0 && gsh === 0);
-    const ux = ang === 0 ? 1 : Math.cos(ang), uy = ang === 0 ? 0 : Math.sin(ang);
+    const plain = (angDeg === 0 && radl === 0 && gsh === 0);
+    let ux, uy;
+    if (angDeg === 0) { ux = 1; uy = 0; }
+    else if (angDeg === 90) { ux = 0; uy = 1; }
+    else if (angDeg === 180) { ux = -1; uy = 0; }
+    else if (angDeg === 270) { ux = 0; uy = -1; }
+    else { const ang = angDeg * Math.PI / 180; ux = Math.cos(ang); uy = Math.sin(ang); }
     const cx = W / 2, cy = H / 2, maxR = Math.hypot(cx, cy) || 1;
     const idx = (x, y) => {
-      const xi = x < 0 ? 0 : (x >= W ? W - 1 : x | 0);
-      const yi = y < 0 ? 0 : (y >= H ? H - 1 : y | 0);
-      return (yi * W + xi) * 4;
+      return ((y > 0 ? Math.min(H - 1, (y + 0.5) | 0) : 0) * W + (x > 0 ? Math.min(W - 1, (x + 0.5) | 0) : 0)) * 4;
     };
     for (let y = 0; y < H; y++) {
       const row = y * W;
@@ -17237,6 +17996,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const _F = (_camLens && _camLens.F) || Math.max(1, (_P.height || 1080) * 2);
     const pscale = zz ? _F / Math.max(_F * 0.05, _F + zz) : 1;
     const _vpx = (_P.width || 0) / 2, _vpy = (_P.height || 0) / 2;
+    if (!layer.parent && _camParallax && _camParallax.far) _camParallax.far(ctx, layer, t);
     const accumRot = applyParentChain(ctx, layer, t, scene);
     const wig = FM.wiggleOffset(layer, t);
     const lerp = pscale !== 1 && !layer.parent;
@@ -17955,6 +18715,8 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const kind = layer.shape || 'rect';
     const P = (u, v) => [ox + u * sw, oy + v * sh];
     ctx.beginPath();
+    const now = FM.shapeNow ? FM.shapeNow(layer, sw, sh, t) : null;
+    if (now) { now.parts.forEach(pl => FM.buildSubPath(ctx, pl, !now.open, q => P(q[0], q[1]))); return now.open ? 'stroke' : 'fill'; }
     const own = FM.shapeOutline(layer, sw, sh, t);
     if (own) {
       const isOpen = !!FM.shapeKindOf(layer).open; own.forEach(pl => FM.buildSubPath(ctx, pl, !isOpen, q => P(q[0], q[1])));
@@ -18484,13 +19246,15 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       if (textSpacingOK().letter) a.letterSpacing = te.letterSpacing + 'px';
       if (textSpacingOK().word) a.wordSpacing = (te.wordSpacing || 0) + 'px';
       const tp = textPlanLines(a, layer, te), lines = tp.lines, lh = (layer.fontSize || 96) * (te.lineHeight || 1.15), total = (lines.length - 1) * lh;
+      _under = underFor(layer, true);
       lines.forEach((ln, i) => {
         const pl = tp.plan && tp.plan[i];
-        if (pl) { planPaint(a, ln, pl, 0, i * lh - total / 2, (s, x, y) => a.fillText(s, x, y)); return; }
+        if (pl) { planPaint(a, ln, pl, 0, i * lh - total / 2, (s, x, y) => fillInk(a, s, x, y)); return; }
         const gl = (te.ghost && i === (te.ghost.at === 'start' ? 0 : lines.length - 1)) ? ghostLine(a, ln, te.ghost) : null;
-        if (gl) { const pa = a.textAlign; a.textAlign = 'left'; a.fillText(gl.s, gl.x, i * lh - total / 2); a.textAlign = pa; return; }
-        a.fillText(ln, 0, i * lh - total / 2);
+        if (gl) { const pa = a.textAlign; a.textAlign = 'left'; fillInk(a, gl.s, gl.x, i * lh - total / 2); a.textAlign = pa; return; }
+        fillInk(a, ln, 0, i * lh - total / 2);
       });
+      _under = null;
     } else {
       const cr = FM.cropOf ? FM.cropOf(layer, t) : null, sz = FM.layerSize ? FM.layerSize(layer) : { w: W, h: H };
       const w = (cr && cr.w) || sz.w, h = (cr && cr.h) || sz.h;
@@ -18993,13 +19757,13 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const lines = _tPlan.lines, _plan = _tPlan.plan;
       const lh = (layer.fontSize || 96) * (_tEff.lineHeight || 1.15);
       const total = (lines.length - 1) * lh;
-      if (layer.captionBg && String(textSrc).trim()) {
+      if (layer.captionBg && !layer.box && String(textSrc).trim()) {
         const fs = layer.fontSize || 96;
         let maxW = 0;
         for (const ln of lines) { const w2 = ctx.measureText(ln).width; if (w2 > maxW) maxW = w2; }
         const padX = fs * 0.4, padY = fs * 0.24, align = layer.align || 'center';
         const bx0 = align === 'center' ? -maxW / 2 - padX : align === 'right' ? -maxW - padX : -padX;
-        const bw = maxW + 2 * padX, bh = total + fs + 2 * padY, by0 = -bh / 2;
+        const up = fs * lookUp(lookTall(lines[0])), bw = maxW + 2 * padX, own = total + fs + 2 * padY, bh = own + up + fs * lookDown(lookTall(lines[lines.length - 1])), by0 = -own / 2 - up;
         const prevFill = ctx.fillStyle, prevFilter = ctx.filter, prevShadow = ctx.shadowColor, prevBlur = ctx.shadowBlur;
         ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.filter = 'none'; ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
         ctx.beginPath();
@@ -19013,6 +19777,13 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const _hlLit = !!_hl && _hl.units.some(us => us.some(u => u.on));
       const _odo = (!_plan && _tEff && _tEff.odometer && _tEff.odometer.roll > 0 && _tEff.odometer.text === textSrc) ? _tEff.odometer : null;
       const _cUp = !!(_tEff && _tEff.curveUpright === true);
+      if (layer.captionBg && layer.box && String(textSrc).trim()) {
+        ctx.save();
+        ctx.filter = 'none'; ctx.shadowColor = 'transparent'; ctx.shadowBlur = ctx.shadowOffsetX = ctx.shadowOffsetY = 0;
+        if (FM.textHasAnim(layer)) drawAnimatedText(ctx, layer, t, lines, lh, total, curve, ghost, null, _plan, _cUp, true);
+        else textBoxStill(ctx, layer, t, lines, lh, total, curve);
+        ctx.restore();
+      }
       const letters = ctx => { if (FM.textHasAnim(layer)) {
         drawAnimatedText(ctx, layer, t, lines, lh, total, curve, ghost, _hlLit ? _hl : null, _plan, _cUp);
       } else {
@@ -19027,7 +19798,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
           const bx = align === 'center' ? -maxW / 2 : align === 'right' ? -maxW : 0;
           ctx.fillStyle = buildGradient(ctx, layer.fillGradient, { x: bx, y: -(total + fs) / 2, w: maxW, h: total + fs }, t);
         }
-        if (Math.abs(curve) > 0.5) drawArcLine(ctx, lines.join(' '), layer, curve, drawStroke, bw, bcol, ghost, planJoin(lines, _plan), _cUp, bpos);
+        if (Math.abs(curve) > 0.5) drawArcLine(ctx, layer.curveLines === true ? lines : lines.join(' '), layer, curve, drawStroke, bw, bcol, ghost, planJoin(lines, _plan), _cUp, bpos, lh);
         else if (_hlLit) drawHighlightLines(ctx, layer, lines, lh, total, _hl, drawStroke, bw, bpos, bcol, ghost, _plan);
         else if (_odo) drawOdometerLines(ctx, layer, lines, lh, _odo, drawStroke, bw, bpos, bcol, ghost);
         else lines.forEach((line, i) => {
@@ -19048,7 +19819,10 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         });
       } };
       const st = layer.stroke, pieces = lines.length > 1 || FM.textHasAnim(layer) || Math.abs(curve) > 0.5 || _odo || _plan;
+      _under = underFor(layer, !(FM.textHasAnim(layer) || Math.abs(curve) > 0.5 || _hlLit || _odo || _plan));
+      if (_hlLit && layer.looks && (_hl.H.style === 0 || _hl.H.style === 3)) { const c0 = ctx.fillStyle; ctx.fillStyle = _hl.H.color; _litInk = ctx.fillStyle; ctx.fillStyle = c0; }
       if (!(st && st.enabled && st.position !== 'inside' && !_hlLit && (FM.evalProp(st.width, t) || 0) > 0 && seeThrough(layer, t) && (pieces || !(textFillAlpha(layer) < 1)) && inkWhole(ctx, letters))) letters(ctx);
+      _under = _litInk = null;
     } else if (layer.type === 'shape') {
       const sw = layer.shapeW || 400, sh = layer.shapeH || 300;
       const ox = -sw * anchorX(tr), oy = -sh * anchorY(tr);
@@ -19117,7 +19891,8 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const lineShown = (run, i) => {
         if (strokeDash) return;
         if (!partOf[i]) {
-          const subs = run ? run.subs : layer.shape === 'path' ? FM.trimSubs(FM.evalShapeSubs(layer, t), layer, t) : [], cuts = [];
+          const soft = !run && FM.shapeNow ? FM.shapeNow(layer, sw, sh, t) : null;
+          const subs = run ? run.subs : soft ? soft.parts : layer.shape === 'path' ? FM.trimSubs(FM.evalShapeSubs(layer, t), layer, t) : [], cuts = [];
           subs.forEach(p => { if (p.cut & 1) cuts.push(p[0]); if (p.cut & 2) cuts.push(p[p.length - 1]); });
           partOf[i] = trimWin ? linePart(g => { if (run) traceBrushRun(g, run, ox, oy, sw, sh); else FM.traceShapePath(g, layer, ox, oy, sw, sh, t); }, trimWin.L, trimWin.at, trimWin.vis, cuts.length > 0)
             : { cuts: cuts.map(p => [ox + p[0] * sw, oy + p[1] * sh]) };
@@ -19644,21 +20419,60 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const R3 = W * 3, sb = ssScratch(N, W), F = sb.F.subarray(0, N * 3), J = sb.J.subarray(0, N * 3), row = sb.row.subarray(0, R3);
     let clear = false;
     for (let i = 3; i < d.length; i += 4) if (d[i] !== 255) { clear = true; break; }
-    for (let j = 0, i = 0; j < F.length; j += 3, i += 4) { F[j] = d[i]; F[j + 1] = d[i + 1]; F[j + 2] = d[i + 2]; }
-    if (!clear) for (let pass = 0; pass < 2; pass++) {
-      for (let y = 0; y < H; y++) {
-        const o = y * W * 3, e = o + W * 3 - 3;
-        let a0 = F[o], a1 = F[o + 1], a2 = F[o + 2];
-        for (let j = o; j <= e; j += 3) {
-          const n = j < e ? j + 3 : j, c0 = F[j], c1 = F[j + 1], c2 = F[j + 2], n0 = F[n], n1 = F[n + 1], n2 = F[n + 2];
-          F[j] = c0 * q1 + (a0 + n0) * q; F[j + 1] = c1 * q1 + (a1 + n1) * q; F[j + 2] = c2 * q1 + (a2 + n2) * q;
-          a0 = c0; a1 = c1; a2 = c2;
+    if (!clear) {
+      for (let j = 0, i = 0; j < F.length; j += 3, i += 4) { F[j] = d[i]; F[j + 1] = d[i + 1]; F[j + 2] = d[i + 2]; }
+      for (let pass = 0; pass < 2; pass++) {
+        for (let y = 0; y < H; y++) {
+          const o = y * W * 3, e = o + W * 3 - 3;
+          let a0 = F[o], a1 = F[o + 1], a2 = F[o + 2];
+          for (let j = o; j <= e; j += 3) {
+            const n = j < e ? j + 3 : j, c0 = F[j], c1 = F[j + 1], c2 = F[j + 2], n0 = F[n], n1 = F[n + 1], n2 = F[n + 2];
+            F[j] = c0 * q1 + (a0 + n0) * q; F[j + 1] = c1 * q1 + (a1 + n1) * q; F[j + 2] = c2 * q1 + (a2 + n2) * q;
+            a0 = c0; a1 = c1; a2 = c2;
+          }
+        }
+        row.set(F.subarray(0, R3));
+        for (let y = 0; y < H; y++) {
+          const o = y * R3, n = y < H - 1 ? o + R3 : o;
+          for (let x = 0; x < R3; x++) { const c = F[o + x], nx = y < H - 1 ? F[n + x] : c; F[o + x] = c * q1 + (row[x] + nx) * q; row[x] = c; }
         }
       }
-      row.set(F.subarray(0, R3));
-      for (let y = 0; y < H; y++) {
-        const o = y * R3, n = y < H - 1 ? o + R3 : o;
-        for (let x = 0; x < R3; x++) { const c = F[o + x], nx = y < H - 1 ? F[n + x] : c; F[o + x] = c * q1 + (row[x] + nx) * q; row[x] = c; }
+    } else {
+      const FA = J.subarray(0, N), rowA = J.subarray(N, N + W);
+      for (let j = 0, f = 0, i = 0; j < N; j++, f += 3, i += 4) {
+        const a = d[i + 3] / 255;
+        F[f] = d[i] * a; F[f + 1] = d[i + 1] * a; F[f + 2] = d[i + 2] * a; FA[j] = a;
+      }
+      for (let pass = 0; pass < 2; pass++) {
+        for (let y = 0; y < H; y++) {
+          const o = y * R3, e = o + R3 - 3;
+          let a0 = F[o], a1 = F[o + 1], a2 = F[o + 2];
+          for (let j = o; j <= e; j += 3) {
+            const n = j < e ? j + 3 : j, c0 = F[j], c1 = F[j + 1], c2 = F[j + 2], n0 = F[n], n1 = F[n + 1], n2 = F[n + 2];
+            F[j] = c0 * q1 + (a0 + n0) * q; F[j + 1] = c1 * q1 + (a1 + n1) * q; F[j + 2] = c2 * q1 + (a2 + n2) * q;
+            a0 = c0; a1 = c1; a2 = c2;
+          }
+          const oa = y * W, ea = oa + W - 1;
+          let aa = FA[oa];
+          for (let j = oa; j <= ea; j++) {
+            const ca = FA[j], na = j < ea ? FA[j + 1] : ca;
+            FA[j] = ca * q1 + (aa + na) * q;
+            aa = ca;
+          }
+        }
+        row.set(F.subarray(0, R3));
+        rowA.set(FA.subarray(0, W));
+        for (let y = 0; y < H; y++) {
+          const o = y * R3, n = y < H - 1 ? o + R3 : o;
+          for (let x = 0; x < R3; x++) { const c = F[o + x], nx = y < H - 1 ? F[n + x] : c; F[o + x] = c * q1 + (row[x] + nx) * q; row[x] = c; }
+          const oa = y * W, na = y < H - 1 ? oa + W : oa;
+          for (let x = 0; x < W; x++) { const c = FA[oa + x], nx = y < H - 1 ? FA[na + x] : c; FA[oa + x] = c * q1 + (rowA[x] + nx) * q; rowA[x] = c; }
+        }
+      }
+      for (let j = 0, f = 0, i = 0; j < N; j++, f += 3, i += 4) {
+        const w = FA[j];
+        if (w > 1e-6) { const inv = 1 / w; F[f] *= inv; F[f + 1] *= inv; F[f + 2] *= inv; }
+        else { F[f] = d[i]; F[f + 1] = d[i + 1]; F[f + 2] = d[i + 2]; }
       }
     }
     const across = sb.across.subarray(0, N), down = sb.down.subarray(0, N), FAR = 1023;
@@ -19937,6 +20751,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const thr = clamp01(fparam(p, 'threshold', 55, t) / 100), speed = Math.max(0, fparam(p, 'speed', 1.5, t));
     const points = [4, 6, 8][Math.max(0, Math.min(2, Math.round(fparam(p, 'points', 0, t))))];
     const rgb = hexToRGB(p.color || '#ffffff'), time = tl == null ? t : tl;
+    const phase = FM.isAnimated(p.speed) ? FM.integrateProp(p.speed, t - time, t, (u) => Math.max(0, fparam(p, 'speed', 1.5, u))) : speed * time;
     let gTw = p.twinkle == null ? 100 : +FM.evalProp(p.twinkle, t); if (!isFinite(gTw)) gTw = 100; gTw = gTw < 0 ? 0 : (gTw > 100 ? 100 : gTw);
     const gFrom = Math.round(fparam(p, 'from', 0, t)) === 1;
     let gSd = p.seed == null ? 0 : Math.round(+FM.evalProp(p.seed, t)); if (!(gSd > 0)) gSd = 0; if (gSd > 999) gSd = 999;
@@ -19953,7 +20768,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       if (xi < 0 || yi < 0 || xi >= W || yi >= H) continue;
       const o = (yi * W + xi) * 4; if (img[o + 3] < 40) continue;
       if ((0.299 * img[o] + 0.587 * img[o + 1] + 0.114 * img[o + 2]) / 255 < thr) continue;
-      const tw = Math.sin(2 * Math.PI * (speed * time + e1Hash(k + 3)));
+      const tw = Math.sin(2 * Math.PI * (phase + e1Hash(k + 3)));
       const br0 = tw > 0 ? tw * tw * tw : 0, br = gTw === 100 ? br0 : (1 - gTw / 100) + (gTw / 100) * br0; if (br < 0.02) continue;
       const pc = gFrom ? glitterCol966(img[o], img[o + 1], img[o + 2]) : col;
       const R = size * (0.5 + 0.5 * e1Hash(k + 4)) * (0.35 + 0.65 * br);
@@ -19967,7 +20782,42 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     }
     B.restore();
   };
-  let _e1Cs = null, _e1Cm = null;
+  let _e1Cs = null, _e1Cm = null, _e1Cg = null;
+  function blurCensorEdge(cv, sw, sh, sigma, cL, cT, cR, cB) {
+    if (!(cL || cT || cR || cB)) return cpuBlurCanvas(cv, sw, sh, sigma);
+    const bs = boxesForGauss(sigma);
+    let g = 0;
+    for (let i = 0; i < bs.length; i++) { const r = Math.round(bs[i]); if (r >= 1) g += r; }
+    if (!(g > 0)) return cpuBlurCanvas(cv, sw, sh, sigma);
+    const gl = cL ? g : 0, gt = cT ? g : 0, gr = cR ? g : 0, gb = cB ? g : 0;
+    const gw = sw + gl + gr, gh = sh + gt + gb;
+    if (!_e1Cg) _e1Cg = document.createElement('canvas');
+    _e1Cg.width = gw; _e1Cg.height = gh;
+    const G = _e1Cg.getContext('2d', { willReadFrequently: true });
+    G.clearRect(0, 0, gw, gh);
+    G.imageSmoothingEnabled = false;
+    G.drawImage(cv, gl, gt);
+    if (gl) G.drawImage(cv, 0, 0, 1, sh, 0, gt, gl, sh);
+    if (gr) G.drawImage(cv, sw - 1, 0, 1, sh, gl + sw, gt, gr, sh);
+    if (gt) {
+      G.drawImage(cv, 0, 0, sw, 1, gl, 0, sw, gt);
+      if (gl) G.drawImage(cv, 0, 0, 1, 1, 0, 0, gl, gt);
+      if (gr) G.drawImage(cv, sw - 1, 0, 1, 1, gl + sw, 0, gr, gt);
+    }
+    if (gb) {
+      G.drawImage(cv, 0, sh - 1, sw, 1, gl, gt + sh, sw, gb);
+      if (gl) G.drawImage(cv, 0, sh - 1, 1, 1, 0, gt + sh, gl, gb);
+      if (gr) G.drawImage(cv, sw - 1, sh - 1, 1, 1, gl + sw, gt + sh, gr, gb);
+    }
+    G.imageSmoothingEnabled = true;
+    if (!cpuBlurCanvas(_e1Cg, gw, gh, sigma)) return false;
+    const C = cv.getContext('2d', { willReadFrequently: true });
+    C.save();
+    C.globalCompositeOperation = 'copy';
+    C.drawImage(_e1Cg, gl, gt, sw, sh, 0, 0, sw, sh);
+    C.restore();
+    return true;
+  }
   CANVAS_FX.censor = function (A, B, W, H, bb, p, t) {
     const ps = arguments[9] > 0 ? arguments[9] : 1;
     const style = Math.max(0, Math.min(2, Math.round(fparam(p, 'style', 0, t)))), oval = Math.round(fparam(p, 'shape', 0, t)) === 1;
@@ -19982,6 +20832,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const w = rr - rx, h = rb - ry; if (w < 2 || h < 2) return;
     const pad = style === 1 ? Math.ceil(strength * 1.5) : 0, fp = Math.ceil(feather * 1.5);
     const sx = Math.max(0, rx - pad - fp), sy = Math.max(0, ry - pad - fp), sw = Math.min(W, rr + pad + fp) - sx, sh = Math.min(H, rb + pad + fp) - sy;
+    const cL = sx === 0, cT = sy === 0, cR = sx + sw === W, cB = sy + sh === H;
     if (!_e1Cs) _e1Cs = document.createElement('canvas'); if (!_e1Cm) _e1Cm = document.createElement('canvas');
     _e1Cs.width = sw; _e1Cs.height = sh; _e1Cm.width = sw; _e1Cm.height = sh;
     const S = _e1Cs.getContext('2d', { willReadFrequently: true }), M = _e1Cm.getContext('2d', { willReadFrequently: true });
@@ -20001,7 +20852,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       }
     } else if (style === 1) {
       S.drawImage(A, sx, sy, sw, sh, 0, 0, sw, sh);
-      cpuBlurCanvas(_e1Cs, sw, sh, Math.max(0.6, strength / 2));
+      blurCensorEdge(_e1Cs, sw, sh, Math.max(0.6, strength / 2), cL, cT, cR, cB);
     } else {
       const bar = p.color ? hexToRGB(p.color) : [0, 0, 0];
       S.fillStyle = (bar[0] || bar[1] || bar[2]) ? 'rgb(' + bar[0] + ',' + bar[1] + ',' + bar[2] + ')' : '#000'; S.fillRect(0, 0, sw, sh); S.globalCompositeOperation = 'destination-in'; S.drawImage(A, sx, sy, sw, sh, 0, 0, sw, sh); S.globalCompositeOperation = 'source-over';
@@ -20013,9 +20864,9 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       else { const c = Math.cos(rad), s = Math.sin(rad), hx = rw / 2, hy = rh / 2;
         M.moveTo(mx - hx * c + hy * s, my - hx * s - hy * c); M.lineTo(mx + hx * c + hy * s, my + hx * s - hy * c);
         M.lineTo(mx + hx * c - hy * s, my + hx * s + hy * c); M.lineTo(mx - hx * c - hy * s, my - hx * s + hy * c); M.closePath(); }
-    } else if (oval) M.ellipse(cx - sx, cy - sy, w / 2, h / 2, 0, 0, Math.PI * 2); else M.rect(rx - sx, ry - sy, w, h);
+    } else if (oval) M.ellipse(cx - sx, cy - sy, rw / 2, rh / 2, 0, 0, Math.PI * 2); else M.rect(rx - sx, ry - sy, w, h);
     M.fill();
-    if (feather > 0.5) cpuBlurCanvas(_e1Cm, sw, sh, feather / 2);
+    if (feather > 0.5) blurCensorEdge(_e1Cm, sw, sh, feather / 2, cL, cT, cR, cB);
     S.globalCompositeOperation = 'destination-in'; S.drawImage(_e1Cm, 0, 0); S.globalCompositeOperation = 'source-over';
     B.save(); B.globalCompositeOperation = 'source-atop'; B.drawImage(_e1Cs, sx, sy); B.restore();
   };
@@ -23693,6 +24544,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const bend = FM.wobble(fparam(p, 'amount', 12, t), fparam(p, 'size', 150, t), FM.wobbleNo(p.rate == null ? 8 : p.rate, t)); if (!bend) return [x, y];
     const z = ps || 1, d = bend.at((x + 0.5) / z, (y + 0.5) / z); return [x + d[0] * z, y + d[1] * z];
   };
+  FM._jolt = (type, pose) => { JOLTS[type] = pose; MOVER_FX[type] = POSTFX[type] = 1; CANVAS_FX[type] = (A, B, W, H, bb, p, t, tl, layer, ps, expand, scene) => CANVAS_FX.hit(A, B, W, H, bb, p, t, tl, layer, ps, expand, scene, pose); };
   FM._FX_TABLES = { POSTFX, PIXEL_FX, WARP_FX, CANVAS_FX, TEXT_FX, PIXEL_ADJ, BOUNDED_FX, CFX_NO_BBOX, COPYBG_FX, BG_SNAP_FX, KEY_FNS: Object.assign(Object.create(null), { chromaKey, lumaKey }) };
   function resolveFxColors(p, t) {
     let out = null;
@@ -23716,24 +24568,34 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const dd = Math.round(Math.max(0, amount) * S);
       const gsh = (p.green == null ? 0 : FM.evalProp(p.green, t)) * S;
       if ((dd > 0 || gsh !== 0) && W && H) {
-        const ang = (p.angle == null ? 0 : FM.evalProp(p.angle, t)) * Math.PI / 180;
+        const deg = p.angle == null ? 0 : FM.evalProp(p.angle, t);
+        const angDeg = ((deg % 360) + 360) % 360;
         const rad = (p.radial == null ? 0 : FM.evalProp(p.radial, t)) / 100;
-        const ux = ang === 0 ? 1 : Math.cos(ang), uy = ang === 0 ? 0 : Math.sin(ang);
+        let ux, uy;
+        if (angDeg === 0) { ux = 1; uy = 0; }
+        else if (angDeg === 90) { ux = 0; uy = 1; }
+        else if (angDeg === 180) { ux = -1; uy = 0; }
+        else if (angDeg === 270) { ux = 0; uy = -1; }
+        else { const ang = angDeg * Math.PI / 180; ux = Math.cos(ang); uy = Math.sin(ang); }
         const src = d.slice();
         const cx = geo ? geo.cx : W / 2, cy = geo ? geo.cy : H / 2, maxR = (geo ? geo.maxR : Math.hypot(cx, cy)) || 1;
-        const at = (x, y, c) => {
-          const xi = x < 0 ? 0 : (x >= W ? W - 1 : x | 0);
-          const yi = y < 0 ? 0 : (y >= H ? H - 1 : y | 0);
-          return src[(yi * W + xi) * 4 + c];
+        const idx = (x, y) => {
+          return ((y > 0 ? Math.min(H - 1, (y + 0.5) | 0) : 0) * W + (x > 0 ? Math.min(W - 1, (x + 0.5) | 0) : 0)) * 4;
         };
         for (let y = 0; y < H; y++) {
           for (let x = 0; x < W; x++) {
             const i = (y * W + x) * 4;
             const k = rad === 0 ? 1 : (1 - rad) + rad * (Math.hypot(x - cx, y - cy) / maxR) * 2;
             const ox = ux * dd * k, oy = uy * dd * k;
-            d[i]     = at(x + ox, y + oy, 0);
-            d[i + 2] = at(x - ox, y - oy, 2);
-            if (gsh !== 0) d[i + 1] = at(x + ux * gsh * k, y + uy * gsh * k, 1);
+            const ri = idx(x + ox, y + oy);
+            const bi = idx(x - ox, y - oy);
+            const gi = gsh !== 0 ? idx(x + ux * gsh * k, y + uy * gsh * k) : i;
+            if (src[ri + 3] === 255 && src[bi + 3] === 255 && src[gi + 3] === 255) { d[i] = src[ri]; d[i + 1] = src[gi + 1]; d[i + 2] = src[bi + 2]; d[i + 3] = 255; continue; }
+            const a = d[i + 3] = Math.max(src[i + 3], src[ri + 3], src[bi + 3], src[gi + 3]);
+            if (!a) { d[i] = d[i + 1] = d[i + 2] = 0; continue; }
+            d[i]     = src[ri]     * src[ri + 3] / a;
+            d[i + 1] = src[gi + 1] * src[gi + 3] / a;
+            d[i + 2] = src[bi + 2] * src[bi + 3] / a;
           }
         }
       }
@@ -23876,13 +24738,8 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
   let _adjCssPool = null, _adjCssOut = null;
   function adjCssNoFilter(lay, t, W, H, S) {
     if (!FM.glColor || !FM.glColor.available || !FM.glColor.available() || !_adjCv) return null;
-    const ops = cssColorOps(lay, t) || { matrix: [], blurs: [], glows: [] };
-    const cg = lay.colorGrade;
-    if (cg && !fillOwnsColor(lay)) {
-      if (cg.hue) ops.matrix.push({ type: 'hue', value: cg.hue });
-      if (cg.sat != null && Math.abs(cg.sat - 1) > 1e-3) ops.matrix.push({ type: 'saturate', value: Math.max(0, cg.sat) });
-    }
-    if (!ops.matrix.length && !ops.blurs.length && !ops.glows.length) return null;
+    const ops = cssColorOps(lay, t);
+    if (!ops) return null;
     if (!_adjCssPool) _adjCssPool = { B: document.createElement('canvas') };
     let r = null;
     try { r = runCssOpsOnGPU(_adjCv, W, H, ops, S, _adjCssPool); } catch (e) { r = null; }
@@ -23958,7 +24815,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const frameGeo = onFrame ? null : { cx: (W / 2 - aOX) * rs, cy: (H / 2 - aOY) * rs, maxR: Math.hypot(W / 2, H / 2) * rs };
     if (ppfx.length) {
       const img = a.getImageData(0, 0, cw, ch), d = img.data;
-      ppfx.forEach(fx => applyPixelFx(d, fx, t, cw, ch, rs, frameGeo, fx.type === 'flashdark' ? { layer: lay, scene: scene } : undefined));
+      ppfx.forEach(fx => applyPixelFx(d, fx, t, cw, ch, rs, frameGeo, { layer: lay, scene: scene }));
       a.putImageData(img, 0, 0);
     }
     for (const pixFx of pixFxs) {
@@ -24066,6 +24923,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         s: Math.max(0, Math.min(2, isFinite(s) ? s : 0.5)),
       };
     }
+    if (out.focus && fc.on && FM.film) out.focus.d = FM.film.sharp(cam, t, P || {}, out.focus.d);
     const fg = cam.fog;
     if (fg && fg.enabled) {
       const n = FM.evalProp(fg.near, t), f = FM.evalProp(fg.far, t);
@@ -24074,21 +24932,24 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     }
     return out;
   };
+  const farBack = l => (_camParallax && _camParallax.far ? _camParallax.far.deep(l) : 0);
   function camDefocus(layer, t) {
+    if (layer && layer._ofGroup) return 0;
     if (!_camLens || !_camLens.focus || !layer || !layer.transform) return 0;
     const zz = layer.transform.z != null ? FM.evalProp(layer.transform.z, t) : 0;
     if (!isFinite(zz)) return 0;
     const f = _camLens.focus;
-    const off = Math.abs(zz - f.d) - f.r;
+    const off = Math.abs(zz + farBack(layer) - f.d) - f.r;
     if (off <= 0) return 0;
     return Math.min(1, off / Math.max(1, f.r * 3));
   }
   function camFogAmt(layer, t) {
+    if (layer && layer._ofGroup) return 0;
     if (!_camLens || !_camLens.fog || !layer || !layer.transform) return 0;
     const zz = layer.transform.z != null ? FM.evalProp(layer.transform.z, t) : 0;
     if (!isFinite(zz)) return 0;
     const g = _camLens.fog;
-    return Math.max(0, Math.min(1, (zz - g.near) / (g.far - g.near)));
+    return Math.max(0, Math.min(1, (zz + farBack(layer) - g.near) / (g.far - g.near)));
   }
   function groupOwnLook(g) {
     if (g.maskGroup) return true;
@@ -24105,6 +24966,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     if (groupOwnLook(g)) return true;
     const op = g.transform ? FM.evalProp(g.transform.opacity, t) : 1;
     if (op < 0.999 || (FM.isAnimated && FM.isAnimated(g.transform && g.transform.opacity))) return true;
+    if (g.parent && FM.lead && FM.lead.dims(g, t)) return true;
     return false;
   }
   FM.groupNeedsUnit = groupNeedsUnit;
@@ -24298,6 +25160,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     if (g.colorGrade && gFill === 'none') tmp.colorGrade = g.colorGrade;
     tmp.transform.anchorX = 0; tmp.transform.anchorY = 0;
     tmp.transform.opacity = (g.transform && g.transform.opacity != null) ? g.transform.opacity : 1;
+    if (g.parent && FM.lead) { const f = FM.lead.fade(g, t, scene); if (f < 1) tmp.transform.opacity = clamp01(FM.evalProp(tmp.transform.opacity, t)) * f; }
     if (g.transform && g.transform.rotationX != null) tmp.transform.rotationX = g.transform.rotationX;
     if (g.transform && g.transform.rotationY != null) tmp.transform.rotationY = g.transform.rotationY;
     return tmp;
@@ -24367,7 +25230,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
   function drawPassUnit(ctx, u, t, scene) {
     const g = u.group;
     const op0 = clamp01(g.transform ? FM.evalProp(g.transform.opacity, t) : 1);
-    const op = isFinite(op0) ? op0 : 1;
+    const op = (isFinite(op0) ? op0 : 1) * (g.parent && FM.lead ? FM.lead.fade(g, t, scene) : 1);
     if (op <= 0) return;
     const _d = u.depth || 0;
     if (!_mgPool[_d]) _mgPool[_d] = { A: document.createElement('canvas'), B: document.createElement('canvas') };
@@ -24422,21 +25285,24 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       y: bv2 ? bv2(cam, 'y', FM.evalProp(tr.y, tt), tt) : FM.evalProp(tr.y, tt),
       rot: ((bv2 ? bv2(cam, 'rotation', FM.evalProp(tr.rotation, tt) || 0, tt) : (FM.evalProp(tr.rotation, tt) || 0))) * Math.PI / 180,
     };
-    if (!cam.parent) return own;
+    const held = k => (FM.film ? FM.film.pose(cam, tt, scene || FM.scene, k) : k);
+    if (!cam.parent) return held(own);
     const px = _camParallax, lens = _camLens; let M = null;
     _camParallax = null; _camLens = null;
     try { M = FM.parentChainMatrix(cam, tt, scene || FM.scene); } finally { _camParallax = px; _camLens = lens; }
-    if (!M) return own;
+    if (!M) return held(own);
     const mode = cam.parentMode || 'normal', keep = mode === 'normal' ? 1 : mode === 'weighted' ? clamp01(cam.parentWeight != null ? cam.parentWeight : 0.5) : 0;
-    return { zoom: Math.max(1e-3, own.zoom * Math.sqrt(Math.abs(M.a * M.d - M.b * M.c))), x: M.a * own.x + M.c * own.y + M.e, y: M.b * own.x + M.d * own.y + M.f, rot: own.rot + M.rot * keep };
+    return held({ zoom: Math.max(1e-3, own.zoom * Math.sqrt(Math.abs(M.a * M.d - M.b * M.c))), x: M.a * own.x + M.c * own.y + M.e, y: M.b * own.x + M.d * own.y + M.f, rot: own.rot + M.rot * keep });
   }
-  FM.cameraView = function (scene, t) {
+  FM.unseen = function (lens, fn) { const px = _camParallax, was = _camLens; _camParallax = null; _camLens = lens; try { return fn(); } finally { _camParallax = px; _camLens = was; } };
+  FM.cameraView = function (scene, t, layer) {
     scene = scene || FM.scene;
     const P = scene && scene.project, cam = activeCam(scene, t);
     if (!P || !cam || !cam.transform) return null;
     const k = camPose(cam, t, scene);
     if (![k.zoom, k.x, k.y, k.rot].every(isFinite)) return null;
-    return { zoom: k.zoom, x: k.x, y: k.y, rot: k.rot, cx: P.width / 2, cy: P.height / 2 };
+    const v = { zoom: k.zoom, x: k.x, y: k.y, rot: k.rot, cx: P.width / 2, cy: P.height / 2 }, own = layer && cam.camDepth != null && FM.film ? FM.film.views(v, t, scene) : null;
+    return own ? own(layer) : v;
   };
   FM.sceneToFrame = function (x, y, v) {
     if (!v) return { x: x, y: y };
@@ -24546,7 +25412,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     const _keepWas = _keepOn; keepFrame(ctx.canvas.__fmKeep);
     const _dfWas = draftFrame(ctx.canvas);
     const _frameIdxWas = _frameIdx;
-    _frameIdx = { layers: scene.layers, idx: undefined };
+    _frameIdx = { layers: scene.layers, idx: undefined, scene: scene };
     if (!ctx.canvas.__fmCrop) {
       const RS = (P.width > 0 && ctx.canvas.width) ? (ctx.canvas.width / P.width) : 1;
       ctx.canvas.__fmRS = (RS > 0 && isFinite(RS)) ? RS : 1;
@@ -24572,6 +25438,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const _ccx = P.width / 2, _ccy = P.height / 2;
       _camParallax = { x: isFinite(_cpx) ? _cpx - _ccx : 0, y: isFinite(_cpy) ? _cpy - _ccy : 0, z: isFinite(_cpz) ? _cpz : 0 };
       _camLens = FM.cameraLens(cam, t, P);
+      if (cam.camDepth != null && FM.film) _camParallax.far = FM.film.spread(cam, t, P, _camLens, _cp, scene);
     } else {
       _camParallax = null;
       _camLens = null;
@@ -24748,6 +25615,8 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       ctx.restore();
     }
   };
+  const drawFrame = FM.renderScene;
+  FM.renderScene = function () { const was = _frameIdx; try { return drawFrame.apply(this, arguments); } finally { _frameIdx = was; } };
   FM.cropOf = function (layer, t) {
     const m = FM.media && FM.media.get(layer.id);
     const mw = m ? m.width : 0, mh = m ? m.height : 0;
@@ -24761,6 +25630,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
   };
   FM.textLines = function (ctx, layer, textSrc) {
     const src = String(textSrc == null ? '' : textSrc);
+    dress(ctx, !!(layer && layer.looks));
     const paras = src.split('\n');
     const ww = layer && Number(layer.wrapWidth);
     if (!isFinite(ww) || ww <= 0) return paras;
@@ -24844,7 +25714,8 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     if (layer.type === 'text') {
       const c = measureCtx();
       c.font = (layer.italic ? 'italic ' : '') + (layer.bold ? '700 ' : '') + (layer.fontSize || 96) + 'px ' + (layer.fontFamily || 'sans-serif');
-      const strs = (layer.captions && layer.captions.length) ? layer.captions.map(cap => cap.text || '') : [layer.text || ''];
+      const strs = (layer.captions && layer.captions.length) ? capTexts(layer) : [layer.text || ''];
+      if (layer.caps || layer.looks) strs.forEach((s, i) => { strs[i] = lookSaid(layer, s); });
       if (textSpacingOK().letter) c.letterSpacing = (layer.letterSpacing || 0) + 'px';
       const ww = Number(layer.wrapWidth), wrapped = isFinite(ww) && ww > 0;
       const memoKey = layer.id != null
@@ -24852,10 +25723,11 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         : null;
       const memo = memoKey != null ? _textSizeMemo.get(layer.id) : null;
       if (memo && memo.key === memoKey) return { w: memo.w, h: memo.h };
-      let w = 10, maxLines = 1;
-      strs.forEach(s => { const lines = FM.textLines(c, layer, s); maxLines = Math.max(maxLines, lines.length); if (!wrapped) lines.forEach(l => { w = Math.max(w, c.measureText(l).width); }); });
+      let w = 10, maxLines = 1, pitch = 1, reach = 0;
+      strs.forEach(s => { const lines = FM.textLines(c, layer, s); maxLines = Math.max(maxLines, lines.length); if (!wrapped) lines.forEach(l => { w = Math.max(w, c.measureText(l).width); });
+        if (layer.looks) { pitch = lookPitch(lines); reach = Math.max(1 + 2 * lookUp(lookTall(lines[0])), 1 + 2 * lookDown(lookTall(lines[lines.length - 1]))); } });
       if (wrapped) w = ww;
-      const h = Math.max(10, maxLines * (layer.fontSize || 96) * (layer.lineHeight || 1.15));
+      const each = (layer.fontSize || 96) * (layer.lineHeight || 1.15) * pitch, h = Math.max(10, maxLines * each, reach > 1 ? (maxLines - 1) * each + reach * (layer.fontSize || 96) : 0);
       if (memoKey != null) {
         if (_textSizeMemo.size >= 64 && !_textSizeMemo.has(layer.id)) _textSizeMemo.clear();
         _textSizeMemo.set(layer.id, { key: memoKey, w: w, h: h });
@@ -24887,18 +25759,19 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     if (textSpacingOK().letter) c.letterSpacing = te.letterSpacing + 'px';
     if (textSpacingOK().word) c.wordSpacing = (te.wordSpacing || 0) + 'px';
     try {
-      const words = [textPlanLines(c, layer, te).lines.join(' ')], typed = te.text !== src ? FM.textLines(c, layer, src).join(' ') : words[0], up = te.curveUpright === true;
+      const apart = layer.curveLines === true, by = apart ? '\n' : ' ', words = [textPlanLines(c, layer, te).lines.join(by)], lh = fs * (te.lineHeight || 1.15);
+      const typed = te.text !== src ? FM.textLines(c, layer, lookSaid(layer, src)).join(by) : words[0], up = te.curveUpright === true;
       if (typed !== words[0]) words.push(typed);
-      const key = [c.font, c.letterSpacing || '', c.wordSpacing || '', FM.fontGen || 0, curve, up ? 1 : 0].concat(words).join('\u001f');
+      const key = [c.font, c.letterSpacing || '', c.wordSpacing || '', FM.fontGen || 0, curve, up ? 1 : 0, apart ? lh : 0].concat(words).join('\u001f');
       let b = layer.id != null ? _arcBoxMemo.get(layer.id) : null;
       if (!b || b.key !== key) {
         b = { key: key, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
         words.forEach(line => {
-          const A = arcLayout(c, line, curve);
+          const A = apart ? arcLines(c, line.split('\n'), curve, lh) : arcLayout(c, line, curve);
           if (!A) return;
           A.chars.forEach((ch, i) => {
             if (!/\S/.test(ch)) return;
-            const p = A.at(A.mid[i]), hw = A.widths[i] / 2, hh = fs * 1.15 / 2, r = up ? 0 : p.a, cr = Math.abs(Math.cos(r)), sr = Math.abs(Math.sin(r));
+            const p = A.at(A.mid[i]), hw = A.widths[i] / 2, big = lookTall(ch), hh = fs * (1.15 / 2 + Math.max(0, lookUp(big))), r = up ? 0 : p.a, cr = Math.abs(Math.cos(r)), sr = Math.abs(Math.sin(r));
             const ex = hw * cr + hh * sr, ey = hw * sr + hh * cr;
             b.x0 = Math.min(b.x0, p.x - ex); b.x1 = Math.max(b.x1, p.x + ex);
             b.y0 = Math.min(b.y0, p.y - ey); b.y1 = Math.max(b.y1, p.y + ey);
@@ -25216,7 +26089,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       const fk = Math.min(bw / aw, bh / ah);
       const iw = aw * fk, ih = ah * fk;
       const ox = pad + (bw - iw) / 2, oy = pad + (bh - ih) / 2;
-      const mode = FM.traceShapePath(ctx, layer, ox, oy, iw, ih, FM.time || 0);
+      const mode = FM.traceShapePath(ctx, layer, ox, oy, iw, ih, layer.turns ? layer.start || 0 : FM.time || 0);
       if (mode === 'stroke') {
         const col0 = FM.evalProp(layer.fill, FM.time || 0) || '#fff', runs = FM.pathBrushRuns(layer, FM.time || 0);
         ctx.lineWidth = 3 * k; ctx.lineCap = 'round';

@@ -497,7 +497,8 @@ window.FM = window.FM || {};
       const reg = FM.fxRegistry.get(id);
       let msg;
       if (layer.type === 'adjustment') msg = 'Adjustment layers only do colour, blur & pixel grades. Add this to the layer itself';
-      else if (layer.type === 'camera' || layer.type === 'null') msg = 'Camera & controller layers have no pixels. Effects can’t apply to them';
+      else if (layer.type === 'camera') msg = 'A camera has no picture. Effects can’t apply to it';
+      else if (layer.type === 'null') msg = 'A Controller has no picture. It takes the effects that move a layer';
       else msg = 'That effect needs ' + (reg && reg.appliesTo === 'text' ? 'a text layer' : 'a video or image layer');
       if (FM.toast) FM.toast(msg, 2000);
       return;
@@ -1178,6 +1179,13 @@ window.FM = window.FM || {};
     m5Attach(wrap, reg);
     return wrap;
   }
+  const onLead = () => !!_layer && _layer.type === 'null', fitsHere = reg => !onLead() || FM.fxRegistry.supportsLayer(reg.id, _layer);
+  function buildLead() {
+    const sec = el('div', 'fxb-section'), grid = el('div', 'fxb-grid');
+    sec.appendChild(el('div', 'fxb-sec-title', favCatLabel('move')));
+    FM.fxRegistry.all().filter(fitsHere).forEach(reg => grid.appendChild(tile(reg, null)));
+    sec.appendChild(grid); return sec;
+  }
   function buildFeatured() {
     const sec = el('div', 'fxb-section');
     sec.appendChild(el('div', 'fxb-sec-title', 'New'));
@@ -1580,9 +1588,9 @@ window.FM = window.FM || {};
   function searchFinds(q) {
     const cat = {};
     (FM.fxRegistry.categories() || []).forEach(c => { cat[c.key] = c.label + ' ' + c.was; });
-    return FM.searchRank(FM.fxRegistry.all(), q, r => ({ name: r.label, also: r.also, cat: cat[r.category], desc: r.desc }));
+    return FM.searchRank(FM.fxRegistry.all().filter(fitsHere), q, r => ({ name: r.label, also: r.also, cat: cat[r.category], desc: r.desc }));
   }
-  function maskFind(q) { const f = FM.searchRank(['Mask'], q, n => ({ name: n }))[0]; return f ? f.rank : /(^|\W)mask/i.test(q) ? 3 : 0; }
+  function maskFind(q) { if (onLead()) return 0; const f = FM.searchRank(['Mask'], q, n => ({ name: n }))[0]; return f ? f.rank : /(^|\W)mask/i.test(q) ? 3 : 0; }
   FM._fxSearchMatch = function (q) { return searchFinds(q).map(f => f.item.type); };
   function buildSearchResults(q) {
     if (mes2On()) return mes2Results(q);
@@ -1991,6 +1999,7 @@ window.FM = window.FM || {};
       tfxPaintSwatches();
     }
     if (q) { scrollEl.appendChild(buildSearchResults(q)); stopAuto(); return; }
+    if (onLead()) { scrollEl.appendChild(buildLead()); stopAuto(); return; }
     const feat = buildFeatured();
     scrollEl.appendChild(feat.sec);
     scrollEl.appendChild(buildPaged(rerenderPaged));

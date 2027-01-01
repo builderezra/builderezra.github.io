@@ -1037,13 +1037,14 @@ window.FM = window.FM || {};
     const spanFrom = (span && span.from != null) ? span.from : -Infinity, spanTo = (span && span.to != null) ? span.to : Infinity;
     const seen = FM.seenLayers(scene);
     const inExport = l => { const s = seen.get(l); return !!s && s.at.some(w => !(w.from >= spanTo || w.to <= spanFrom)); };
+    const measured = l => mgFrames[l.id] === 1 || (!!mgFrames[l.id] && inExport(l));
     const playsFrames = l => (l.visible !== false || seen.has(l)) && (l.reversed || (l.frameBlend && (FM.isAnimated(l.speed) || (l.speed || 1) < 1)));
-    const partOf = rec => FM.clipSpan(rec, scene.layers.filter(l => l.type === 'video' && FM.media.get(l.id) === rec && (mgFrames[l.id] || (playsFrames(l) && inExport(l)))));
+    const partOf = rec => FM.clipSpan(rec, scene.layers.filter(l => l.type === 'video' && FM.media.get(l.id) === rec && (measured(l) || (playsFrames(l) && inExport(l)))));
     const ahead = rec => scene.layers.some(l => FM.media.get(l.id) === rec && shownOtherMoments(scene, l, true, seen));
     const pending = new Set();
     for (const l of scene.layers) {
       if (l.type !== 'video' || !playsFrames(l)) continue;
-      if (!inExport(l) && !mgFrames[l.id]) continue;
+      if (!inExport(l) && !measured(l)) continue;
       const r = FM.media.get(l.id);
       if (r && r.el && ahead(r)) pending.add(r);
     }
@@ -1060,9 +1061,9 @@ window.FM = window.FM || {};
       if (FM._exportCancel) break;
       if (layer.type !== 'video') continue;
       const needs = playsFrames(layer);
-      if (needs && !inExport(layer) && !mgFrames[layer.id]) continue;
+      if (needs && !inExport(layer) && !measured(layer)) continue;
       if (!needs) {
-        if (!mgFrames[layer.id]) continue;
+        if (!measured(layer)) continue;
         const mm = FM.media.get(layer.id);
         if (!mm || !mm.el) continue;
         if (mm._building) { try { await mm._building; } catch (e) {} }

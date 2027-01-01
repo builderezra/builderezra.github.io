@@ -5,7 +5,29 @@ window.FM = window.FM || {};
   var overlay = null, octx = null, bar = null, drawing = false, erasing = false;
   var erasedLayer = null, erasedAt = null;
   var eraseDirty = false;
+  var rub = null;
   var picked = null;
+  var vCurve = false, vPick = -1, vHeld = null, vMirror = '', vPast = [], vNext = [], vSwipe = false;
+  function vNow() { return { p: FM.drawTool.points.map(function (q) { return q.slice(); }), m: vMirror }; }
+  function vStep() { vPast.push(vNow()); vNext = []; }
+  function vPut(w) { FM.drawTool.points = w.p; vMirror = w.m; vPick = -1; vHeld = null; }
+  function vFresh() { vCurve = false; vPick = -1; vHeld = null; vMirror = ''; vPast = []; vNext = []; }
+  function vAxis() { const P = FM.scene.project; return vMirror === 'x' ? { k: 0, c: P.width / 2 } : vMirror ? { k: 1, c: P.height / 2 } : null; }
+  function vOn(q) { const a = vAxis(); return !!a && Math.abs(q[a.k] - a.c) < .5; }
+  function vWhole(list) {
+    const p = list || FM.drawTool.points, a = vAxis(); if (!a || !p.length) return p;
+    const other = p.map(function (q) { const r = q.slice(); r[a.k] = 2 * a.c - q[a.k]; return r; }).reverse();
+    if (vOn(p[p.length - 1])) other.shift(); if (other.length && vOn(p[0])) other.pop();
+    return p.concat(other);
+  }
+  function vAt(e, p) {
+    const s = dispScale(); let best = -1, near = e.pointerType === 'touch' ? 16 : 9;
+    FM.drawTool.points.forEach(function (q, i) { const d = Math.hypot((p[0] - q[0]) * s, (p[1] - q[1]) * s); if (d <= near) { near = d; best = i; } });
+    return best;
+  }
+  function vCross() { const t = FM.drawTool, q = t.points[vPick >= 0 ? vPick : t.points.length - 1]; if (q) t.cursor = q.slice(0, 2); t.snapX = t.snapY = null; }
+  function vMove(i, x, y) { const q = FM.drawTool.points[i]; setCursor(x, y); q[0] = FM.drawTool.cursor[0]; q[1] = FM.drawTool.cursor[1]; redraw(); }
+  function vDelete() { if (vPick < 0) return; vStep(); FM.drawTool.points.splice(vPick, 1); vPick = -1; vCross(); redraw(); updateBar(); }
   function defaultCol() { try { return String(FM.settings && FM.settings.get ? FM.settings.get('shapeColor') : ''); } catch (e) { return ''; } }
   FM.drawTool = { active: false, mode: null, points: [], stroke: 8, color: '#ffffff', cursor: null, snapX: null, snapY: null };
 
@@ -59,6 +81,7 @@ window.FM = window.FM || {};
     var s = dispScale(), OX = ox(), OY = oy();
     octx.clearRect(0, 0, overlay.width, overlay.height);
     var pts = FM.drawTool.points;
+    if (FM.drawTool.mode === 'vector' && td3On()) { drawShape(s); drawCursor(s); return; }
     if (!pts.length) { drawSize(s); drawCursor(s); return; }
     octx.lineJoin = 'round'; octx.lineCap = 'round';
     octx.strokeStyle = FM.drawTool.color;
@@ -73,25 +96,60 @@ window.FM = window.FM || {};
     }
     drawCursor(s);
   }
+  function drawShape(s) {
+    const g = octx, pts = FM.drawTool.points, all = vWhole(), n = pts.length, N = all.length, a = vAxis(), P = FM.scene.project, X = ox(), Y = oy(), on = p => [(p[0] - X) * s, (p[1] - Y) * s];
+    const edge = i => { const u = i % N, w = (i + 1) % N, A = on(all[u]), B = on(all[w]), p = on(FM.pointCtrl(all, u, true).out), q = on(FM.pointCtrl(all, w, true).in); g.moveTo(A[0], A[1]); g.bezierCurveTo(p[0], p[1], q[0], q[1], B[0], B[1]); };
+    const twice = (wide, thin) => { g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = wide; g.stroke(); g.strokeStyle = '#ffffff'; g.lineWidth = thin; g.stroke(); };
+    g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.setLineDash([]);
+    if (a) { const A = on(a.k ? [0, a.c] : [a.c, 0]), B = on(a.k ? [P.width, a.c] : [a.c, P.height]); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.setLineDash([9, 7]); twice(3.5, 1.5); g.setLineDash([]); }
+    if (N > 2) {
+      g.beginPath(); FM.buildSubPath(g, all, true, on); g.globalAlpha = .34; g.fillStyle = FM.drawTool.color; g.fill(); g.globalAlpha = 1;
+      const from = a && vOn(pts[n - 1]) ? n - 1 : n, to = a && vOn(pts[0]) ? N - 1 : N - 2, pale = [], join = [];
+      for (let i = n - 1; i < N; i++) (a && i >= from && i <= to ? pale : join).push(i);
+      if (pale.length) { g.globalAlpha = .6; g.beginPath(); pale.forEach(edge); twice(3, 1.5); g.globalAlpha = 1; }
+      if (join.length) { g.beginPath(); join.forEach(edge); g.setLineDash([5, 6]); twice(3, 1.25); g.setLineDash([]); }
+    }
+    if (n > 1) { g.beginPath(); for (let i = 0; i < n - 1; i++) edge(i); twice(4, 2); }
+    all.slice(n).forEach(function (p) { const q = on(p); g.beginPath(); g.arc(q[0], q[1], 3, 0, 6.2832); g.globalAlpha = .6; g.fillStyle = '#ffffff'; g.fill(); g.globalAlpha = 1; });
+    pts.forEach(function (p, i) {
+      const q = on(p), first = i === 0 && N > 2, r = first ? 7 : 5;
+      g.beginPath(); if (p[2] === 1 || first) g.arc(q[0], q[1], r, 0, 6.2832); else g.rect(q[0] - r + .5, q[1] - r + .5, 2 * r - 1, 2 * r - 1);
+      g.fillStyle = first ? FM.newLook.tone('--n-accent') : '#ffffff'; g.fill(); g.strokeStyle = first ? '#ffffff' : 'rgba(10,9,8,.9)'; g.lineWidth = first ? 2 : 1.5; g.stroke();
+      if (i === vPick) { g.beginPath(); g.arc(q[0], q[1], 13, 0, 6.2832); twice(4.5, 2); }
+    });
+    g.restore();
+  }
   function drawCursor(s) {
     var t = FM.drawTool;
     if (t.mode !== 'vector' || !t.cursor || !octx) return;
     var OX = ox(), OY = oy();
     var cx = (t.cursor[0] - OX) * s, cy = (t.cursor[1] - OY) * s, W = overlay.width, H = overlay.height;
-    octx.save();
+    octx.save(); const lk = td3On();
     if (t.snapX != null || t.snapY != null) {
-      octx.strokeStyle = 'rgba(41,217,187,.85)'; octx.lineWidth = 1; octx.setLineDash([5, 4]);
+      octx.strokeStyle = lk ? 'rgba(255, 205, 84, .95)' : 'rgba(41,217,187,.85)'; octx.lineWidth = 1; octx.setLineDash([5, 4]);
       if (t.snapX != null) { octx.beginPath(); octx.moveTo(cx, 0); octx.lineTo(cx, H); octx.stroke(); }
       if (t.snapY != null) { octx.beginPath(); octx.moveTo(0, cy); octx.lineTo(W, cy); octx.stroke(); }
       octx.setLineDash([]);
     }
     var pts = t.points;
-    if (pts.length) {
+    if (pts.length && !(lk && (vPick >= 0 || vHeld || Math.hypot(cx - (pts[pts.length - 1][0] - OX) * s, cy - (pts[pts.length - 1][1] - OY) * s) < 2))) {
       octx.strokeStyle = 'rgba(255,255,255,.5)'; octx.lineWidth = 1.5; octx.setLineDash([4, 4]);
-      octx.beginPath(); octx.moveTo((pts[pts.length - 1][0] - OX) * s, (pts[pts.length - 1][1] - OY) * s); octx.lineTo(cx, cy); octx.stroke();
+      octx.beginPath(); octx.moveTo((pts[pts.length - 1][0] - OX) * s, (pts[pts.length - 1][1] - OY) * s);
+      if (lk) {
+        const n = pts.length, all = vWhole(pts.concat([[t.cursor[0], t.cursor[1]].concat(vCurve ? [1] : [])])), a = FM.pointCtrl(all, n - 1, true).out, b = FM.pointCtrl(all, n, true).in;
+        octx.bezierCurveTo((a[0] - OX) * s, (a[1] - OY) * s, (b[0] - OX) * s, (b[1] - OY) * s, cx, cy); octx.strokeStyle = 'rgba(0,0,0,.5)'; octx.lineWidth = 3.5; octx.stroke(); octx.strokeStyle = '#ffffff'; octx.lineWidth = 1.5;
+      } else octx.lineTo(cx, cy);
+      octx.stroke();
       octx.setLineDash([]);
     }
     var locked = t.snapX != null || t.snapY != null;
+    if (lk) {
+      if (vPick < 0) {
+        octx.beginPath(); octx.arc(cx, cy, 9, 0, 6.2832); [[-14, 0, -4, 0], [4, 0, 14, 0], [0, -14, 0, -4], [0, 4, 0, 14]].forEach(function (m) { octx.moveTo(cx + m[0], cy + m[1]); octx.lineTo(cx + m[2], cy + m[3]); });
+        octx.strokeStyle = 'rgba(0,0,0,.55)'; octx.lineWidth = 4.5; octx.stroke(); octx.strokeStyle = locked ? '#ffcd54' : '#ffffff'; octx.lineWidth = 2; octx.stroke();
+      }
+      octx.restore(); return;
+    }
     octx.strokeStyle = locked ? '#29d9bb' : '#ffffff'; octx.lineWidth = 2;
     octx.beginPath(); octx.arc(cx, cy, 9, 0, 6.2832); octx.stroke();
     octx.beginPath(); octx.moveTo(cx - 14, cy); octx.lineTo(cx - 4, cy); octx.moveTo(cx + 4, cy); octx.lineTo(cx + 14, cy);
@@ -101,14 +159,17 @@ window.FM = window.FM || {};
   function snapCursor() {
     var t = FM.drawTool, c = t.cursor;
     t.snapX = t.snapY = null;
-    if (!c || !t.points.length) return;
+    const ax = vAxis(), own = vHeld ? vHeld.i : vPick;
+    if (!c || (!t.points.length && !ax)) return;
     if (FM._magnetOn && !FM._magnetOn()) return;
     var thr = 9 / Math.max(1e-6, dispScale());
     var bx = thr, by = thr;
-    t.points.forEach(function (p) {
+    t.points.forEach(function (p, i) {
+      if (i === own) return;
       var dx = Math.abs(c[0] - p[0]); if (dx < bx) { bx = dx; t.snapX = p[0]; }
       var dy = Math.abs(c[1] - p[1]); if (dy < by) { by = dy; t.snapY = p[1]; }
     });
+    if (ax && Math.abs(c[ax.k] - ax.c) < thr) { if (ax.k) t.snapY = ax.c; else t.snapX = ax.c; }
     if (t.snapX != null) c[0] = t.snapX;
     if (t.snapY != null) c[1] = t.snapY;
   }
@@ -132,12 +193,17 @@ window.FM = window.FM || {};
     var r = w.getBoundingClientRect();
     return { x: r.left + r.width / 2 - FM.viewport.x, y: r.top + r.height / 2 - FM.viewport.y };
   }
+  function rubToZoom(at) {
+    const r = rub; erasing = false; rub = null; if (!eraseDirty) return; eraseDirty = false;
+    if (!r || performance.now() - r.t > 350 || Math.hypot(at.x - r.x, at.y - r.y) > 12) { applySubs(false); return; }
+    histPast.length = r.past; histFuture = r.next; sessionSubs = r.subs; applySubs(true);
+  }
   function beginDrawPinch() {
     var q = [];
     dPtrs.forEach(function (v) { q.push(v); });
     if (q.length < 2) return;
-    drawing = false; erasing = false;
-    FM.drawTool.points = [];
+    drawing = false; if (erasing) rubToZoom(q[0]);
+    if (FM.drawTool.mode === 'vector') vBack(); else FM.drawTool.points = [];
     redraw();
     dPinch = {
       dist: Math.hypot(q[0].x - q[1].x, q[0].y - q[1].y) || 1,
@@ -163,7 +229,29 @@ window.FM = window.FM || {};
     if (c) keepCanvasOnScreen(c);
     syncOverlay(); redraw();
   }
-
+  function vAdd() {
+    const p = FM.drawTool.cursor.slice(0, 2), l = FM.drawTool.points[FM.drawTool.points.length - 1];
+    if (td3On()) { if (l && Math.hypot(p[0] - l[0], p[1] - l[1]) < .5) return false; if (vCurve) p.push(1); }
+    vStep(); FM.drawTool.points.push(p); return true;
+  }
+  function vDown(e, p) {
+    const t = FM.drawTool, ahead = vNext, i = td3On() ? vAt(e, p) : -1, q = t.points[i], h = { pid: e.pointerId, x: e.clientX, y: e.clientY, i: i, dx: 0, dy: 0, went: true, ahead: ahead };
+    if (q) { h.dx = q[0] - p[0]; h.dy = q[1] - p[1]; h.went = false; vHeld = h; }
+    else { vPick = -1; setCursor(p[0], p[1]); if (vAdd()) { h.i = t.points.length - 1; vHeld = h; } }
+    try { overlay.setPointerCapture(e.pointerId); } catch (_) {}
+    redraw(); updateBar();
+  }
+  function vGo(e) {
+    if (!FM.drawTool.active || (e.pointerType === 'mouse' && e.buttons === 0)) { vHeld = null; return; }
+    if (!vHeld.went) { if (Math.hypot(e.clientX - vHeld.x, e.clientY - vHeld.y) < 5) return; vStep(); vHeld.went = true; vPick = vHeld.i; updateBar(); }
+    const to = toProject(e.clientX, e.clientY); vMove(vHeld.i, to[0] + vHeld.dx, to[1] + vHeld.dy);
+  }
+  function vUp(e) {
+    const h = vHeld; vHeld = null;
+    if (!h.went && e && e.type === 'pointerup') { if (h.i === 0 && vWhole().length > 2) { finish(); return; } vPick = vPick === h.i ? -1 : h.i; vCross(); }
+    redraw(); updateBar();
+  }
+  function vBack() { const h = vHeld; if (!h) return; if (h.went && vPast.length) { vPut(vPast.pop()); vNext = h.ahead; } vHeld = null; updateBar(); }
   function onDown(e) {
     if (!FM.drawTool.active) return;
     if (e.target !== overlay && e.target !== preview()) return;
@@ -176,7 +264,7 @@ window.FM = window.FM || {};
     var p = toProject(e.clientX, e.clientY);
     if (FM.drawTool.mode === 'freehand') {
       if (FM.drawTool.erasing) {
-        erasing = true; eraseDirty = false; eraseAt(p);
+        erasing = true; eraseDirty = false; rub = { t: performance.now(), x: e.clientX, y: e.clientY, past: histPast.length, next: histFuture.slice(), subs: sessionSubs }; eraseAt(p);
         try { overlay.setPointerCapture(e.pointerId); } catch (_) {}
         return;
       }
@@ -184,12 +272,11 @@ window.FM = window.FM || {};
       try { overlay.setPointerCapture(e.pointerId); } catch (_) {}
     } else {
       var pts = FM.drawTool.points, s = dispScale();
-      if (pts.length > 2) {
+      if (pts.length > 2 && !td3On()) {
         var d = Math.hypot((p[0] - pts[0][0]) * s, (p[1] - pts[0][1]) * s);
         if (d < 14) { finish(); return; }
       }
-      setCursor(p[0], p[1]);
-      pts.push(FM.drawTool.cursor.slice()); redraw(); updateBar();
+      vDown(e, p);
     }
   }
   function onMove(e) {
@@ -197,6 +284,7 @@ window.FM = window.FM || {};
       dPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (dPinch) { moveDrawPinch(); return; }
     }
+    if (vHeld && e.pointerId === vHeld.pid) { vGo(e); return; }
     if (FM.drawTool.active && erasing && FM.drawTool.mode === 'freehand') { eraseAt(toProject(e.clientX, e.clientY)); return; }
     if (!FM.drawTool.active || !drawing || FM.drawTool.mode !== 'freehand') return;
     var p = toProject(e.clientX, e.clientY), pts = FM.drawTool.points, last = pts[pts.length - 1], s = dispScale();
@@ -206,8 +294,9 @@ window.FM = window.FM || {};
   function onUp(e) {
     if (e && e.pointerType === 'touch' && dPtrs.has(e.pointerId)) {
       dPtrs.delete(e.pointerId);
-      if (dPinch && dPtrs.size < 2) { dPinch = null; drawing = false; FM.drawTool.points = []; redraw(); return; }
+      if (dPinch && dPtrs.size < 2) { dPinch = null; drawing = false; if (FM.drawTool.mode !== 'vector') FM.drawTool.points = []; redraw(); return; }
     }
+    if (vHeld && (!e || e.pointerId === vHeld.pid)) { vUp(e); return; }
     if (erasing) {
       erasing = false;
       if (eraseDirty) { eraseDirty = false; applySubs(false); }
@@ -369,7 +458,7 @@ window.FM = window.FM || {};
   }
   function undoStep() {
     var t = FM.drawTool;
-    if (t.mode !== 'freehand') { t.points.pop(); redraw(); updateBar(); return; }
+    if (t.mode !== 'freehand') { if (vPast.length) { vNext.push(vNow()); vPut(vPast.pop()); } else t.points.pop(); vCross(); redraw(); updateBar(); return; }
     if (t.points.length) { t.points = []; if (octx) octx.clearRect(0, 0, overlay.width, overlay.height); redraw(); updateBar(); return; }
     if (!histPast.length) return;
     histFuture.push(snap());
@@ -378,6 +467,7 @@ window.FM = window.FM || {};
   }
   function redoStep() {
     var t = FM.drawTool;
+    if (t.mode === 'vector') { if (vNext.length) { vPast.push(vNow()); vPut(vNext.pop()); vCross(); redraw(); updateBar(); } return; }
     if (t.mode !== 'freehand' || !histFuture.length) return;
     histPast.push(snap());
     sessionSubs = histFuture.pop();
@@ -386,6 +476,7 @@ window.FM = window.FM || {};
   FM.drawTool._undo = undoStep;
   FM.drawTool._redo = redoStep;
   FM.drawTool._counts = function () { return { subs: sessionSubs.length, redo: histFuture.length, undo: histPast.length }; };
+  FM.drawTool._shape = function () { return { pick: vPick, mirror: vMirror, curve: vCurve, undo: vPast.length, redo: vNext.length, whole: vWhole().map(function (q) { return q.slice(); }) }; };
   function segDist(px, py, ax, ay, bx, by) {
     var dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
     var t = L ? ((px - ax) * dx + (py - ay) * dy) / L : 0;
@@ -456,8 +547,8 @@ window.FM = window.FM || {};
       if (last && FM.selectLayer) FM.selectLayer(last);
       return;
     }
-    if (t.mode === 'vector' && t.points.length >= 3) {
-      var pts = t.points.slice(), fill = t.color;
+    if (t.mode === 'vector' && vWhole().length >= 3) {
+      var pts = vWhole().slice(), fill = t.color;
       stop();
       FM.addPathLayer(pts, { closed: true, name: 'Custom shape', fill: fill });
       return;
@@ -500,11 +591,11 @@ window.FM = window.FM || {};
     });
     var rd = bar.querySelector('.db-redo');
     if (rd) {
-      rd.style.display = vec ? 'none' : '';
-      rd.classList.toggle('db-dim', !histFuture.length);
+      rd.style.display = vec && !td3On() ? 'none' : '';
+      rd.classList.toggle('db-dim', vec ? !vNext.length : !histFuture.length);
     }
     var ud = bar.querySelector('.db-undo');
-    if (ud) ud.classList.toggle('db-dim', vec ? !FM.drawTool.points.length : !(FM.drawTool.points.length || histPast.length));
+    if (ud) ud.classList.toggle('db-dim', vec ? !(FM.drawTool.points.length || vPast.length) : !(FM.drawTool.points.length || histPast.length));
     var er = bar.querySelector('.db-erase');
     if (er) {
       er.style.display = vec ? 'none' : '';
@@ -532,7 +623,7 @@ window.FM = window.FM || {};
     bar.id = 'draw-bar'; bar.className = 'hidden';
     bar.innerHTML =
       '<div class="db-pad" role="group" aria-label="Swipe here to move the point. It snaps to the others">' + FM.PAD_MARK + '</div>' +
-      '<button class="db-add" type="button">+ Add point</button>' +
+      '<button class="db-add" type="button"><span class="db-plus">+</span> Add point</button>' +
       '<span class="db-hint"></span>' +
       '<label class="db-color" title="Colour"><input type="color" value="#ffffff"></label>' +
       '<label class="db-width" title="Brush width"><input type="range" min="1" max="110" value="8" aria-label="Brush width"></label>' +
@@ -561,8 +652,9 @@ window.FM = window.FM || {};
     bar.querySelector('.db-add').addEventListener('click', function () {
       var t = FM.drawTool;
       if (!t.cursor) return;
-      if (t.points.length > 2 && Math.hypot(t.cursor[0] - t.points[0][0], t.cursor[1] - t.points[0][1]) * dispScale() < 14) { finish(); return; }
-      t.points.push(t.cursor.slice());
+      if (vPick >= 0) { vPick = -1; vCross(); redraw(); updateBar(); return; }
+      if (t.points.length > 1 && vWhole().length > 2 && Math.hypot(t.cursor[0] - t.points[0][0], t.cursor[1] - t.points[0][1]) * dispScale() < 14) { finish(); return; }
+      vAdd();
       snapCursor();
       redraw(); updateBar();
     });
@@ -571,9 +663,12 @@ window.FM = window.FM || {};
       get: function () {
         var t = FM.drawTool;
         if (!t.cursor) setCursor(FM.scene.project.width / 2, FM.scene.project.height / 2);
-        return t.cursor;
+        vSwipe = false; return t.cursor;
       },
-      set: function (x, y) { setCursor(x, y); redraw(); updateBar(); },
+      set: function (x, y) {
+        if (vPick >= 0) { if (!vSwipe) { vStep(); vSwipe = true; } vMove(vPick, x, y); } else setCursor(x, y);
+        redraw(); updateBar();
+      },
     });
   }
   const TD3_COLOURS = ['#ffffff', '#000000', '#ff4b54', '#f2c14e', '#86b8dc', '#e2509a', '#93cc9b', '#c6a6f0', '#e9a07a', '#2f6e9e', '#bdb4a8', '#5b2333'];
@@ -586,21 +681,26 @@ window.FM = window.FM || {};
     brush: TD3_SVG + '<path d="M4.5 19.5 5.6 15 15.8 4.8a2.1 2.1 0 0 1 3 3L8.6 18z"/><path d="M13.8 6.8l3 3"/></svg>',
     erase: TD3_SVG + '<path d="M8.5 20.5H20"/><path d="M15.4 4.6 4.6 15.4a2 2 0 0 0 0 2.8l2.2 2.2a2 2 0 0 0 2.8 0L20.4 9.6a2 2 0 0 0 0-2.8l-2.2-2.2a2 2 0 0 0-2.8 0z"/><path d="m10 10 4.5 4.5"/></svg>',
     plus: TD3_SVG + '<path d="M12 5.5v13M5.5 12h13"/></svg>',
+    curve: TD3_SVG + '<path d="M3.5 18.5C6 10 18 10 20.5 18.5"/><circle cx="12" cy="12.1" r="2.3"/></svg>',
+    corner: TD3_SVG + '<path d="M3.5 19 12 8.2 20.5 19"/><rect x="9.7" y="5.9" width="4.6" height="4.6" rx=".7"/></svg>',
+    mirror: TD3_SVG + '<path d="M12 3.5v17" stroke-dasharray="2.6 2.4"/><path d="M9 6.8v10.4H3.4z"/><path d="M15 6.8v10.4h5.6z"/></svg>',
+    bin: TD3_SVG + '<path d="M4.5 7h15M9.5 7V4.6h5V7M6.6 7l.9 12.4h9L17.4 7M10.3 10.6v5.4M13.7 10.6v5.4"/></svg>',
+    tick: TD3_SVG + '<path d="M5.2 12.6l4.4 4.3L18.8 7.6"/></svg>',
   };
   let td3 = null;
   function td3On() { return document.body.classList.contains('n-td3'); }
   function td3Arm(mode) {
-    const on = mode === 'freehand' && !!(FM._fullLook && FM._fullLook());
+    const on = !!(FM._fullLook && FM._fullLook());
     document.body.classList.toggle('n-td3', on);
     document.body.classList.remove('n-td3-side');
     if (on) td3Build();
-    if (mode === 'freehand' && document.documentElement.getAttribute('data-ui')) td3Watch();
+    if (document.documentElement.getAttribute('data-ui')) td3Watch();
     if (on) requestAnimationFrame(function () { requestAnimationFrame(function () { if (FM.drawTool.active && td3On()) td3Place(); }); });
   }
   let td3Obs = null;
   function td3Watch() {
     if (td3Obs || typeof MutationObserver !== 'function') return;
-    td3Obs = new MutationObserver(function () { if (FM.drawTool.active && FM.drawTool.mode === 'freehand') td3Place(); });
+    td3Obs = new MutationObserver(function () { if (FM.drawTool.active) td3Place(); });
     td3Obs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     td3Obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui'] });
   }
@@ -614,6 +714,17 @@ window.FM = window.FM || {};
     td3.seg = mk('div', 'n-td-seg', '<button type="button" class="n-td-brush" role="radio">' + TD3_ICO.brush + '<span>Brush</span></button>' +
       '<button type="button" class="n-td-erase" role="radio">' + TD3_ICO.erase + '<span>Erase</span></button>');
     td3.seg.setAttribute('role', 'radiogroup'); td3.seg.setAttribute('aria-label', 'Brush or eraser');
+    td3.kind = mk('div', 'n-td-seg n-td-kind', '<button type="button" class="n-td-corner" role="radio">' + TD3_ICO.corner + '<span>Corner</span></button>' +
+      '<button type="button" class="n-td-curve" role="radio">' + TD3_ICO.curve + '<span>Curve</span></button>');
+    td3.kind.setAttribute('role', 'radiogroup');
+    td3.kind.addEventListener('click', function (e) {
+      const b = e.target.closest('button'); if (!b) return; const want = b.classList.contains('n-td-curve'), q = FM.drawTool.points[vPick];
+      if (!q) vCurve = want; else if ((q[2] === 1) !== want) { vStep(); FM.drawTool.points[vPick] = want ? [q[0], q[1], 1] : [q[0], q[1]]; }
+      redraw(); updateBar();
+    });
+    const key = function (cls, ico, word, go) { const b = document.createElement('button'); b.type = 'button'; b.className = 'n-td-key ' + cls; b.innerHTML = ico + '<span>' + word + '</span>'; b.hidden = true; b.addEventListener('click', go); bar.appendChild(b); return b; };
+    td3.mir = key('n-td-mir', TD3_ICO.mirror, 'Mirror', function () { vStep(); vMirror = vMirror === '' ? 'x' : vMirror === 'x' ? 'y' : ''; redraw(); updateBar(); });
+    td3.del = key('n-td-del', TD3_ICO.bin, 'Delete', vDelete);
     td3.b2 = mk('i', 'n-td-b2');
     td3.wh = mk('div', 'n-td-wh', '<span class="n-td-l">Width</span><span class="n-td-dot" aria-hidden="true"><i></i></span>' +
       '<label class="n-td-vv"><input class="n-td-in" type="text" inputmode="numeric" maxlength="3" aria-label="Type Width"><span class="n-td-u">px</span></label>');
@@ -700,8 +811,13 @@ window.FM = window.FM || {};
     td3.title.querySelector('.n-td-n').textContent = hint ? hint.textContent : '';
     const cx = bar.querySelector('.db-cancel'); if (cx) cx.removeAttribute('title');
     const er = !!FM.drawTool.erasing;
-    [['.n-td-brush', !er], ['.n-td-erase', er]].forEach(function (p) {
-      const b = td3.seg.querySelector(p[0]); b.classList.toggle('on', p[1]); b.setAttribute('aria-checked', p[1] ? 'true' : 'false');
+    const vec = FM.drawTool.mode === 'vector', one = vec ? FM.drawTool.points[vPick] : null, bend = one ? one[2] === 1 : vCurve;
+    td3.title.querySelector('b').textContent = vec ? 'Custom shape' : 'Sketching'; td3.tool.textContent = !vec ? 'Tool' : one ? 'This point' : 'Next point'; td3.kind.setAttribute('aria-label', one ? 'This point' : 'The next point');
+    bar.classList.toggle('n-td-picked', !!one); td3.mir.classList.toggle('on', !!vMirror); td3.mir.classList.toggle('y', vMirror === 'y');
+    td3.mir.setAttribute('aria-label', 'Mirror: ' + (vMirror === 'x' ? 'left and right' : vMirror ? 'up and down' : 'off')); td3.mir.setAttribute('aria-pressed', vMirror ? 'true' : 'false');
+    const add = bar.querySelector('.db-add'), say = one ? 'OK' : 'Add point'; if (add && add.getAttribute('data-say') !== say) { add.setAttribute('data-say', say); add.innerHTML = (one ? TD3_ICO.tick : '<span class="db-plus">+</span>') + ' ' + say; }
+    [['.n-td-brush', !er], ['.n-td-erase', er], ['.n-td-corner', !bend], ['.n-td-curve', bend]].forEach(function (p) {
+      const b = bar.querySelector(p[0]); b.classList.toggle('on', p[1]); b.setAttribute('aria-checked', p[1] ? 'true' : 'false');
     });
     const v = Math.max(TD3_W.min, Math.min(TD3_W.max, Math.round(FM.drawTool.stroke || TD3_W.min)));
     const inp = td3.wh.querySelector('.n-td-in');
@@ -723,7 +839,7 @@ window.FM = window.FM || {};
   }
   function td3Light(c) { const n = parseInt(c.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 150; }
   function td3Place() {
-    if (!bar || !FM.drawTool.active || FM.drawTool.mode !== 'freehand') return;
+    if (!bar || !FM.drawTool.active) return;
     if (!(FM._fullLook && FM._fullLook())) {
       if (td3On() || document.body.classList.contains('n-td3-side') || document.body.style.getPropertyValue('--n-td-h')) {
         document.body.classList.remove('n-td3', 'n-td3-side');
@@ -796,7 +912,7 @@ window.FM = window.FM || {};
     if (document.body.classList.contains('n-aic-left') && FM.aiChat) FM.aiChat.hide();
     if (FM.fxSheetOpen && FM.fxSheetOpen() && FM.fxSheetExit) FM.fxSheetExit();
     FM.drawTool.active = true; FM.drawTool.mode = mode; FM.drawTool.points = []; drawing = false; erasing = false; FM.drawTool.erasing = false;
-    FM.drawTool.snapX = FM.drawTool.snapY = null;
+    FM.drawTool.snapX = FM.drawTool.snapY = null; vFresh();
     var prefCol = defaultCol(); if (picked && picked.under !== prefCol) picked = null;
     FM.drawTool.color = picked ? picked.c : /^#[0-9a-f]{6}$/i.test(prefCol) ? prefCol.toLowerCase() : '#ffffff';
     if (bar) { var swEl = bar.querySelector('.db-color input'); if (swEl) swEl.value = FM.drawTool.color; }
@@ -893,6 +1009,7 @@ window.FM = window.FM || {};
         if (!FM.drawTool.active) return;
         if (td3Typing(e)) return;
         if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(); }
+        else if ((e.key === 'Delete' || e.key === 'Backspace') && vPick >= 0) { e.preventDefault(); e.stopPropagation(); vDelete(); }
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stop(); }
         else if ((e.metaKey || e.ctrlKey) && !e.altKey && (/^[zZyY]$/.test(e.key) ||
             (FM._otherScriptLetter && (FM._otherScriptLetter(e) === 'z' || FM._otherScriptLetter(e) === 'y')))) {

@@ -4,12 +4,12 @@ You'll be able to move the whole scene as if a camera were filming it.
 
 1. If you see a single timeline row with an edit panel under it, tap the back arrow at the top left **once** to deselect. (With nothing selected it goes Home.) Then tap the row that says "Tap to add a layer". <!-- look instead: 1. If you see a single timeline row with an edit panel under it, tap the back arrow at the top left **once** to deselect. (With nothing selected it goes Home.) Then tap the **+** at the top of the timeline. -->
 2. Tap the **Elements** tab, then **Camera**. If you can't see it, swipe the tiles. This is a virtual camera inside your project, not your phone's camera.
-3. A **Camera** layer appears and nothing changes yet. A project can only have one. Adding a second says "Scene already has a camera".
+3. A **Camera** layer appears and nothing changes yet. Adding another one later makes a cut: it films from the playhead on.
 4. With the camera selected, open **Position / Scale**. **Move** (the button with the four arrows) should be lit. If it isn't, tap it once. (Tapping it while it's lit switches to the anchor point and hides the diamond. Tap it again to come back.)
 5. Slide the timeline to the start. Tap the big diamond, next to the round red **Record** button. That is your first keyframe.
 6. Slide later, tap the big diamond again, then tap the **X** number and type a clearly different number. Press Return.
 7. Slide back to the start and quick-tap the time counter. The whole scene pans.
-8. Open **Lens** for more. It has four tabs: **Angle**, **Focus**, **Haze** and **Motion**. On **Motion**, turn on **Motion blur** to smear the scene while the camera moves. The **?** beside the tab's name shows this page.
+8. Open **Moves** for ready-made ones, or **Lens** for more. It has four tabs: **Angle**, **Focus**, **Haze** and **Motion**. On **Motion**, turn on **Motion blur** to smear the scene while the camera moves. The **?** beside the tab's name shows this page.
 
 **Angle**: Field of view is the lens. Wide (90° and up) pushes layers at different depths apart and gives a pan real parallax. Narrow (20°) flattens the scene almost to 2D. Distance moves the camera in and out. It is the camera's own Z the other way round (a Distance of 500 is a Z of -500), so to animate it, tap the small diamond on the **Z** box in Position / Scale.
 
@@ -21,6 +21,6 @@ You'll be able to move the whole scene as if a camera were filming it.
 
 On a computer: the same. Click an empty spot in the timeline first so the Add panel shows at the bottom left.
 
-Tip: Field of view, Distance, Focus blur and Haze only matter when layers sit at different depths. Give a layer a Z value in Position / Scale first.
+Tip: Field of view, Distance, Focus blur and Haze only matter when layers sit at different depths. Drag **Depth** on **Angle** up first, or give a layer a Z value in Position / Scale.
 
 If it doesn't work: If nothing moves, check the camera is the selected layer when you set the keyframes, not one of your clips.

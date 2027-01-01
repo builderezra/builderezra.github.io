@@ -7,10 +7,10 @@ You'll be able to begin a new project from a ready-made one, and turn your own p
 3. A screen called **Insert your Media** opens. Tap a slot, then choose **Replace Media** for a photo or video, or type under **Your words** for a title.
 4. Tap **Done**. Your new project opens.
 5. To save your own: tap the **Projects** tab, tap the project's three dots and choose **Save as template…**. Type a name and tap **Save**.
-6. To drop a template into a project you are already editing, tap the add row, open the **Template** tab and tap the template.
+6. To drop a template into a project you are already editing, make sure no clip is selected. Then tap the add row, open the **Template** tab and tap the template. <!-- look instead: 6. To drop a template into a project you are already editing, make sure no clip is selected. Then tap the **+** at the top of the timeline, open the **Template** tab and tap the template. -->
 7. To get rid of one, open its three dots, choose **Delete template…** and tap **Delete**.
 
-On a computer: the same. Click instead of tap.  <!-- look instead: On a computer: the same, with a click for a tap. On a wide window, the panel beside the list is about the chosen template, the first one to begin with. It has **New project from template** and **Edit template** (only a pencil unless the window is very wide). Click another template to choose it. A click on the chosen one opens it to edit. -->
+On a computer: the same. Click instead of tap. For step 6, click an empty spot in the timeline so nothing is selected. The Add panel is at the bottom left.  <!-- look instead: On a computer: the same, with a click for a tap. For step 6, click an empty spot in the timeline so nothing is selected. The Add panel is at the bottom left. On a wide window, the panel beside the list is about the chosen template, the first one to begin with. It has **New project from template** and **Edit template** (only a pencil unless the window is very wide). Click another template on Home to choose it. A click on the chosen one opens it to edit. -->
 
 Tip: **Save template file…** in the same menu makes a file you can send to anyone.
 

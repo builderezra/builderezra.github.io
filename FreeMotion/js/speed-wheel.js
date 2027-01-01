@@ -57,8 +57,10 @@
     const show = () => { draw(); say(); };
     const read = () => { now = +get() || 100; d = place(held(now)); show(); };
     const put = v => { if (v === now) return; now = v; dirty = true; set(v); };
-    const finish = () => { clearTimeout(later); later = 0; if (!dirty) return; dirty = false; done(); };
-    const stop = () => { cancelAnimationFrame(glide); glide = 0; clearTimeout(later); later = 0; };
+    const paid = () => { clearTimeout(later); later = 0; if (FM.stepWaits) FM.stepWaits.delete(owed); };
+    const finish = () => { paid(); if (!dirty) return; dirty = false; done(); };
+    const stop = () => { cancelAnimationFrame(glide); glide = 0; paid(); };
+    const owed = () => { stop(); ends(); }, owe = () => { if (FM.stepWaits) FM.stepWaits.add(owed); };
     function move(px) {
       if (rest > 0) { rest -= Math.abs(px); return; }
       let n = Math.max(LO, Math.min(HI, d + px / STEP));
@@ -93,7 +95,7 @@
         if (rest > 0 || Math.abs(speed) < .02 || !wrap.isConnected) { glide = 0; rest = 0; ends(); return; }
         glide = requestAnimationFrame(on);
       };
-      glide = requestAnimationFrame(on);
+      glide = requestAnimationFrame(on); owe();
     };
     svg.addEventListener('pointermove', e => {
       if (e.pointerId !== id) return;
@@ -107,7 +109,7 @@
       stop(); leave();
       const x = e.deltaX, y = e.deltaY;
       if (e.deltaMode === 1 || (!x && Math.abs(y) >= 90)) step(y < 0 ? 1 : -1); else move((Math.abs(x) > Math.abs(y) ? x : -y) * .25);
-      later = setTimeout(ends, 400);
+      later = setTimeout(ends, 400); owe();
     }, { passive: false });
     wrap.addEventListener('keydown', e => {
       if (e.target !== wrap) return;

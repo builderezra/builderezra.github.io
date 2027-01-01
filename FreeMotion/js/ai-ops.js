@@ -43,12 +43,15 @@ window.FM = window.FM || {};
     else { var d = n - (Number(cur) || 0); p.kf.forEach(function (k) { k.v += d; }); }
     clampKeys(p, r);
   }
+  var LINK_OPS = ['addSound', 'addFilter', 'setEffect', 'removeEffect', 'orderLayer', 'clearParent', 'transition', 'closeGaps', 'setSpeed', 'removeKeyframes', 'groupLayers', 'ungroup', 'setCaptions', 'addMedia'], byLink = false, MOST = 600;
+  function slide(layer, t) { t = FM.frames.time(FM.frames.at(t)); FM.moveClipTo(layer, FM.clipPlayheadSide(layer, t) > 0 ? t + layer.duration : t); }
   function applySetProp(layer, path, value, at) {
     if (setNumericPath(layer, path, value, at)) return true;
     switch (path) {
       case 'fontSize': { var fs = clampNum(value, 1, 2000); if (fs == null) return false; layer.fontSize = fs; return true; }
       case 'letterSpacing': { var ls = clampNum(value, -200, 400); if (ls == null) return false; layer.letterSpacing = ls; return true; }
       case 'lineHeight': { var lh = clampNum(value, 0.8, 2.5); if (lh == null) return false; layer.lineHeight = lh; return true; }
+      case 'fontFamily': { var ff = str(value, 200); if (!byLink || !ff || layer.type !== 'text') return false; layer.fontFamily = ff; return true; }
       case 'color': { var c = hex(value, null); if (!c) return false; layer.color = c; return true; }
       case 'fill': { var f = hex(value, null); if (!f) return false; layer.fill = f; return true; }
       case 'clipColor': { var cc = hex(value, null); if (!cc) return false; layer.clipColor = cc; layer.clipColorSet = true; return true; }
@@ -58,6 +61,7 @@ window.FM = window.FM || {};
       case 'blendMode': { layer.blendMode = snap(value, FM.BLEND_MODES, layer.blendMode || 'normal'); return true; }
       case 'bold': { layer.bold = bool(value, !!layer.bold); return true; }
       case 'italic': { layer.italic = bool(value, !!layer.italic); return true; }
+      case 'underline': case 'caps': { if (bool(value, !!layer[path])) layer[path] = true; else delete layer[path]; return true; }
       case 'visible': { layer.visible = bool(value, true); return true; }
       case 'locked': { layer.locked = bool(value, false); return true; }
       case 'reversed': { if (layer.type === 'video') layer.reversed = bool(value, false); return layer.type === 'video'; }
@@ -66,19 +70,39 @@ window.FM = window.FM || {};
       case 'fadeIn': { var fi = clampNum(value, 0, 60); if (fi == null) return false; FM.fadeSettle(layer); layer.fadeIn = Math.min(fi, FM.fadeRoom(layer, 'in')); delete layer.fadeInLead; return true; }
       case 'fadeOut': { var fo = clampNum(value, 0, 60); if (fo == null) return false; FM.fadeSettle(layer); layer.fadeOut = Math.min(fo, FM.fadeRoom(layer, 'out')); delete layer.fadeOutTail; return true; }
       case 'speed': { var sp = clampNum(value, 0.0625, 16); if (sp == null) return false; layer.speed = sp; return true; }
-      case 'trimStart': { var ts = clampNum(value, 0, 600); if (ts == null) return false; layer.trimStart = ts; return true; }
-      case 'start': { var st = clampNum(value, 0, 600); if (st == null) return false; layer.start = st; onLines(layer); growProject(layer); return true; }
-      case 'duration': { var du = clampNum(value, 0.05, 600); if (du == null) return false; layer.duration = du; if (FM.fullEditor()) FM.frames.end(layer); growProject(layer); return true; }
+      case 'trimStart': { var ts = clampNum(value, 0, MOST); if (ts == null) return false; layer.trimStart = ts; return true; }
+      case 'start': { var st = clampNum(value, 0, MOST); if (st == null) return false; if (byLink) slide(layer, st); else layer.start = st; onLines(layer); growProject(layer); return true; }
+      case 'duration': { var du = clampNum(value, 0.05, MOST); if (du == null) return false; layer.duration = du; if (FM.fullEditor()) FM.frames.end(layer); growProject(layer); return true; }
       default: return false;
     }
   }
+  function putParams(type, inp, params, refMap) {
+    ((FM.fxRegistry && FM.fxRegistry.paramsOf(type)) || []).forEach(function (p) {
+      if (!(p.key in inp)) return;
+      if (p.type === 'segment') {
+        var allowed = p.options.map(function (x) { return x[0]; });
+        var raw = inp[p.key], n = num(raw, p.default);
+        params[p.key] = allowed.indexOf(raw) >= 0 ? raw : (allowed.indexOf(n) >= 0 ? n : p.default);
+      } else if (p.type === 'color') {
+        params[p.key] = hex(inp[p.key], p.default);
+      } else if (p.type === 'toggle') {
+        params[p.key] = (inp[p.key] === true || num(inp[p.key], p.default) === 1) ? 1 : 0;
+      } else if (p.type === 'layer') {
+        params[p.key] = (byLink && refMap && refMap[inp[p.key]]) || str(inp[p.key], 64) || p.default;
+      } else {
+        params[p.key] = clamp(num(inp[p.key], p.default), p.min, p.max);
+      }
+    });
+  }
   var MAKES = { setProject: 1, addText: 1, addShape: 1, addCaptionTrack: 1, addCamera: 1, addAdjustment: 1, addNull: 1, duplicateLayer: 1, selectLayer: 1, setTime: 1 };
+  var ADDS = { addText: 1, addShape: 1, addCaptionTrack: 1, addCamera: 1, addAdjustment: 1, addNull: 1, addSound: 1, duplicateLayer: 1, groupLayers: 1, addMedia: 1 };
   var LEAVES_IT = { locked: 1, name: 1, visible: 1, clipColor: 1 };
   function heldBack(op, layer) {
-    if (!layer || MAKES[op.op] || (op.op === 'setProp' && LEAVES_IT[op.path] && Object.prototype.hasOwnProperty.call(LEAVES_IT, op.path))) return null;
-    if (layer.locked) return 'that layer is locked';
-    if (inLocked(layer)) return 'its group is locked';
-    if (op.op !== 'deleteLayer') return null;
+    if (!layer || MAKES[op.op] || (!byLink && op.op === 'setProp' && LEAVES_IT[op.path] && Object.prototype.hasOwnProperty.call(LEAVES_IT, op.path))) return null;
+    var his = byLink ? ', and only the person can unlock it' : '';
+    if (layer.locked) return 'that layer is locked' + his;
+    if (inLocked(layer)) return 'its group is locked' + his;
+    if (op.op !== 'deleteLayer' && !(op.op === 'orderLayer' && layer.type === 'group')) return null;
     var group = layer.type === 'group', kept = FM.scene.layers.some(function (m) { return m.locked && (group ? FM.isAncestor(FM.scene, layer.id, m.id) : m.parent === layer.id); });
     return !kept ? null : group ? 'a layer in that group is locked' : 'a locked layer follows it';
   }
@@ -113,10 +137,10 @@ window.FM = window.FM || {};
       var props = Object.assign({
         x: o.x != null ? num(o.x, P.width / 2) : P.width / 2,
         y: o.y != null ? num(o.y, P.height / 2) : P.height / 2,
-        duration: o.duration != null ? clamp(num(o.duration, 5), 0.05, 600) : Math.min(5, P.duration || 5),
+        duration: o.duration != null ? clamp(num(o.duration, 5), 0.05, MOST) : Math.min(5, P.duration || 5),
       }, extraProps || {});
       var layer = FM.makeLayer(type, props);
-      layer.start = o.start != null ? clamp(num(o.start, 0), 0, 600) : 0;
+      layer.start = o.start != null ? clamp(num(o.start, 0), 0, MOST) : 0;
       onLines(layer);
       if (o.name) layer.name = str(o.name, 80);
       insertAt(layer, o.z);
@@ -126,12 +150,26 @@ window.FM = window.FM || {};
     }
     var hist = FM.history;
     if (hist && hist.mute) hist.mute();
+    byLink = !!(opts && opts.link); MOST = byLink ? 3600 : 600;
+    var most = byLink && opts && opts.most > 0 ? opts.most : 0;
     try {
     for (var i = 0; i < (ops || []).length; i++) {
       var o = ops[i];
-      if (!o || typeof o !== 'object' || FM.AI_OP_NAMES.indexOf(o.op) < 0) { drop(o && o.op, o && o.ref, 'unknown op'); continue; }
+      if (!o || typeof o !== 'object' || (FM.AI_OP_NAMES.indexOf(o.op) < 0 && !(byLink && LINK_OPS.indexOf(o.op) >= 0))) { drop(o && o.op, o && o.ref, 'unknown op'); continue; }
       var ref = o.ref, layer, held = heldBack(o, resolveExisting(ref, false));
       if (held) { drop(o.op, ref, held); continue; }
+      if (most && ADDS[o.op] && scene.layers.length >= most) { drop(o.op, ref, 'a project takes at most ' + most + ' layers from here'); continue; }
+      var move = byLink && FM.aiMoves ? FM.aiMoves.of(o) : null;
+      if (move) {
+        try {
+          layer = resolveExisting(ref, false);
+          if (!layer && !FM.aiMoves.bare[o.op]) { drop(o.op, ref, 'unknown ref'); continue; }
+          var did = move(o, layer, forMoves(refMap, opts.recs, most));
+          if (did.why) { drop(o.op, ref, did.why); continue; }
+          ok(o.op, ref); if (did.note) results[results.length - 1].note = did.note; if (did.ids) results[results.length - 1].ids = did.ids;
+        } catch (e) { drop(o.op, ref, 'exception: ' + (e && e.message)); }
+        continue;
+      }
       try {
         switch (o.op) {
 
@@ -186,7 +224,7 @@ window.FM = window.FM || {};
             layer.captionBg = bool(o.captionBg, true);
             if (FM.captions && FM.captions.giveWrap) FM.captions.giveWrap(layer);
             layer.captions = (Array.isArray(o.segments) ? o.segments : []).slice(0, 60).map(function (s) {
-              return { start: clamp(num(s && s.start, 0), 0, 600), end: clamp(num(s && s.end, 1), 0, 600), text: str(s && s.text, 300) || '' };
+              return { start: clamp(num(s && s.start, 0), 0, MOST), end: clamp(num(s && s.end, 1), 0, MOST), text: str(s && s.text, 300) || '' };
             }).filter(function (s) { return s.end > s.start; });
             if (o.duration == null) {
               var capEnd = layer.captions.reduce(function (m, s) { return Math.max(m, s.end); }, 0);
@@ -235,13 +273,18 @@ window.FM = window.FM || {};
               unit: snap(o.unit, ['char', 'word', 'line'], 'char'),
               durIn: clamp(num(o.durIn, 0.6), 0, 10), durOut: clamp(num(o.durOut, 0), 0, 3), stagger: clamp(num(o.stagger, 0.04), 0, 2),
             };
+            const way = o.out && typeof o.out === 'object' ? o.out : { preset: o.out, unit: o.outUnit };
+            if (way.preset && way.preset !== 'none') {
+              layer.textAnim.out = { preset: snap(way.preset, FM.AI_TEXT_PRESETS, 'fade'), unit: snap(way.unit, ['char', 'word', 'line'], 'char'), stagger: clamp(num(way.stagger, 0.04), 0, 2) };
+              if (!(layer.textAnim.durOut > 0)) layer.textAnim.durOut = 0.6;
+            }
             ok(o.op, ref); break;
           }
 
           case 'setTextCurve': {
             layer = resolveExisting(ref, false);
             if (!layer || layer.type !== 'text') { drop(o.op, ref, 'textCurve needs text ref'); break; }
-            layer.textCurve = clamp(num(o.degrees, 0), -180, 180); ok(o.op, ref); break;
+            FM.setTextCurve(layer, clamp(num(o.degrees, 0), -180, 180)); ok(o.op, ref); break;
           }
 
           case 'setColorGrade': {
@@ -310,22 +353,7 @@ window.FM = window.FM || {};
             var inp = (o.params && typeof o.params === 'object') ? o.params : {};
             var inst = (FM.fxRegistry && FM.fxRegistry.newInstance(def.type, layer)) || { params: {} };
             var params = inst.params || {};
-            ((FM.fxRegistry && FM.fxRegistry.paramsOf(def.type)) || []).forEach(function (p) {
-              if (!(p.key in inp)) return;
-              if (p.type === 'segment') {
-                var allowed = p.options.map(function (x) { return x[0]; });
-                var raw = inp[p.key], n = num(raw, p.default);
-                params[p.key] = allowed.indexOf(raw) >= 0 ? raw : (allowed.indexOf(n) >= 0 ? n : p.default);
-              } else if (p.type === 'color') {
-                params[p.key] = hex(inp[p.key], p.default);
-              } else if (p.type === 'toggle') {
-                params[p.key] = (inp[p.key] === true || num(inp[p.key], p.default) === 1) ? 1 : 0;
-              } else if (p.type === 'layer') {
-                params[p.key] = str(inp[p.key], 64) || p.default;
-              } else {
-                params[p.key] = clamp(num(inp[p.key], p.default), p.min, p.max);
-              }
-            });
+            putParams(def.type, inp, params, refMap);
             if (!Array.isArray(layer.effects)) layer.effects = [];
             layer.effects.push({ type: def.type, enabled: true, params: params });
             ok(o.op, ref); break;
@@ -375,7 +403,7 @@ window.FM = window.FM || {};
             if (layer.id === parent.id) { drop(o.op, ref, 'cannot parent to self'); break; }
             if (FM.isAncestor(scene, layer.id, parent.id)) { drop(o.op, ref, 'would create a cycle'); break; }
             if ((parent.type === 'group' && parent.locked) || inLocked(parent)) { drop(o.op, ref, 'that group is locked'); break; }
-            layer.parent = parent.id;
+            if (byLink) FM.relinkParent(layer, parent.id); else layer.parent = parent.id;
             layer.parentMode = snap(o.mode, ['normal', 'locked', 'weighted'], 'normal');
             if (o.weight != null) layer.parentWeight = clamp(num(o.weight, 0.5), 0, 1);
             ok(o.op, ref); break;
@@ -411,6 +439,50 @@ window.FM = window.FM || {};
             FM.setTime(Math.max(0, tt));
             ok(o.op, ref); break;
           }
+          case 'addSound': {
+            var rec = opts.recs && opts.recs.shift();
+            if (!rec) { drop(o.op, ref, 'that sound could not be made'); break; }
+            layer = FM.makeLayer('video', { name: o.name ? str(o.name, 80) : rec.file ? rec.file.name.replace(/\.[^.]+$/, '') : 'Sound', x: P.width / 2, y: P.height / 2, start: clamp(num(o.start, 0), 0, MOST), duration: Math.max(0.1, rec.duration || 5) });
+            if (o.volume != null) layer.volume = clamp(num(o.volume, 1), 0, 1);
+            onLines(layer); insertAt(layer, null); FM.media.set(layer.id, rec); if (FM.wireVideoRepaint && rec.el) FM.wireVideoRepaint(rec);
+            growProject(layer); if (o.ref != null) refMap[o.ref] = layer.id;
+            ok(o.op, ref); break;
+          }
+          case 'addFilter': {
+            layer = resolveExisting(ref, false);
+            if (!layer) { drop(o.op, ref, 'unknown ref'); break; }
+            var box = FM.filters && FM.filters.makeInstance(o.type, layer.start || 0);
+            box = box && FM.fxRegistry.fitToLayer(box, layer);
+            if (!box) { drop(o.op, ref, 'that filter does not work on ' + layer.type); break; }
+            putParams(box.type, (o.params && typeof o.params === 'object') ? o.params : {}, box.params, refMap);
+            if (!Array.isArray(layer.effects)) layer.effects = [];
+            layer.effects.push(box); ok(o.op, ref); break;
+          }
+          case 'setEffect': case 'removeEffect': {
+            layer = resolveExisting(ref, false);
+            var had = layer && Array.isArray(layer.effects) ? layer.effects[o.index] : null;
+            if (!had) { drop(o.op, ref, 'no effect at index'); break; }
+            if (o.op === 'removeEffect') { layer.effects.splice(o.index, 1); ok(o.op, ref); break; }
+            var want = (o.params && typeof o.params === 'object') ? o.params : {};
+            if (!had.params || typeof had.params !== 'object') had.params = {};
+            var keyed = Object.keys(want).filter(function (k) { return FM.isAnimated(had.params[k]); })[0];
+            if (keyed) { drop(o.op, ref, keyed + ' has keys: change it with addKeyframe'); break; }
+            putParams(had.type, want, had.params, refMap);
+            if (o.enabled != null) had.enabled = bool(o.enabled, true);
+            ok(o.op, ref); break;
+          }
+          case 'orderLayer': {
+            layer = resolveExisting(ref, false);
+            if (!layer) { drop(o.op, ref, 'unknown ref'); break; }
+            var go = [layer.id].concat(layer.type === 'group' ? FM.groupDescendants(layer.id).map(function (l) { return l.id; }) : []);
+            var stay = scene.layers.filter(function (l) { return go.indexOf(l.id) < 0; })[Math.max(0, Math.round(num(o.z, 0)))];
+            FM.moveLayers(go, stay ? stay.id : null); ok(o.op, ref); break;
+          }
+          case 'clearParent': {
+            layer = resolveExisting(ref, false);
+            if (!layer) { drop(o.op, ref, 'unknown ref'); break; }
+            FM.relinkParent(layer, null); ok(o.op, ref); break;
+          }
 
           default: drop(o.op, ref, 'unhandled op');
         }
@@ -418,10 +490,42 @@ window.FM = window.FM || {};
         drop(o.op, ref, 'exception: ' + (e && e.message));
       }
     }
-    } finally { if (hist && hist.unmute) hist.unmute(); }
+    } finally { byLink = false; MOST = 600; if (hist && hist.unmute) hist.unmute(); }
     if (FM.yieldToLock) FM.yieldToLock();
     return { appliedCount: applied, dropped: dropped, results: results };
   }
+  function applyLong(o, refMap, most) {
+    var scene = FM.scene, src = FM.layerById(scene, refMap[o.ref] || o.ref), held, was = FM.time, had = {}, made;
+    if (FM.aiMoves && Object.prototype.hasOwnProperty.call(FM.aiMoves.long, o.op)) {
+      var side = forMoves(refMap, null, most), adds = o.op === 'freeze' ? 2 : 1, no = o.op === 'freeze' ? (src ? side.held('splitLayer', src) : 'unknown ref') : '';
+      if (!no && scene.layers.length + adds > most) no = 'a project takes at most ' + most + ' layers from here';
+      return no ? Promise.resolve({ why: no, begun: false }) : FM.aiMoves.long[o.op](o, src, side);
+    }
+    byLink = true; held = !src ? 'unknown ref' : o.op === 'splitLayer' ? heldBack(o, src) : inLocked(src) ? 'its group is locked, and only the person can unlock it' : null; byLink = false;
+    if (!held && scene.layers.length + 1 + (o.op === 'duplicateLayer' && src.type === 'group' ? FM.groupDescendants(src.id).length : 0) > most) held = 'a project takes at most ' + most + ' layers from here';
+    if (!held && o.op === 'splitLayer') {
+      var cut = FM.snapFrame(num(o.at, 0)), edge = FM._halfFrame ? FM._halfFrame() : 0.02;
+      if (!(cut > src.start + edge && cut < src.start + src.duration - edge)) held = 'at has to lie inside the layer';
+    }
+    if (held) return Promise.resolve({ why: held, begun: false });
+    scene.layers.forEach(function (l) { had[l.id] = 1; });
+    var dur0 = src.duration, len0 = scene.layers.length, begun = o.op !== 'splitLayer';
+    try {
+      if (o.op === 'splitLayer') { FM.time = FM.snapFrame(num(o.at, 0)); made = FM.splitLayer(src.id, false, { noSave: true }); begun = src.duration !== dur0 || scene.layers.length !== len0; } else made = FM.duplicateLayer(src.id, true, { noSave: true });
+    } finally { FM.time = was; }
+    return Promise.resolve(made).then(function (id) {
+      if (o.op === 'splitLayer') { var tail = scene.layers.filter(function (l) { return !had[l.id] && src.splitOf && l.splitOf === src.splitOf; })[0]; id = tail && tail.id; }
+      if (!id || !FM.layerById(FM.scene, id)) return { why: 'it could not be done', begun: begun };
+      if (o.newRef != null) refMap[o.newRef] = id;
+      return { why: '', begun: true };
+    });
+  }
+  function forMoves(refMap, recs, most) {
+    return { refs: refMap, recs: recs, slide: slide, line: onLines, grow: growProject,
+      find: function (ref) { return FM.layerById(FM.scene, refMap[ref] || ref); },
+      held: function (name, layer) { var was = byLink; byLink = true; try { return heldBack({ op: name }, layer) || ''; } finally { byLink = was; } },
+      cut: function (layer, at) { var own = Object.create(null); return applyLong({ op: 'splitLayer', ref: layer.id, at: at, newRef: 'r' }, own, most).then(function (r) { return { why: r.why, begun: r.begun, id: own.r }; }); } };
+  }
 
-  FM.aiOps = { applyOps: applyOps, OP_NAMES: FM.AI_OP_NAMES };
+  FM.aiOps = { applyOps: applyOps, applyLong: applyLong, OP_NAMES: FM.AI_OP_NAMES, LINK_OPS: LINK_OPS };
 })(window.FM);

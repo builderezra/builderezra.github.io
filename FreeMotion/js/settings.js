@@ -26,9 +26,11 @@ window.FM = window.FM || {};
     simpleTransitionExtras: true,
     oldShapes: false,
     quickAdd: null,
+    recMuch: 100,
+    recPace: 0,
   };
   const DURATIONS = [0.5, 1, 2, 3, 5, 10, 15];
-
+  const REC_MUCH = [10, 25, 50, 75, 100, 150, 200, 300], REC_PACES = [0, 0.25, 0.5, 0.75, 1, 1.5, 2];
   let state = Object.assign({}, DEFAULTS);
   const listeners = [];
 
@@ -45,6 +47,8 @@ window.FM = window.FM || {};
       if (typeof saved.sharpTop === 'boolean') state.sharpTop = saved.sharpTop;
       if (saved.oldColours === true) state.oldColours = true;
       if (Array.isArray(saved.quickAdd) && saved.quickAdd.length === 4 && saved.quickAdd.every(k => typeof k === 'string' && k.length < 20)) state.quickAdd = saved.quickAdd.slice();
+      if (+saved.recMuch >= 10 && +saved.recMuch <= 300) state.recMuch = Math.round(+saved.recMuch);
+      if (REC_PACES.indexOf(saved.recPace) > 0) state.recPace = saved.recPace;
       const d = +saved.layerDuration;
       if (isFinite(d) && d > 0 && d <= 60) state.layerDuration = d;
       if (!(saved.settingsRev >= 2)) state.addMenuGrow = DEFAULTS.addMenuGrow;
@@ -235,6 +239,11 @@ window.FM = window.FM || {};
     row.appendChild(txt); row.appendChild(sel);
     return row;
   }
+  function recorded(key, label, values, fmt) {
+    if (!FM.perform || (FM.fullEditor && !FM.fullEditor())) return null;
+    const row = selectRow(label, '', key, values.indexOf(state[key]) >= 0 ? values : values.concat(state[key]).sort((a, b) => a - b), fmt);
+    row.querySelector('select').addEventListener('change', () => FM.perform.shown()); return row;
+  }
   function shapeColorRow() {
     const row = el('div', 'set-row');
     const txt = el('div', 'set-rowtext');
@@ -398,6 +407,7 @@ window.FM = window.FM || {};
       fg.insertBefore(el('div', 'set-grouptitle', 'Work with friends'), fg.firstChild);
       body.appendChild(fg);
     }
+    if (inProject && FM.aiConnect && FM.aiConnect.available()) body.appendChild(connectGroup());
     const lookHalf = () => state.newLook === 'cutline' || state.newLook === 'light';
     let lookSeg = null;
     const darkRow = switchRow('Toggle dark mode', '', () => (lookHalf() ? state.newLook === 'cutline' : !state.homeLight), () => {
@@ -426,6 +436,7 @@ window.FM = window.FM || {};
         ? toggleRow('Add menu grows from your tap', '', 'addMenuGrow')
         : null,
       (FM.quickAdd && FM.quickAdd.here()) ? actionRow('Add layer shortcuts', '', 'Choose', () => FM.quickAdd.open(0), '', true) : null,
+      recorded('recMuch', 'Record sensitivity', REC_MUCH, v => v + '%'), recorded('recPace', 'Record speed', REC_PACES, v => (v ? v + '×' : 'Same as playback')),
       toggleRow('Show system fonts', '', 'systemFonts'), toggleRow('Old shapes', '', 'oldShapes'),
       selectRow('Default layer duration', '', 'layerDuration', DURATIONS, v => (v < 1 ? v + 's' : v + 's')),
       shapeColorRow(),
@@ -469,7 +480,7 @@ window.FM = window.FM || {};
       const forget = el('button', 'set-action danger', 'Forget key'); forget.type = 'button';
       const getKey = el('a', 'set-aikey-get', 'Get a key → console.anthropic.com');
       getKey.href = 'https://console.anthropic.com/settings/keys'; getKey.target = '_blank'; getKey.rel = 'noopener';
-      const sync = () => { paint(); forget.classList.toggle('hidden', !FM.aiKey.has()); if (FM.aiPanel && FM.aiPanel.refreshKey) FM.aiPanel.refreshKey(); };
+      const sync = () => { paint(); ak.classList.toggle('has-key', FM.aiKey.has()); forget.classList.toggle('hidden', !FM.aiKey.has()); if (FM.aiPanel && FM.aiPanel.refreshKey) FM.aiPanel.refreshKey(); };
       rem.addEventListener('change', () => { if (FM.aiKey.has()) { FM.aiKey.set(FM.aiKey.get(), rem.checked); sync(); } });
       save.addEventListener('click', () => {
         const v = input.value.trim();
@@ -492,6 +503,7 @@ window.FM = window.FM || {};
       const btns = el('div', 'set-aikey-btns'); btns.appendChild(save); btns.appendChild(forget);
       form.appendChild(btns); form.appendChild(getKey);
       ak.appendChild(form);
+      if (!lookOn() && FM.fullEditor && FM.fullEditor()) ak.appendChild(aiChoices());
       sync();
       body.appendChild(group(ak));
     }
@@ -882,6 +894,7 @@ window.FM = window.FM || {};
     editing: '<path d="M12 4.2 3.8 8.4 12 12.6l8.2-4.2z"/><path d="m3.8 12.2 8.2 4.2 8.2-4.2"/><path d="m3.8 15.9 8.2 4.2 8.2-4.2"/>',
     playback: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M10.2 9.3v5.4l4.5-2.7z"/>',
     imports: '<path d="M4.6 12a7.4 7.4 0 1 0 2.2-5.3L4.6 8.9"/><path d="M4.6 4.6v4.3h4.3"/><path d="M12 8.2v4.1l2.8 1.8"/>',
+    connect: '<path d="M9 3.8v4.4M15 3.8v4.4"/><path d="M6.2 8.2h11.6v3.2a5.8 5.8 0 0 1-11.6 0z"/><path d="M12 17.2v3.4"/>',
     ai: '<circle cx="8" cy="15.6" r="3.9"/><path d="M10.8 12.8 19.2 4.4M16.2 7.4l2.5 2.5M13.8 9.8l1.9 1.9"/>',
     files: '<path d="M4.5 9h15v9.5a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5z"/><rect x="3" y="4.5" width="18" height="4.5" rx="1"/><path d="M10 12.8h4"/>',
     keys: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.2 9.8h.01M9.4 9.8h.01M12.6 9.8h.01M15.8 9.8h.01M18 9.8h.01M6.2 12.6h.01M18 12.6h.01M9 14.8h6"/>',
@@ -899,7 +912,7 @@ window.FM = window.FM || {};
   };
   const ixSvg = (k, cls) => { const s = el('span', cls || 'set-ixic'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = IX_SVG(IX_ICON[k]); return s; };
   const IX_PAGES = [['project', 'This project', 0], ['friends', 'Work with friends', 0], ['look', 'Home and look', 0], ['recording', 'Recording', 0],
-    ['editing', 'Editing', 0], ['playback', 'Playback quality', 0], ['imports', 'Import history', 1], ['ai', 'AI, your Anthropic key', 1],
+    ['editing', 'Editing', 0], ['playback', 'Playback quality', 0], ['imports', 'Import history', 1], ['connect', 'Connect AI', 1], ['ai', 'AI, your Anthropic key', 1],
     ['files', 'Files and backup', 1], ['keys', 'Keyboard shortcuts', 1], ['reports', 'Reports', 1], ['more', 'More', 1]];
   const IX_BY_LABEL = {
     'Save a project file': 'project', 'Reports from this device': 'project', 'What’s slow': 'project',
@@ -907,6 +920,7 @@ window.FM = window.FM || {};
     'Project sorting': 'look', 'Toggle dark mode': 'look', 'Sharp top buttons': 'look', 'New look (preview)': 'look', 'Old colours': 'look',
     'Hide my photos in the Add menu': 'recording', 'Show touches': 'recording',
     'Add menu grows from your tap': 'editing', 'Show system fonts': 'editing', 'Old shapes': 'editing', 'Default layer duration': 'editing', 'Default shape colour': 'editing',
+    'Record sensitivity': 'editing', 'Record speed': 'editing', 'Add layer shortcuts': 'editing',
     'Songs': 'imports', 'Photos & videos': 'imports', 'Playback quality': 'playback',
     'Import a project file': 'files', 'Remove the blur at the top of the screen': 'files', 'Back up every project': 'files', 'Restore from a backup': 'files',
     'Keyboard shortcuts': 'keys',
@@ -914,6 +928,7 @@ window.FM = window.FM || {};
   delete IX_BY_LABEL['New look (preview)'];
   function ixValue(k) {
     if (k === 'friends') return state.collabLabs ? 'On' : 'Off';
+    if (k === 'connect') return FM.aiConnect.isOn() ? 'On' : 'Off';
     if (k === 'look') return state.newLook === 'light' ? 'Light' : 'Dark';
     if (k === 'recording') return (state.demoMode || state.showTouches) ? 'On' : 'Off';
     if (k === 'editing') return state.layerDuration + 's';
@@ -945,7 +960,7 @@ window.FM = window.FM || {};
     const hid = el('div', 'set-ixhid'); hid.hidden = true;
     Array.prototype.slice.call(body.children).forEach(g => {
       if (g === foot) return;
-      const whole = g.id === 'set-friends' ? 'friends' : g.id === 'set-reports' ? 'reports' : g.querySelector('#set-aikey') ? 'ai' : '';
+      const whole = g.id === 'set-friends' ? 'friends' : g.id === 'set-connect' ? 'connect' : g.id === 'set-reports' ? 'reports' : g.querySelector('#set-aikey') ? 'ai' : '';
       if (whole) { pageOf(whole).appendChild(g); return; }
       let card = null, curK = '';
       Array.prototype.slice.call(g.children).forEach(r => {
@@ -1034,6 +1049,41 @@ window.FM = window.FM || {};
     if (scrim) scrim.classList.add('set-ix-scrim');
     go(wide ? ((homeUp() || !pages.project) ? (pages.friends ? 'friends' : '') : 'project') : '');
   }
+  function connectGroup() {
+    const A = FM.aiConnect, sw = switchRow('Connect AI', '', A.isOn, () => (A.isOn() ? A.off() : A.on()));
+    const said = el('div', 'set-hint set-ix-keep'); said.setAttribute('role', 'status'); sw.querySelector('.set-rowtext').appendChild(said);
+    const link = el('div', 'set-row set-ai-link'), url = el('div', 'set-ai-url'), copy = el('button', 'set-action', 'Copy'), fresh = el('button', 'set-action', 'New link'); copy.type = fresh.type = 'button'; link.append(url, copy, fresh);
+    const ask = el('div', 'set-row set-ai-ask'), who = el('div', 'set-rowtext'), yes = el('button', 'set-action set-ai-yes', 'Allow'), not = el('button', 'set-action', 'Not now'); yes.type = not.type = 'button'; ask.append(who, yes, not); ask.setAttribute('role', 'status');
+    yes.addEventListener('click', () => A.say(true, yes)); not.addEventListener('click', () => A.say(false, not));
+    fresh.addEventListener('click', async () => { const was = A.link(); if (await FM.ask({ title: 'Make a new link?', message: 'Your AI needs the new one.', ok: 'New link', cancel: 'Keep it' }) && A.isOn() && A.link() === was) A.newLink(); });
+    const names = el('div', 'set-row set-ai-names');
+    Object.keys(A.PAGES).forEach(n => { const a = el('a', 'set-action', n); a.href = A.PAGES[n]; a.target = '_blank'; a.rel = 'noopener noreferrer'; names.appendChild(a); });
+    let t = 0;
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(url.textContent); clearTimeout(t); copy.textContent = 'Copied ✓'; t = setTimeout(() => { copy.textContent = 'Copy'; }, 1800); }
+      catch (e) { try { const r = document.createRange(), s = window.getSelection(); r.selectNodeContents(url); s.removeAllRanges(); s.addRange(r); } catch (e2) {} }
+    });
+    const g = group(sw, ask, link, names); g.id = 'set-connect'; g.insertBefore(el('div', 'set-grouptitle', 'Connect AI'), g.firstChild);
+    const paint = () => {
+      const on = A.isOn(), at = A.link(), st = A.state(), from = A.asks();
+      sw._fmSync(); said.textContent = st === 'elsewhere' ? 'Connected in another window' : !on || st === 'ready' ? '' : st === 'lost' ? 'No connection' : 'Connecting…'; said.hidden = !said.textContent;
+      url.textContent = at; link.hidden = names.hidden = !at; ask.hidden = !from; who.textContent = from ? from + ' wants to edit' : '';
+      const v = panel && panel.querySelector('.set-ixrow[data-ix="connect"] > .set-ixval'); if (v) v.textContent = ixValue('connect');
+    };
+    const hear = () => { if (g.isConnected) paint(); else window.removeEventListener('fm-ai-link', hear); };
+    window.addEventListener('fm-ai-link', hear); paint();
+    return g;
+  }
+  function aiChoices() {
+    const A = FM.aiAgent, box = el('div', 'set-key-picks'); if (!A) return box;
+    [['Model', A.MODELS.map(m => [m.name, m.id]), A.model, A.setModel], ['Most for one message', A.CAPS.map(c => [A.money(c), c]), A.cap, A.setCap]].forEach(r => {
+      const line = el('div', 'set-key-pick'), seg = el('div', 'set-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', r[0]);
+      const sync = () => [...seg.children].forEach((b, i) => { const on = r[1][i][1] === r[2](); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+      r[1].forEach(o => { const b = el('button', 'set-segbtn', o[0]); b.type = 'button'; b.addEventListener('click', () => { r[3](o[1]); sync(); }); seg.appendChild(b); });
+      sync(); line.append(el('div', 'set-label', r[0]), seg); box.appendChild(line);
+    });
+    return box;
+  }
   function keySection(opts) {
     const o = opts || {};
     const box = el('div', 'set-row set-key');
@@ -1068,6 +1118,7 @@ window.FM = window.FM || {};
       const li = el('li'); li.append(ixSvg(f[0], 'set-key-fic'), el('span', null, f[1])); facts4.appendChild(li);
     });
     box.append(stat, field, has, line, facts, facts4);
+    box.insertBefore(aiChoices(), facts);
     let replacing = false;
     const paint = () => {
       const on = !!(FM.aiKey && FM.aiKey.has());

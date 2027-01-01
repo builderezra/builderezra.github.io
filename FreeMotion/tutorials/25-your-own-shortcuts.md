@@ -2,7 +2,7 @@
 
 You'll be able to put the four things you add most right on the timeline, one tap away.
 
-1. The shortcuts are the four coloured icons on the row with the red **+**. If you see a single timeline row with an edit panel under it, tap the back arrow at the top left **once**, so that all your layers are in the list.
+1. This needs **Dark** or **Light** under **New look** in Settings. The shortcuts are the four coloured icons on the row with the red **+**. If you see a single timeline row with an edit panel under it, tap the back arrow at the top left **once**, so that all your layers are in the list. <!-- look instead: 1. The shortcuts are the four coloured icons on the row with the red **+**. If you see a single timeline row with an edit panel under it, tap the back arrow at the top left **once**, so that all your layers are in the list. -->
 2. Press and hold that row. A sheet comes up with the same four icons at its top, each in its place. If you hold one of the four, that's the place you change first.
 3. Tap the place you want to change. It gets a ring.
 4. Tap an icon below. It goes into that place at once and takes on the place's colour. If it already stood in another place, the two swap.

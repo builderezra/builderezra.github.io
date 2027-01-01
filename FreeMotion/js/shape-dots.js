@@ -66,6 +66,7 @@
     if (!l || l.type !== 'shape' || l.locked || FM.playing || !FM.newShapes || !FM.newShapes() || !FM.fullEditor || !FM.fullEditor()) return null;
     if ((FM.scene.selectedIds || []).length > 1 || !box || box.style.display === 'none' || busy()) return null;
     if (FM.collab && FM.collab.readOnly && FM.collab.readOnly()) return null;
+    if (l.turns && FM.shapeTurn && FM.shapeTurn.at(l)) return null;
     return dotsOf(l).length ? l : null;
   }
   function update(ds) {

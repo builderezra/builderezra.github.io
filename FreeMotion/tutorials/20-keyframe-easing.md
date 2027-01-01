@@ -7,7 +7,7 @@ You'll be able to change how a move feels, from steady to eased or bouncy.
 3. Tap the button with a curve on it, next to the round red **Record** button. A graph opens.
 4. A new move is **Linear**: the same speed all the way. Under the graph are two rows. The top row is the kind of curve (**Bezier**, **Bounce**, **Steps**). The row below it has six small curve pictures. From the left they are Linear, Ease In, Ease Out, Ease In-Out, Overshoot and Anticipate. Tap one. <!-- look instead: 4. A new move is **Linear**: the same speed all the way. Above the graph are the three kinds of curve: **Bezier**, **Bounce** and **Steps**. By the graph are six curves, each with its name: Linear, Ease In, Ease Out, Ease In-Out, Overshoot and Anticipate. Tap one. -->
 5. Drag either round handle on the graph to draw your own curve. For a move that runs past its end and comes back, tap **Overshoot** and drag the right handle above the top line.
-6. For bouncy motion, tap **Bounce**. Its curves are Bounce, Wave, Spring and Jitter.
+6. For bouncy motion, tap **Bounce**. Its curves are Bounce, Wave, Spring and Jitter, from left to right. <!-- look instead: 6. For bouncy motion, tap **Bounce**. Its curves are Bounce, Wave, Spring and Jitter. -->
 7. Slide the timeline back before the move and quick-tap the time counter to watch it.
 8. To close the graph, tap **‹ Position / Scale** at the top of the panel. (Not the app's own back arrow: on a phone that deselects the clip, and on a computer it goes Home.)
 

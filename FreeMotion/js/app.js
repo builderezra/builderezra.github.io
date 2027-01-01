@@ -32,7 +32,7 @@ window.FM = window.FM || {};
     const gw = Math.max(1, Math.round(P.width * gps)), gh = Math.max(1, Math.round(P.height * gps));
     if (ghostC.width !== gw || ghostC.height !== gh) { ghostC.width = gw; ghostC.height = gh; }
     const gctx = ghostC.getContext('2d');
-    const mini = { project: Object.assign({}, P, { background: null }), layers: chain.map(pl => Object.assign({}, pl, { visible: false })).concat([sel]) };
+    const mini = { of: FM.scene, project: Object.assign({}, P, { background: null }), layers: chain.map(pl => Object.assign({}, pl, { visible: false })).concat([sel]) };
     FM._mfGhost = 1;
     try {
     [-0.2, 0.2].forEach(dt => {
@@ -547,8 +547,9 @@ window.FM = window.FM || {};
     let end = 0;
     FM.scene.layers.forEach(l => { if (l.type === 'camera') return; const e = (l.start || 0) + (l.duration || 0); if (e > end) end = e; });
     end = FM.fullEditor() && FM.frames.on(end) ? FM.frames.near(end) : Math.max(0, Math.round(end * 1000) / 1000);
+    const own = FM.film ? FM.film.follow(FM.scene.project.duration, end) : false;
     if (FM.scene.project.duration !== end) FM.scene.project.duration = end;
-    FM.scene.layers.forEach(l => { if (l.type === 'camera' && (l.start || 0) === 0 && l.duration !== end) l.duration = end; });
+    if (!own) FM.scene.layers.forEach(l => { if (l.type === 'camera' && (l.start || 0) === 0 && l.duration !== end) l.duration = end; });
     if (FM.time > end) {
       FM.time = end;
       if (!FM.playing) {
@@ -668,6 +669,7 @@ window.FM = window.FM || {};
   };
   FM.stepPressed = function (dir) {
     if (FM.cropTool && FM.cropTool.isActive()) return FM.cropTool.step(dir);
+    if (FM.touchupTool && FM.touchupTool.isOpen()) return FM.touchupTool.step(dir);
     if (FM.history) { if (dir < 0) FM.history.undo(); else FM.history.redo(); }
   };
   FM.fitLayer = function (layer, mode) {
@@ -990,6 +992,7 @@ window.FM = window.FM || {};
   }
   FM._primeAfterMs = PRIME_AFTER_MS;
   FM.seekVideosToTime = function (opts) {
+    if (FM._exporting) return;
     const exact = !!(opts && opts.exact), at = FM.playing ? FM.time : restingFrame(FM.time);
     FM.scene.layers.forEach(layer => {
       if (layer.type !== 'video') return;
@@ -2607,6 +2610,7 @@ window.FM = window.FM || {};
   };
   FM.addCameraLayer = function () {
     const P = FM.scene.project;
+    if (FM.film && FM.fullEditor() && FM.film.all().length) { FM.film.another(); refreshAll(); if (FM.history) FM.history.commit(); if (FM.setSideBar && FM._fullLook && FM._fullLook() && matchMedia('(max-width: 700px)').matches) FM.setSideBar(document.getElementById('view-bar'), document.getElementById('btn-amfit'), false); return; }
     if (FM.scene.layers.some(l => l.type === 'camera')) { if (FM.toast) FM.toast('Scene already has a camera'); return; }
     const layer = FM.makeLayer('camera', { name: 'Camera', x: P.width / 2, y: P.height / 2, duration: P.duration || 5 });
     FM.insertLayer(layer);
@@ -2846,13 +2850,14 @@ window.FM = window.FM || {};
   };
   function frameAt(pid, t, kid) {
     if (!FM._layerCTM) return null;
-    return FM._layerCTM({ id: '__frame_probe', parent: pid || null, parentFx: kid.parentFx, _calm: true, transform: { x: 0, y: 0, rotation: 0, scale: 1 } }, t, FM.scene);
+    return FM._layerCTM({ id: '__frame_probe', lateAs: kid.id, parent: pid || null, parentFx: kid.parentFx, _calm: true, transform: { x: 0, y: 0, rotation: 0, scale: 1 } }, t, FM.scene);
   }
   function chainTurn(pid, t, kid) {
     let deg = 0; const seen = new Set(), turns = [];
     while (pid && !seen.has(pid)) {
       seen.add(pid);
-      const pl = FM.clipAt(FM.scene, pid, t); if (!pl) break;
+      let pl = FM.clipAt(FM.scene, pid, t); if (!pl) break;
+      if (pl.type === 'null' && FM.lead && (pl.late || pl.held)) { const d = FM.lead.late(pl, kid, FM.scene); if (d) { t -= d; if (pl.splitOf) pl = FM.clipAt(FM.scene, pid, t) || pl; } pl = FM.lead.seen(pl); }
       const v = FM.evalProp((pl.transform || {}).rotation, t);
       const r = ((FM.behaviorValue ? FM.behaviorValue(pl, 'rotation', v, t) : v) || 0) + (kid.parentFx === false || !FM.linkTurn ? 0 : FM.linkTurn(pl, t));
       deg += r; kid = pl;
@@ -3352,6 +3357,7 @@ window.FM = window.FM || {};
       FM.eachFxRef(fx, (k, v) => { if (idMap[v]) fx.params[k] = idMap[v]; });
     });
     if (layer.karaokeOf && idMap[layer.karaokeOf]) layer.karaokeOf = idMap[layer.karaokeOf];
+    if (FM.film) FM.film.renamed(layer, id => idMap[id] || id);
   };
   FM.relinkSplitCopies = function (pairs) {
     const by = new Map();
@@ -3367,7 +3373,7 @@ window.FM = window.FM || {};
     FM._lastDupMap = null;
     const src = FM.layerById(FM.scene, id);
     if (!src) return;
-    if (src.type === 'camera') { if (FM.toast) FM.toast('Scene already has a camera'); return; }
+    if (src.type === 'camera' && !(FM.film && FM.fullEditor() && FM.selectionIds().length < 2)) { if (FM.toast) FM.toast('Scene already has a camera'); return; }
     const copy = FM.cloneLayer(src, !!inPlace);
     await reloadMediaTo(id, copy.id);
     let inserts = [copy];
@@ -3395,6 +3401,7 @@ window.FM = window.FM || {};
           FM.eachFxRef(fx, (k, v) => { if (idMap[v]) fx.params[k] = idMap[v]; });
         });
         if (l.karaokeOf && idMap[l.karaokeOf]) l.karaokeOf = idMap[l.karaokeOf];
+        if (FM.film) FM.film.renamed(l, id => idMap[id] || id);
       });
     }
     if (FM.layerById(FM.scene, id) !== src) {
@@ -3534,6 +3541,7 @@ window.FM = window.FM || {};
         if (idMap[copy.karaokeOf]) copy.karaokeOf = idMap[copy.karaokeOf];
         else if (!FM.layerById(FM.scene, copy.karaokeOf)) copy.karaokeOf = null;
       }
+      if (FM.film) FM.film.renamed(copy, id => idMap[id] || (FM.layerById(FM.scene, id) ? id : ''));
       if ((entry.file || entry.stored) && entry.kind && entry.kind !== 'text') {
         let nrec = null;
         FM._importing = (FM._importing || 0) + 1;
@@ -3553,7 +3561,7 @@ window.FM = window.FM || {};
         copies.forEach(c => { if (!FM.layerById(FM.scene, c.copy.id) && FM.media.get(c.copy.id)) FM.media.remove(c.copy.id); });
         return;
       }
-      if (copy.type === 'camera' && FM.scene.layers.some(l => l.type === 'camera')) {
+      if (copy.type === 'camera' && !(FM.film && FM.fullEditor() && copies.length === 1) && FM.scene.layers.some(l => l.type === 'camera')) {
         if (FM.toast) FM.toast('Scene already has a camera');
         continue;
       }
@@ -3847,6 +3855,7 @@ window.FM = window.FM || {};
   FM.canSplit = l => !!l && ['video', 'image', 'text', 'shape'].indexOf(l.type) >= 0;
   FM.NO_SPLIT = 'Only video/image/text/shape clips can be split';
   FM.splitLayer = FM.jobWrapped('splitLayer', async function (id, stay) {
+    const opts = arguments[2];
     if (FM.perform && FM.perform.isActive()) FM.perform.stop({ noReplay: true });
     const layer = FM.layerById(FM.scene, id);
     if (!layer) return;
@@ -3985,7 +3994,7 @@ window.FM = window.FM || {};
     if (!stay) { FM.scene.selectedId = B.id; FM.scene.selectedIds = [B.id]; }
     FM.refreshAll();
     FM.seekVideosToTime();
-    if (FM.storage && FM.storage.save) FM.storage.save();
+    if (FM.storage && FM.storage.save && !(opts && opts.noSave)) FM.storage.save();
     if (FM.history) FM.history.commit();
   });
   FM.moveLayerToPlayhead = function (id) {
@@ -4114,13 +4123,13 @@ window.FM = window.FM || {};
     if (!name || !name.trim() || !FM.overPreset(FM.layerPresets, name.trim())) return;
     if (FM.layerPresets.save(name.trim(), layer) && FM.toast) FM.toast('Preset saved');
   };
-  FM.saveElementPrompt = async function () {
+  FM.saveElementPrompt = async function (whole) {
     if (exportTurnedOff()) return sayExportTurnedOff();
-    const ids = FM.selectionIds(), chosen = FM.scene.layers.filter(l => ids.includes(l.id));
+    const ids = whole === true ? FM.scene.layers.map(l => l.id) : FM.selectionIds(), chosen = FM.scene.layers.filter(l => ids.includes(l.id));
     if (!chosen.length) { if (FM.toast) FM.toast('Select the layers to save first'); return; }
     const want = new Set(ids); chosen.forEach(l => { if (l.type === 'group') FM.groupDescendants(l.id).forEach(m => want.add(m.id)); });
     const layers = FM.scene.layers.filter(l => want.has(l.id));
-    const name = prompt('Element name:', chosen.length === 1 ? chosen[0].name : chosen.length + ' layers');
+    const name = prompt('Element name:', whole === true && chosen.length > 1 && (FM.scene.project.name || '').trim() || (chosen.length === 1 ? chosen[0].name : chosen.length + ' layers'));
     if (!name || !name.trim()) return;
     const ok = await FM.elements.save(name.trim(), layers);
     if (FM.toast) FM.toast(ok ? 'Element saved' : 'Could not save element');
@@ -5597,7 +5606,7 @@ window.FM = window.FM || {};
     }
     const vbCam = document.getElementById('vb-camera');
     if (vbCam) {
-      const cam = () => FM.scene.layers.filter(l => l.type === 'camera')[0] || null;
+      const cam = () => FM.film ? FM.film.filming() : FM.scene.layers.filter(l => l.type === 'camera')[0] || null;
       const syncCam = () => {
         const c = cam();
         vbCam.classList.toggle('on', !!c && c.visible !== false);
@@ -5633,6 +5642,7 @@ window.FM = window.FM || {};
         if (!c) { if (FM.addCameraLayer) FM.addCameraLayer(); }
         else {
           c.visible = c.visible === false;
+          if (FM.film) FM.film.all().forEach(l => { l.visible = c.visible; });
           if (FM.toast) FM.toast(c.visible === false ? 'Camera hidden' : 'Camera shown', 1100);
           if (FM.timeline) FM.timeline.rebuild();
           if (FM.requestRender) FM.requestRender();
@@ -6967,7 +6977,7 @@ window.FM = window.FM || {};
             if (dy) FM.setTransform(layer, 'y', Math.round(FM.evalProp(tr.y, FM.time) + dy), FM.time);
           });
           FM.requestRender(); if (FM.inspector) FM.inspector.refresh(); if (FM.canvasEdit) FM.canvasEdit.update();
-          _nudged = true;
+          _nudged = true; if (FM.stepWaits) FM.stepWaits.add(nudgeDone);
         } else if (e.code === 'ArrowRight') { e.preventDefault(); FM.pause(); FM.setTime(FM.time + 1 / (FM.scene.project.fps || 30)); }
         else if (e.code === 'ArrowLeft') { e.preventDefault(); FM.pause(); FM.setTime(FM.time - 1 / (FM.scene.project.fps || 30)); }
         else FM.lockedNo(FM.selectedLayer(FM.scene));
@@ -7041,9 +7051,12 @@ window.FM = window.FM || {};
       else if ((e.code === 'Backspace' || e.code === 'Delete') && FM.deletePressed()) e.preventDefault();
       else if (e.code === 'Backspace' || e.code === 'Delete') { e.preventDefault(); if (!FM.deleteRefused()) FM.deleteSelected(); }
     });
-    window.addEventListener('keyup', e => {
+    const nudgeUp = e => {
       if (_nudged && e.code.indexOf('Arrow') === 0) { _nudged = false; if (FM.spine && FM.spine.followHand && FM.selectionIds) FM.selectionIds().forEach(id => FM.spine.followHand(FM.layerById(FM.scene, id))); if (FM.history) FM.history.commit(); }
-    });
+    };
+    const nudgeDone = () => { if (FM.stepWaits) FM.stepWaits.delete(nudgeDone); nudgeUp({ code: 'Arrow' }); };
+    window.addEventListener('keyup', e => { if (_nudged && e.code.indexOf('Arrow') === 0) nudgeDone(); });
+    window.addEventListener('blur', nudgeDone);
     FM.toolOwnsCanvas = function () {
       const on = (o, m) => !!(o && typeof o[m] === 'function' && o[m]());
       return on(FM.eyedropper, 'isActive') || on(FM.cropTool, 'isActive') ||
@@ -7078,6 +7091,8 @@ window.FM = window.FM || {};
         ' #fx-browser, #afx-browser, #el-browser,' +
         ' .np-fn4p,' +
         ' #card-resizer,' +
+        ' #ai-strip,' +
+        ' #draw-overlay,' +
         ' #topbar, #topbar-m, .sb-handle, button, input, select, textarea, label, a, option, [contenteditable],' +
         ' #ed-overlay, #ed-bar, #crop-overlay, #crop-bar, #touchup-overlay, #touchup-bar, #fd-overlay,' +
         ' .media-info,' +

@@ -572,6 +572,7 @@ window.FM = window.FM || {};
   FM.animatedProps = function (layer) {
     const out = [];
     Object.keys(layer.transform).forEach(k => { if (isAnimated(layer.transform[k])) out.push(layer.transform[k]); });
+    if (layer.type === 'camera') { ['camHand', 'camDepth', 'camLook'].forEach(k => { if (isAnimated(layer[k])) out.push(layer[k]); }); if (layer.focus && isAnimated(layer.focus.on)) out.push(layer.focus.on); }
     if (isAnimated(layer.volume)) out.push(layer.volume);
     if (isAnimated(layer.speed)) out.push(layer.speed);
     if (isAnimated(layer.fill)) out.push(layer.fill);
@@ -582,6 +583,7 @@ window.FM = window.FM || {};
     if (layer.crop) ['x', 'y', 'w', 'h'].forEach(k => { if (isAnimated(layer.crop[k])) out.push(layer.crop[k]); });
     if (layer.shadow) ['blur', 'dx', 'dy', 'alpha', 'color'].forEach(k => { if (isAnimated(layer.shadow[k])) out.push(layer.shadow[k]); });
     if (layer.shp) Object.keys(layer.shp).forEach(k => { if (isAnimated(layer.shp[k])) out.push(layer.shp[k]); });
+    if (layer.type === 'shape') [layer.soft, layer.turns && layer.turns.at].forEach(p => { if (isAnimated(p)) out.push(p); });
     if (layer.trimPath) ['start', 'end', 'offset'].forEach(k => { if (isAnimated(layer.trimPath[k])) out.push(layer.trimPath[k]); });
   if (layer.type === 'shape' && layer.shape === 'path' && !layer.closed) {
     ['trimStart', 'trimEnd'].forEach(k => { if (isAnimated(layer[k])) out.push(layer[k]); });
@@ -595,9 +597,9 @@ window.FM = window.FM || {};
     return out;
   };
   const RUNS_ON = new Set(['speed', 'spin', 'rate', 'hz', 'drift', 'driftx', 'drifty', 'driftX', 'driftY', 'evolve', 'evolution', 'boil', 'roll', 'rollspeed', 'trackspeed', 'scroll', 'scrollx', 'scrolly', 'flow', 'flowx', 'flowy',
-    'expand', 'cycle', 'pulse', 'wind', 'rainbow', 'flicker', 'twinklespeed', 'bokeh angle']);
+    'expand', 'cycle', 'pulse', 'wind', 'rainbow', 'flicker', 'twinklespeed', 'bokeh angle', 'drift x', 'drift y', 'spinx', 'spiny', 'spinz', 'reroll', 'textprogress blink']);
   FM.runningProps = function (layer) {
-    const out = new Set(), take = fx => { const p = fx && fx.params; if (p) Object.keys(p).forEach(k => { if (isAnimated(p[k]) && (RUNS_ON.has(k) || RUNS_ON.has(fx.type + ' ' + k))) out.add(p[k]); }); };
+    const out = new Set(), take = fx => { const p = fx && !(fx.smw && fx.type === 'drift') && fx.params; if (p) Object.keys(p).forEach(k => { if (isAnimated(p[k]) && (RUNS_ON.has(k) || RUNS_ON.has(fx.type + ' ' + k))) out.add(p[k]); }); };
     FM.eachFx({ effects: Array.isArray(layer.effects) ? layer.effects : [] }, take); (layer.audioFx || []).forEach(take);
     return out;
   };
@@ -666,6 +668,7 @@ window.FM = window.FM || {};
     const base = {
       id: uid('layer'),
       type: type,
+      ...(type === 'null' ? { fades: 1 } : null),
       name: props.name || (type === 'null' ? 'Controller' : type[0].toUpperCase() + type.slice(1)),
       visible: true,
       locked: false,
@@ -708,6 +711,7 @@ window.FM = window.FM || {};
       base.wrapWidth = props.wrapWidth || 0;
       base.stroke = { enabled: false, width: 6, color: '#000000' };
       base.textAnim = { preset: 'none', unit: 'char', durIn: 0.6, durOut: 0, stagger: 0.04 };
+      if (FM.fullEditor && FM.fullEditor()) base.curveLines = true;
     }
     if (type === 'shape') {
       base.shape = props.shape || 'rect';
@@ -1018,8 +1022,38 @@ window.FM = window.FM || {};
     layer.captions.forEach(function (c, i) { if (c && lt >= c.start && lt < c.end) live.push({ c: c, i: i }); });
     if (!live.length) return null;
     live.sort(function (a2, b2) { return (a2.c.start - b2.c.start) || (a2.i - b2.i); });
-    const parts = live.map(function (o) { return o.c.text || ''; }).filter(function (s2) { return s2 !== ''; });
+    const parts = live.map(function (o) { return FM.capPart(layer, o.c, lt).text || ''; }).filter(function (s2) { return s2 !== ''; });
     return parts.length ? parts.join('\n') : null;
+  };
+  const _capParts = new WeakMap();
+  FM.capParts = function (layer, cue) {
+    const n = Math.round(+layer.capWords || 0);
+    if (!(n > 0) || !cue || !FM.captionWordTimes) return [cue];
+    const key = [n, cue.start, cue.end, layer.duration, cue.animFrom, cue.animTo, cue.words, cue.text].join('\u001f'), had = _capParts.get(cue);
+    if (had && had.key === key) return had.parts;
+    const words = String(cue.text == null ? '' : cue.text).match(/\S+/g) || [];
+    let parts = [cue];
+    if (words.length > n) {
+      const T = FM.captionWordTimes(cue, words, layer.duration);
+      parts = [];
+      for (let i = 0; i < words.length; i += n) {
+        const last = i + n >= words.length, p = { start: i ? T[i].s : cue.start, end: last ? cue.end : T[i + n].s, text: words.slice(i, i + n).join(' ') };
+        if (!i && cue.animFrom != null) p.animFrom = cue.animFrom;
+        if (last && cue.animTo != null) p.animTo = cue.animTo;
+        const from = i ? p.start : (FM.captionWordStarts && T.length ? T[0].s - FM.captionWordStarts(cue, words, layer.duration)[0] : cue.start);
+        p.words = T.slice(i, i + n).map(function (w) { return Math.max(0, w.s - from); });
+        parts.push(p);
+      }
+    }
+    _capParts.set(cue, { key: key, parts: parts });
+    return parts;
+  };
+  FM.capPart = function (layer, cue, lt) {
+    if (!layer.capWords || cue === FM._typingCue) return cue;
+    const parts = FM.capParts(layer, cue);
+    let k = parts.length - 1;
+    while (k > 0 && lt < parts[k].start) k--;
+    return parts[k];
   };
   FM.rescaleProjectContents = function (layers, fromW, fromH, toW, toH) {
     fromW = +fromW; fromH = +fromH; toW = +toW; toH = +toH;

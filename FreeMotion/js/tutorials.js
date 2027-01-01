@@ -185,7 +185,7 @@ window.FM = window.FM || {};
       let shown = 0;
       MODES.forEach(([mode, name]) => {
         const items = all.filter(e => (e.mode || 'full') === mode);
-        const hits = items.filter(e => !q || (e.title + ' ' + (e.group || '') + ' ' + name).toLowerCase().indexOf(q) >= 0);
+        const hits = items.filter(e => !q || (e.title + ' ' + (e.group || '') + ' ' + name + ' ' + (e.words || '')).toLowerCase().indexOf(q) >= 0);
         if (!hits.length) return;
         if (both) el('div', 'hm-section tut-section', grid, name);
         hits.forEach(e => { grid.appendChild(card(e, items.indexOf(e), items, !q && shown === 0 && items.indexOf(e) === 0)); });
@@ -293,7 +293,7 @@ window.FM = window.FM || {};
     if (q) {
       let shown = 0;
       have.forEach(([mode, name]) => {
-        const its = of(mode), hits = its.filter(e => (e.title + ' ' + (e.group || '') + ' ' + name).toLowerCase().indexOf(q) >= 0);
+        const its = of(mode), hits = its.filter(e => (e.title + ' ' + (e.group || '') + ' ' + name + ' ' + (e.words || '')).toLowerCase().indexOf(q) >= 0);
         if (!hits.length) return;
         if (have.length > 1) el('div', 'tut-sub', box, name);
         const rows = el('div', 'tut-rows', box);

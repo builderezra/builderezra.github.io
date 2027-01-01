@@ -266,7 +266,7 @@ window.FM = window.FM || {};
       return end('none', o.key === 'any' ? 'No other clip with sound plays under this one. Nothing was changed'
         : 'That clip is not under this one any more. Choose another in Duck under');
     }
-    busy.add(target.id);
+    const id = target.id; busy.add(id);
     const started = FM.startedIn ? FM.startedIn() : null;
     const moved = () => (FM.stillIn && !FM.stillIn(started));
     try {
@@ -282,7 +282,8 @@ window.FM = window.FM || {};
         if (live) speechSpans(live, r.segments).forEach(x => spans.push(x));
       }
       if (FM.hideToast) FM.hideToast();
-      if (!FM.layerById(FM.scene, target.id)) return end('failed', 'Not changed. The clip was deleted while the speech was being found');
+      target = FM.layerById(FM.scene, id);
+      if (!target) return end('failed', 'Not changed. The clip was deleted while the speech was being found');
       const who = nameList(sources);
       if (!read) return end('failed', 'Could not read the sound of ' + who + '. Nothing was changed');
       let plan = planFor(target, spans, o);
@@ -296,7 +297,8 @@ window.FM = window.FM || {};
       const ok = FM.ask ? await FM.ask({ title: updating ? 'Update the ducking?' : 'Lower this clip under the speech?', message: message,
         ok: updating ? 'Update' : 'Lower it', cancel: 'Cancel' }) : true;
       if (!ok) return end('cancelled', null);
-      if (moved() || !FM.layerById(FM.scene, target.id)) return end('failed', 'Not changed. The project changed while the question was open');
+      target = FM.layerById(FM.scene, id);
+      if (moved() || !target) return end('failed', 'Not changed. The project changed while the question was open');
       plan = planFor(target, spans, o);
       if (plan.error || !plan.intervals.length) return end('failed', plan.error || 'Not changed. The clip moved away from the speech');
       const layers = plan.members.map(m => m.layer), was = boostOf(layers);
@@ -308,7 +310,7 @@ window.FM = window.FM || {};
       say(clipName + ' is ' + dbWord(o.amount) + ' dB down in ' + placesWord(plan.intervals.length) + '. Undo takes it back', 3500);
       return { status: 'done', message: null, places: plan.intervals.length, keys: plan.wrote, spans: spans };
     } finally {
-      busy.delete(target.id);
+      busy.delete(id);
     }
   }
   function remove(target) {

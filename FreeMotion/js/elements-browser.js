@@ -4,7 +4,7 @@ window.FM = window.FM || {};
 
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
-  let root, grid, searchInput, empty, needle = '';
+  let root, grid, searchInput, empty, back, help, art = null, needle = '';
 
   const find = all => FM.searchRank(all, needle, e => ({ name: e.name })).map(f => f.item);
   function list() { return find((FM.elements && FM.elements.list) ? (FM.elements.list() || []) : []); }
@@ -55,12 +55,25 @@ window.FM = window.FM || {};
       b.type = 'button';
       b.addEventListener('click', () => { close(); if (FM.saveElementPrompt) FM.saveElementPrompt(); });
       wrap.appendChild(b);
+    } else if (inLook() && FM.scene && FM.scene.layers.length && !FM.groupContext) {
+      const all = FM.scene.layers.length, b = el('button', 'elb-empty-go', all === 1 ? 'Save this layer as an element' : 'Save all ' + all + ' layers as an element');
+      b.type = 'button';
+      b.addEventListener('click', () => { close(); if (FM.saveElementPrompt) FM.saveElementPrompt(true); });
+      wrap.appendChild(b);
     }
     return wrap;
+  }
+  const LESSON = { file: '19-elements.md', title: 'Save a reusable element and drop it into any project' }, inLook = () => !!(FM._fullLook && FM._fullLook());
+  function lesson() {
+    draw(); root.classList.add('elb-reads'); back.classList.remove('hidden'); help.classList.add('hidden');
+    const mine = art = el('div', 'cs-helpbody elb-lesson'), text = el('article', 'cs-lesson'); mine.appendChild(text); grid.parentNode.appendChild(mine);
+    if (FM.tutorials && FM.tutorials.load && FM.tutorials.render) FM.tutorials.load(LESSON.file).then(src => { if (mine === art) FM.tutorials.render(src, text); }, () => {});
+    back.focus({ preventScroll: true });
   }
 
   function draw() {
     if (!grid) return;
+    if (art) { art.remove(); art = null; root.classList.remove('elb-reads'); back.classList.add('hidden'); }
     grid.textContent = '';
     const items = list();
     items.forEach((e, i) => grid.appendChild(tile(e, i)));
@@ -72,12 +85,17 @@ window.FM = window.FM || {};
       else empty.appendChild(emptyState());
     }
     if (searchInput) searchInput.classList.toggle('hidden', !all.length);
+    help.classList.toggle('hidden', !!all.length || !inLook());
   }
 
   function build() {
     root = el('div', 'fxb-root hidden'); root.id = 'el-browser';
     const top = el('div', 'fxb-top');
+    back = el('button', 'cs-backbtn elb-back hidden'); back.type = 'button'; back.setAttribute('aria-label', 'Back'); back.addEventListener('click', () => { draw(); help.focus({ preventScroll: true }); });
+    const arrow = FM.drawnIcon ? FM.drawnIcon('back') : null; if (arrow) back.appendChild(arrow); else back.textContent = '\u2039';
+    top.appendChild(back);
     top.appendChild(el('div', 'fxb-title', 'Elements'));
+    help = el('button', 'elb-q hidden', '?'); help.type = 'button'; help.setAttribute('aria-label', LESSON.title); help.addEventListener('click', lesson); top.appendChild(help);
     const close_ = el('button', 'fxb-close', '✕');
     close_.type = 'button'; close_.setAttribute('aria-label', 'Close elements');
     if (FM.drawnX) FM.drawnX(close_, 28);

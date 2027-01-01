@@ -462,6 +462,87 @@ window.FM = window.FM || {};
       pair.querySelectorAll('.shp-box').forEach(b => { const s = b.querySelector('.shp-box-val'); if (s) s.firstChild.nodeValue = String(+(+now[b.dataset.k]() || 0).toFixed(1)); });
       Array.from(ruler.children).forEach(c => { if (c._sync) c._sync(+now[boxOf(_shpSel) ? _shpSel : 'w']() || 0); });
     } };
+    turnRows(layer, body);
+  }
+  let turnAt = null, turnSeen = null, _turnRows = null;
+  const turnSvg = d => PTS_SVG + d + '</svg>';
+  function softRow(layer) {
+    const row = kfScaledRow(layer, 'soft', 'Round corners', 0, 100, 1, 0, '%', 100); _turnRows = Object.assign(_turnRows || {}, { id: layer.id, soft: row }); return row;
+  }
+  function turnRows(layer, body) {
+    const T = FM.shapeTurn; _turnRows = null; if (!T || !FM.fullEditor || !FM.fullEditor()) return;
+    const box = el('div', 'shp-turn'); if (T.softens(layer)) box.appendChild(softRow(layer));
+    if (T.shut(layer)) turnInto(layer, box, T);
+    if (box.firstChild) body.appendChild(box);
+  }
+  function turnInto(layer, box, T) {
+    const S = T.list(layer), n = S.length, open = turnAt && turnAt.id === layer.id && turnAt.i <= n ? turnAt.i : -1, no = () => !!(FM.lockedNo && FM.lockedNo(layer));
+    const head = el('div', 'turn-head'), row = el('div', 'turn-row'), del = el('button', 'turn-del', 'Delete'); del.type = 'button';
+    if (open < 0 || open >= n) { del.disabled = true; del.classList.add('is-off'); }
+    del.addEventListener('click', () => { if (no()) return; turnAt = null; T.drop(layer, open); FM.requestRender(); afterKf(); });
+    head.append(el('span', 'turn-name', 'Turns into'), del); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Turns into');
+    const go = i => {
+      const t = T.whenIs(layer, i), still = n && !FM.isAnimated(layer.turns.at) && layer.turns.at !== i + 1; if (still && no()) return;
+      turnAt = i < 0 || open === i ? null : { id: layer.id, i: i }; turnSeen = null;
+      if (t != null) FM.setTime(t); else if (still) { layer.turns.at = i + 1; FM.requestRender(); commitH(); }
+      FM.inspector.refresh();
+    };
+    const spot = (i, S1, name) => {
+      const b = el('button', 'turn-at' + (i >= 0 && open === i ? ' is-open' : '')); b.type = 'button'; b.dataset.i = i; b.innerHTML = T.picture(S1); b.title = name; b.setAttribute('aria-label', name);
+      if (i >= 0) b.setAttribute('aria-expanded', open === i ? 'true' : 'false'); b.addEventListener('click', () => go(i)); row.appendChild(b);
+    };
+    const arrow = () => { const a = el('span', 'turn-arrow'); a.innerHTML = turnSvg('<path d="M9.5 6.5 15 12l-5.5 5.5"/>'); a.setAttribute('aria-hidden', 'true'); row.appendChild(a); };
+    const mine = T.self(layer); spot(-1, mine, mine.name || 'Its own shape'); S.forEach((x, i) => { arrow(); spot(i, x, x.name || 'Shape ' + (i + 1)); });
+    if (n < T.MOST) {
+      arrow(); const plus = el('button', 'turn-at turn-add' + (open === n ? ' is-open' : '')); plus.type = 'button'; plus.innerHTML = turnSvg('<path d="M12 5.5v13M5.5 12h13"/>'); plus.title = 'Add a shape'; plus.setAttribute('aria-label', 'Add a shape');
+      plus.setAttribute('aria-expanded', open === n ? 'true' : 'false'); plus.addEventListener('click', () => { turnAt = open === n ? null : { id: layer.id, i: n }; turnSeen = null; FM.inspector.refresh(); }); row.appendChild(plus);
+    }
+    box.append(head, row); let grid = null;
+    if (open >= 0) {
+      const pick = x => {
+        if (no() || (open < n && T.same(x, S[open]))) return; let t;
+        if (open < n) { layer.turns.into[open] = x; t = T.whenIs(layer, open); } else { t = T.add(layer, x); if (t == null) return; }
+        if (t != null) FM.setTime(t); FM.requestRender(); afterKf();
+      };
+      grid = el('div', 'turn-shapes'); grid.setAttribute('role', 'radiogroup'); grid.setAttribute('aria-label', 'Shapes');
+      T.offers(layer).forEach(x => {
+        const on = open < n && T.same(x, S[open]), b = el('button', 'turn-shape' + (on ? ' on' : '')); b.type = 'button'; b.innerHTML = T.picture(x); b.title = x.name; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', x.name);
+        b.setAttribute('aria-checked', on ? 'true' : 'false'); b.addEventListener('click', () => pick(x)); grid.appendChild(b);
+      });
+      grid.addEventListener('scroll', () => { turnSeen = [grid.scrollLeft, grid.scrollTop]; }, { passive: true }); box.appendChild(grid);
+    }
+    const R = _turnRows = Object.assign(_turnRows || {}, { id: layer.id, row: row }); if (n) box.appendChild(R.at = kfScaledRow(layer.turns, 'at', 'How far', 0, n * 100, 1, 0, '%', 100));
+    let lit = null; R.light = () => { const at = Math.round(T.at(layer, FM.time)) - 1; if (at === lit || !n) return; lit = at; row.querySelectorAll('.turn-at[data-i]').forEach(b => { const on = +b.dataset.i === at; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }); };
+    R.light();
+    const inSight = (list, e) => { if (!e || !(list.scrollWidth > list.clientWidth + 1 || list.scrollHeight > list.clientHeight + 1)) return; const r = e.getBoundingClientRect(), s = list.getBoundingClientRect(); if (r.right > s.right - 8) list.scrollLeft += r.right - s.right + 70; if (r.left < s.left + 8) list.scrollLeft += r.left - s.left - 12; if (r.bottom > s.bottom) list.scrollTop += r.bottom - s.bottom + 8; };
+    requestAnimationFrame(() => {
+      if (!row.isConnected) return; inSight(row, row.querySelector('.is-open') || row.querySelector('.on'));
+      if (grid && turnSeen) { grid.scrollLeft = turnSeen[0]; grid.scrollTop = turnSeen[1]; } else if (grid) inSight(grid, grid.querySelector('.on'));
+    });
+  }
+  function syncTurn() {
+    const R = _turnRows, any = R && (R.row || R.soft), l = any && any.isConnected ? FM.selectedLayer(FM.scene) : null; if (!l || l.id !== R.id) return;
+    [[R.soft, l.soft], [R.at, l.turns && l.turns.at]].forEach(p => {
+      if (!p[0] || !FM.isAnimated(p[1])) return; const v = FM.evalProp(p[1], FM.time) * 100, b = p[0].querySelector('.fx-scrub-val');
+      if (document.activeElement !== b) b.value = v.toFixed(0) + '%'; Array.from(p[0].children).forEach(c => { if (c._sync) c._sync(v); });
+    });
+    if (R.light) R.light();
+  }
+  const ptsTwo = layer => !!layer && layer.type === 'shape' && layer.shape === 'path' && !!layer.closed && !!FM.shapeTurn && !!FM.fullEditor && FM.fullEditor();
+  const ptsOnShape = layer => ptsTwo(layer) && ptsFor === layer.id && ptsTab === 'shape';
+  function ptsWords(root, layer) {
+    const body = view === 'element' && ptsTwo(layer) ? root.querySelector(':scope > .cat-body') : null; if (!body || !body.querySelector('.pep-panel')) return;
+    const on = ptsOnShape(layer), back = root.querySelector(':scope > .pts-head > .cat-back'), box = el('div', back ? 'pts-tabs' : 'seg');
+    box.setAttribute('role', 'tablist'); box.setAttribute('aria-label', 'Points or shape');
+    [['points', 'Points'], ['shape', 'Shape']].forEach(k => {
+      const lit = (k[0] === 'shape') === on, b = el('button', (back ? '' : 'seg-btn') + (lit ? ' on' : ''), k[1]); b.type = 'button'; b.dataset.tab = k[0]; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', lit ? 'true' : 'false');
+      b.addEventListener('click', () => { if (ptsTab === k[0]) return; ptsTab = k[0]; FM.inspector.refresh(); if (FM.canvasEdit && FM.canvasEdit.update) FM.canvasEdit.update(); FM.requestRender(); const to = document.querySelector('#inspector [data-tab="' + k[0] + '"]'); if (to) to.focus({ preventScroll: true }); });
+      box.appendChild(b);
+    });
+    if (!back) { const r = el('div', 'prop-row'); r.appendChild(box); if (on) { body.replaceChildren(r); turnRows(layer, body); } else body.insertBefore(r, body.firstChild); return; }
+    const head = back.parentNode, title = back.querySelector('.cat-back-t'), count = back.querySelector('.pts-n'), kf = head.querySelector(':scope > .mt-kf');
+    if (title) title.hidden = true; back.setAttribute('aria-label', 'Back'); back.classList.add('pts-back'); head.insertBefore(box, kf); if (count) head.insertBefore(count, kf);
+    if (on) { if (count) count.remove(); if (kf) kf.remove(); body.replaceChildren(); turnRows(layer, body); }
   }
   function fxRecents(ids, labelOf, picOf, addOne) {
     const rec = el('div', 'fx-recents');
@@ -1040,6 +1121,12 @@ window.FM = window.FM || {};
   }
   FM._twiceFx = (l, i) => l.splice(i + 1, 0, FM.spine.hisFx([JSON.parse(JSON.stringify(l[i], FM.jsonReplacer))])[0]);
   FM._sanitizeFxList = sanitizeFxList;
+  const fxCount = list => list.reduce((n, f) => n + (FM.isFxContainer && FM.isFxContainer(f) ? (f.effects || []).length : 1), 0);
+  const lookLeaves = (layer, list) => {
+    const R = FM.fxRegistry, had = (Array.isArray(list) ? list : []).filter(knownFx), all = fxCount(had);
+    const got = layer.type === 'null' ? fxCount(had.map(f => R.fitToLayer(f, layer)).filter(Boolean)) : R.takesEffects(layer) ? all : 0;
+    return got === all ? '' : got ? ' without some of its effects' : ' without its effects';
+  };
   const knownFx = fx => !!fx && typeof fx === 'object' && typeof fx.type === 'string' && !!FM.fxRegistry.get((FM.fxRegistry.migrate ? FM.fxRegistry.migrate(fx) : fx).type);
 
   FM.fxClipboard = {
@@ -1169,8 +1256,10 @@ window.FM = window.FM || {};
     },
     applyTo(d, layer) {
       if (!d || !layer) return;
-      if (FM.fxRegistry.takesEffects(layer)) {
-        layer.effects = sanitizeFxList(clone(d.effects) || []);
+      let fxs = sanitizeFxList(clone(d.effects) || []); const some = fxs.length;
+      if (layer.type === 'null') fxs = fxs.map(f => FM.fxRegistry.fitToLayer(f, layer)).filter(Boolean);
+      if (FM.fxRegistry.takesEffects(layer) && (fxs.length || !some || layer.type !== 'null')) {
+        layer.effects = fxs;
         if (d.effectsFromStart === true) FM.shiftFxKeyframes(layer.effects, layer.start || 0);
       }
       if (d.fill != null && layer.type === 'shape') layer.fill = d.fill;
@@ -2360,7 +2449,7 @@ window.FM = window.FM || {};
         void row.offsetHeight;
         row.style.transition = 'height .2s ease, opacity .2s ease, margin .2s ease';
         row.style.height = '0px'; row.style.opacity = '0'; row.style.marginTop = '0px'; row.style.marginBottom = '0px';
-        setTimeout(() => { const list = listOf(); const i = list ? whereIs(list, fx) : -1; if (i >= 0) { list.splice(i, 1); after(); } else { FM.inspector.refresh(); } }, 210);
+        FM.stepLater(() => { const list = listOf(); const i = list ? whereIs(list, fx) : -1; if (i >= 0) { list.splice(i, 1); after(); } else { FM.inspector.refresh(); } }, 210)();
       } else {
         wrap.style.transition = 'transform .3s cubic-bezier(.22,1,.36,1)';
         wrap.style.transform = 'translateX(0px)';
@@ -3387,6 +3476,7 @@ window.FM = window.FM || {};
   const CATEGORIES = [
     { key: 'color', label: 'Colouring & Media', icon: 'M12 3a9 9 0 1 0 9 9c0-1.1-.9-2-2-2h-1.5a2 2 0 0 1 0-4H19a2 2 0 0 0 2-2c0-2-4-3-9-3z' },
     { key: 'border', label: 'Outline & Shadows', icon: 'M4 4h12v12H4zM9 20h11V9' },
+    { key: 'followers', label: 'Followers', icon: 'M9.2 3.2h5.6v5.6H9.2zM12 8.8v3.4M5.4 15.4v-3.2h13.2v3.2M2.6 15.4h5.6V21H2.6zM15.8 15.4h5.6V21h-5.6z' },
     { key: 'blend', label: 'Mixing', icon: 'M9 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12M15 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12' },
     { key: 'transform', label: 'Position / Scale', icon: 'M12 2v20M2 12h20M8 5l4-3 4 3M8 19l4 3 4-3M5 8l-3 4 3 4M19 8l3 4-3 4' },
     { key: 'speed', label: 'Speed', icon: 'M4.2 16.8a8 8 0 1 1 15.6 0M12 12l4-2.5' },
@@ -3397,7 +3487,8 @@ window.FM = window.FM || {};
     { key: 'presets', label: 'Presets', icon: 'M6.6 3.2h10.8a1.2 1.2 0 0 1 1.2 1.2v16.4a.6.6 0 0 1-.95.49L12 16.6l-5.65 4.69A.6.6 0 0 1 5.4 20.8V4.4a1.2 1.2 0 0 1 1.2-1.2z' },
     { key: 'effects', label: 'Effects', icon: 'M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3.5 3.5M15.5 15.5L19 19M19 5l-3.5 3.5M8.5 15.5L5 19' },
     { key: 'beat', label: 'Beat', icon: 'M8.4 3h7.2L19 21H5zM12 16.5L18.5 6M6.3 14h11.4' },
-    { key: 'cameraopts', label: 'Lens', icon: 'M3 8.5 8.5 4v3H14a6 6 0 0 1 0 12H9M3 8.5 8.5 13v-3' },
+    { key: 'moves', label: 'Moves', icon: 'M3 7.5A2.5 2.5 0 0 1 5.5 5h7A2.5 2.5 0 0 1 15 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 3 16.5zM15 10.6l6-3.4v9.6l-6-3.4' },
+    { key: 'cameraopts', label: 'Lens', icon: 'M20.5 4.6 4 12l16.5 7.4M12.7 8.1a9.6 9.6 0 0 1 0 7.8' },
   ];
   function filterShortcut() {
     const fb = el('button', 'fx-add-btn insp-filter-shortcut', '✦ Filters →');
@@ -3413,6 +3504,7 @@ window.FM = window.FM || {};
   }
 
   const FONTS = ['Inter, sans-serif', 'Helvetica, Arial, sans-serif', 'Georgia, serif', 'Times New Roman, serif', 'Courier New, monospace', 'Impact, sans-serif', 'Verdana, sans-serif', 'Trebuchet MS, sans-serif', 'Palatino, serif', 'Comic Sans MS, cursive'];
+  FM.TEXT_FONTS = FONTS;
   const FX_CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
   function icoMulti(inner) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
@@ -3491,6 +3583,7 @@ window.FM = window.FM || {};
     captions:  ['#7CC6FF', '#4F9DFF', '#9B8CFF'],
     editgroup: ['#8CE86B', '#3FD8B0', '#4FC3FF'],
     cameraopts:['#6FE3FF', '#4F9DFF', '#7C6BFF'],
+    moves:     ['#6FE3FF', '#4F9DFF', '#7C6BFF'],
     beat:      ['#4FC3FF', '#A96BFF', '#FF4FA3'],
   };
   Object.setPrototypeOf(CAT_HUES, null);
@@ -3695,6 +3788,8 @@ window.FM = window.FM || {};
     if (FM.seekVideosToTime) FM.seekVideosToTime();
     return true;
   }
+
+  FM.retimeTo = retimeTo;
   function isItsFill(l) { return l.type === 'shape' || l.type === 'text'; }
   function noFillToGive(src, target) { return isItsFill(target) && !isItsFill(src) && FM.fillModeOf(src) === 'none'; }
   function asNew(fresh, live) {
@@ -3741,10 +3836,10 @@ window.FM = window.FM || {};
       target.transform = t;
     }
     if (cats.text && target.type === 'text' && src.type === 'text') {
-      ['fontFamily', 'fontSize', 'bold', 'italic', 'align', 'letterSpacing', 'lineHeight', 'textCurve', 'captionBg', 'textAnim'].forEach(take);
+      ['fontFamily', 'fontSize', 'bold', 'italic', 'underline', 'caps', 'align', 'letterSpacing', 'lineHeight', 'textCurve', 'curveLines', 'captionBg', 'box', 'textAnim'].forEach(take);
       if (src.color != null) target.color = clone(src.color);
     }
-    if (cats.shape && target.type === 'shape' && src.type === 'shape') ['shapeW', 'shapeH', 'cornerRadius', 'sides', 'shp'].forEach(take);
+    if (cats.shape && target.type === 'shape' && src.type === 'shape') ['shapeW', 'shapeH', 'cornerRadius', 'sides', 'shp', 'soft', 'turns'].forEach(take);
     if (cats.shape && isOpenStroke(target) && target.stroke && src.stroke) target.stroke.width = clone(src.stroke.width);
     if (cats.speed) {
       if ('speed' in src && !retimed) target.speed = clone(src.speed);
@@ -4159,17 +4254,18 @@ window.FM = window.FM || {};
     return !!m && (!m.width || !m.height);
   }
   function catsFor(layer) {
-    const out = catsForBase(layer);
+    const out = catsForBase(layer).filter(c => c.key !== 'followers' || layer.type === 'null');
     const at = out.findIndex(c => c.key === 'beat'), beat = CATEGORIES.find(c => c.key === 'beat'); if (at >= 0) out.splice(at, 1);
     if (FM.beat && FM.beat.on(layer)) out.push(beat);
     const isText = layer && (layer.type === 'text' || layer.type === 'caption');
     return out
-      .filter(c => c.key !== 'cameraopts' || (layer && layer.type === 'camera'))
+      .filter(c => (c.key !== 'cameraopts' && c.key !== 'moves') || (layer && layer.type === 'camera'))
       .filter(c => c.key !== 'captions' || isText);
   }
   function catsForBase(layer) {
-    if (layer.type === 'camera') return CATEGORIES.filter(c => c.key === 'transform' || c.key === 'cameraopts');
+    if (layer.type === 'camera') return CATEGORIES.filter(c => c.key === 'transform' || c.key === 'cameraopts' || (c.key === 'moves' && FM.film && FM.fullEditor()));
     if (layer.type === 'group') return CATEGORIES.filter(c => ['color', 'border', 'blend', 'transform', 'editgroup', 'presets', 'effects'].indexOf(c.key) >= 0);
+    if (layer.type === 'null' && FM.lead) return CATEGORIES.filter(c => ['followers', 'blend', 'transform', 'presets', 'effects'].indexOf(c.key) >= 0);
     if (layer.type === 'null' || layer.type === 'adjustment') return CATEGORIES.filter(c => ['blend', 'transform', 'presets'].indexOf(c.key) >= 0 || (c.key === 'effects' && FM.fxRegistry.takesEffects(layer)));
     if (layer.type === 'video') {
       const audioOnly = isAudioOnly(layer);
@@ -4196,19 +4292,21 @@ window.FM = window.FM || {};
   function fxModeToggle(layer, current, onPick) {
     const wrap = el('div', 'fxmode');
     const okAudio = audioSideOk(layer), okVisual = visualSideOk(layer);
-    const okFilters = okVisual && !!(FM.filters && FM.filters.all().length);
+    const lead = !!layer && layer.type === 'null', okFilters = okVisual && !lead && !!(FM.filters && FM.filters.all().length);
     [['visual', 'Visual', okVisual], ['filters', 'Filters', okFilters], ['audio', 'Audio', okAudio]].forEach(([key, label, ok]) => {
       const b = el('button', 'fxmode-btn' + (current === key ? ' on' : '') + (ok ? '' : ' off'), label);
       b.title = ok ? (key === 'audio' ? 'Audio effects for this clip’s sound'
                     : key === 'filters' ? 'Ready-made looks: a group of effects that act as one'
-                    : 'Effects for the picture')
+                    : lead ? 'Effects that move what follows' : 'Effects for the picture')
         : (key === 'audio' ? 'This layer has no audio'
+           : lead ? 'A Controller has no picture for a filter to change'
            : key === 'filters' ? 'This is an audio clip. A filter changes the picture'
            : 'This is an audio clip. It has no picture');
       b.addEventListener('click', () => {
         if (!ok) {
           if (FM.toast) FM.toast(key === 'audio'
             ? (layer && layer.type === 'video' ? 'This clip has no audio track. There’s nothing for an audio effect to work on' : 'This layer has no audio')
+            : lead ? 'A Controller has no picture for a filter to change'
             : key === 'filters'
             ? 'This is an audio clip. A filter changes the picture, and there isn’t one'
             : 'This is an audio clip. There’s no picture for a visual effect to change', 1800);
@@ -4226,7 +4324,7 @@ window.FM = window.FM || {};
   function fxTabFor(layer) {
     if (isAudioOnly(layer)) return 'audio';
     if (fxTab === 'audio' && audioSideOk(layer)) return 'audio';
-    if (fxTab === 'filters' && FM.filters && FM.filters.all().length) return 'filters';
+    if (fxTab === 'filters' && FM.filters && FM.filters.all().length && layer.type !== 'null') return 'filters';
     return 'visual';
   }
   function viewAllowed(layer, v) {
@@ -4235,8 +4333,10 @@ window.FM = window.FM || {};
     if (v === 'tts') return layer.type === 'text';
     if (v === 'volume') return layer.type === 'video';
     if (v === 'cameraopts') return layer.type === 'camera';
+    if (v === 'moves') return layer.type === 'camera' && !!FM.film && FM.fullEditor();
     if (v === 'effects') return FM.fxRegistry.takesEffects(layer);
     if (v === 'beat') return !!(FM.beat && FM.beat.on(layer));
+    if (v === 'followers') return layer.type === 'null' && !!FM.lead;
     if (isAudioOnly(layer)) return false;
     if (v === 'element') return ['camera', 'group', 'null', 'adjustment'].indexOf(layer.type) < 0;
     if (v === 'masks') return false;
@@ -4447,6 +4547,7 @@ window.FM = window.FM || {};
         '<span class="cat-label">' + label + '</span>';
       card.title = label;
       card.setAttribute('aria-label', label);
+      if (cat.key === 'followers') { const n = FM.lead.count(layer); card.appendChild(el('span', 'cat-many', n)); card.setAttribute('aria-label', label + ', ' + n); }
       if (!volDisabled) holdToReset(card, layer, cat, label);
       if (cat.key === 'beat') FM.beat.hold(card, layer);
       card.addEventListener('click', (ev) => {
@@ -4632,6 +4733,7 @@ window.FM = window.FM || {};
     const toBar = () => { if (FM.timeline) FM.timeline.rebuild(); };
     const opacityRow = () => rangeRow('Opacity', () => Math.round((layer.fillOpacity != null ? layer.fillOpacity : 1) * 100), v => { layer.fillOpacity = Math.max(0, Math.min(1, v / 100)); const s = body.querySelector('.fill-hex'); if (s) s.textContent = normHex(fillColorGet(layer)).toUpperCase() + '   ' + Math.round(layer.fillOpacity * 100) + '%'; }, 0, 100, 1);
 
+    const boxToo = () => { const b = isText ? textBoxRows(layer) : null; if (b) body.appendChild(b); };
     const mode = layer.fillMode;
     if (mode === 'none') {
       const n = el('div', 'fill-none'); n.innerHTML = FILL_ICO.noneBig + '<span>No fill</span>';
@@ -4670,6 +4772,7 @@ window.FM = window.FM || {};
       cr.appendChild(colorField(() => fillColorGet(layer), v => { fillColorSet(layer, v); readout(); }, { of: [layer, fillColorKey(layer)], show: readout, landed: toBar, after: toBar }));
       body.appendChild(cr);
       body.appendChild(opacityRow());
+      boxToo();
       return;
     }
     if (mode === 'gradient') {
@@ -4703,11 +4806,13 @@ window.FM = window.FM || {};
         pair.append(angRow, opRow);
         body.appendChild(pair);
         if (FM.fillDrag && !layer.locked) { FM.fillDrag.start(layer.id, 'gradient'); body.appendChild(fillPosRow(layer, 'gradient')); }
+        boxToo();
         return;
       }
       if (angRow) body.appendChild(angRow);
       if (FM.fillDrag && !layer.locked) { FM.fillDrag.start(layer.id, 'gradient'); body.appendChild(fillPosRow(layer, 'gradient')); }
       body.appendChild(opacityRow());
+      boxToo();
       return;
     }
     if (mode === 'media') {
@@ -4890,10 +4995,11 @@ window.FM = window.FM || {};
       startEdit();
     });
     val.addEventListener('pointercancel', e => { if (!drag || otherBoxFinger(e)) return; const moved = drag.moved; drag = null; glide.cancelDrag(); try { val.releasePointerCapture(e.pointerId); } catch (_) {} if (moved) { commitH(); FM.inspector.refresh(); } });
+    const typed = fn => (FM.perform && FM.perform.exactly ? FM.perform.exactly(fn) : fn());
     function startEdit() {
       val.contentEditable = 'true'; val.classList.add('editing'); val.textContent = String(round(getVal(), dp)); val.focus(); const was = val.textContent;
       const r = document.createRange(); r.selectNodeContents(val); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
-      const finish = commit => { val.removeEventListener('blur', onBlur); val.removeEventListener('keydown', onKey); val.contentEditable = 'false'; val.classList.remove('editing'); if (commit && val.textContent !== was) { const n = parseFloat(val.textContent); if (!isNaN(n)) { setVal(clamp(n), true); commitH(); } } refresh(); FM.inspector.refresh(); };
+      const finish = commit => { val.removeEventListener('blur', onBlur); val.removeEventListener('keydown', onKey); val.contentEditable = 'false'; val.classList.remove('editing'); if (commit && val.textContent !== was) { const n = parseFloat(val.textContent); if (!isNaN(n)) { typed(() => setVal(clamp(n), true)); commitH(); } } refresh(); FM.inspector.refresh(); };
       const onBlur = () => finish(true);
       const onKey = e => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } };
       val.addEventListener('blur', onBlur); val.addEventListener('keydown', onKey);
@@ -4907,7 +5013,7 @@ window.FM = window.FM || {};
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault(); e.stopPropagation();
         const step = Math.pow(10, -dp) * (e.shiftKey ? 10 : 1);
-        setVal(clamp(getVal() + (e.key === 'ArrowUp' ? step : -step)), true);
+        typed(() => setVal(clamp(getVal() + (e.key === 'ArrowUp' ? step : -step)), true));
         refresh();
         if (opts.onScrub) opts.onScrub();
         commitH();
@@ -4926,6 +5032,7 @@ window.FM = window.FM || {};
       label: t.label, fine: t.fine,
       type: () => { const b = t.box && t.box(), n = b && b.querySelector('.mt-vbox-val'); if (n) n.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }
     });
+    const put = strip._sync; strip._sync = v => put(FM.perform && FM.perform.shares && FM.perform.shares() ? now() : v);
     const host = el('div', 'mt-tape'); host.appendChild(strip);
     host._refresh = () => { const v = now(), V = strip._v2; if (V && V.hit.getAttribute('aria-valuenow') === String(v)) return; strip._sync(v); if (V) V.again(); };
     return host;
@@ -5635,6 +5742,11 @@ window.FM = window.FM || {};
     return out;
   }
   FM.stepWaits = rulerWaits;
+  FM.stepLater = function (fn, ms) {
+    let timer = 0; const now = () => { clearTimeout(timer); rulerWaits.delete(now); fn(); };
+    return () => { clearTimeout(timer); timer = setTimeout(now, ms); rulerWaits.add(now); };
+  };
+  { const rested = FM.stepLater(commitH, 400); document.addEventListener('wheel', e => { if (e.target && e.target.closest && e.target.closest('#inspector .vol-vtp')) rested(); }, { passive: true }); }
   function groupSize(g) {
     let at = null, b = null;
     const now = () => { if (at !== FM.time) { at = FM.time; b = FM.groupBoundsLocal(g, FM.scene, at) || FM.groupRestBoundsLocal(g, FM.scene) || FM.layerSize(g); } return b; };
@@ -5951,6 +6063,144 @@ window.FM = window.FM || {};
     FM.inspector.syncTransform = () => { if (!document.contains(panel)) return; sync(); if (fader && fader._sync) fader._sync(); };
     return panel;
   }
+  const TEXT_MORE = [['blur', 'Blur in'], ['rise', 'Rise'], ['flip', 'Flip'], ['bounce', 'Bounce'], ['fly', 'Fly together'], ['split', 'Split'], ['swing', 'Swing'], ['flicker', 'Flicker']];
+  const TEXT_OUT = [['none', 'None'], ['fade', 'Fade'], ['fade-up', 'Fade down'], ['typewriter', 'Typewriter'], ['pop', 'Pop'], ['slide', 'Slide'], ['drop', 'Lift'], ['spin', 'Spin'], ['zoom-out', 'Zoom out'], ['stretch', 'Stretch'],
+    ['blur', 'Blur'], ['rise', 'Sink'], ['flip', 'Flip'], ['bounce', 'Bounce'], ['fly', 'Fly apart'], ['split', 'Split'], ['swing', 'Swing'], ['flicker', 'Flicker'], ['wave', 'Wave'], ['jitter', 'Jitter']];
+  const textSideOut = layer => !!(FM._textSide && FM._textSide.id === layer.id && FM._textSide.out);
+  function textSides(layer, rerender) {
+    const r = el('div', 'prop-row tx-side'), s = el('div', 'seg'), now = textSideOut(layer);
+    s.setAttribute('role', 'group'); s.setAttribute('aria-label', 'In or out');
+    [['In', false], ['Out', true]].forEach(([name, out]) => {
+      const b = el('button', 'seg-btn' + (out === now ? ' on' : ''), name);
+      b.setAttribute('aria-pressed', String(out === now));
+      b.addEventListener('click', () => { if (out === textSideOut(layer)) return; FM._textSide = { id: layer.id, out: out }; rerender(); });
+      s.appendChild(b);
+    });
+    r.appendChild(s);
+    return r;
+  }
+  const textOutNow = layer => { const an = layer.textAnim || {}; return FM.textLeaves(layer) ? an.out : !an.out && an.durOut > 0 && an.preset !== 'none' ? { preset: 'fade', unit: 'line', stagger: 0.04 } : null; };
+  function textOutRows(layer, an, body, rerender) {
+    const now = textOutNow(layer), list = (name, all, v, set) => {
+      const r = el('div', 'prop-row'), s = document.createElement('select');
+      r.appendChild(el('label', null, name)); s.setAttribute('aria-label', name);
+      all.forEach(p => { const o = document.createElement('option'); o.value = p[0]; o.textContent = p[1]; o.selected = p[0] === v; s.appendChild(o); });
+      s.addEventListener('change', () => { set(s.value); FM.requestRender(); commitH(); rerender(); });
+      r.appendChild(s); body.appendChild(r);
+      return s;
+    };
+    const way = v => { an.out = Object.assign({ unit: an.unit || 'char', stagger: 0.04 }, textOutNow(layer), v); };
+    list('Animate', TEXT_OUT, now ? now.preset : 'none', v => {
+      if (v === 'none') { delete an.out; an.durOut = 0; return; }
+      way({ preset: v });
+      if (!(an.durOut > 0)) an.durOut = 0.6;
+    }).dataset.side = 'out';
+    if (!now) return;
+    list('By', [['char', 'Character'], ['word', 'Word'], ['line', 'Whole']], now.unit || 'char', v => way({ unit: v }));
+    body.appendChild(rangeRow('Duration out (s)', () => an.durOut, v => { an.durOut = Math.max(0.05, v); }, 0.05, 3, 0.05));
+    if (now.unit !== 'line' && now.preset !== 'typewriter') body.appendChild(rangeRow('Stagger (s)', () => (now.stagger != null ? now.stagger : 0.04), v => { now.stagger = Math.max(0, v); }, 0, 0.3, 0.01));
+  }
+  function linesOf(layer) {
+    const said = (layer.captions && layer.captions.length) ? layer.captions.map(c => c.text || '') : [layer.text || ''];
+    return +layer.wrapWidth > 0 || said.some(s => s.indexOf('\n') >= 0);
+  }
+  function curveLinesRow(layer) {
+    if (!linesOf(layer)) return null;
+    const row = el('div', 'prop-row'), seg = el('div', 'seg');
+    row.appendChild(el('label', null, 'Curved lines'));
+    const keys = [[true, 'Apart'], [false, 'In one']].map(o => {
+      const b = el('button', 'seg-btn', o[1]);
+      b.addEventListener('click', () => { if ((layer.curveLines === true) === o[0]) return; layer.curveLines = o[0]; sync(); FM.requestRender(); commitH(); });
+      seg.appendChild(b);
+      return [o[0], b];
+    });
+    const sync = () => {
+      const bent = Math.abs(layer.textCurve || 0) > 0.5 || (layer.effects || []).some(e => e && e.enabled !== false && e.type === 'textcurve');
+      keys.forEach(k => { k[1].classList.toggle('on', (layer.curveLines === true) === k[0]); k[1].disabled = !bent; });
+    };
+    row.appendChild(seg); sync();
+    return { row: row, sync: sync };
+  }
+  CHK_ICO.Box = CHK_LINE('<rect x="3.5" y="6.5" width="17" height="11" rx="2"/><path d="M7 12h10"/>');
+  function textBoxRows(layer, name) {
+    if (!shapeIA2rOn()) return null;
+    const set = el('div', 'tx-box');
+    const now = () => FM.textBoxNow(layer), write = (k, v) => { if (!layer.box) layer.box = now(); layer.box[k] = v; };
+    const sw = checkRow(name || 'Box', !!layer.captionBg, v => { layer.captionBg = v; FM.requestRender(); sync(); if (sw.closest('#inspector') && FM._dockSheet && window.matchMedia && window.matchMedia('(max-width: 700px)').matches) requestAnimationFrame(FM._dockSheet); });
+    const colour = el('div', 'prop-row'), way = el('div', 'prop-row'), seg = el('div', 'seg');
+    colour.appendChild(el('label', null, 'Box colour'));
+    colour.appendChild(colorField(() => now().color, v => write('color', v), { keep: () => { const was = layer.box ? Object.assign({}, layer.box) : null; return () => { if (was) layer.box = was; else delete layer.box; }; } }));
+    way.appendChild(el('label', null, 'Box around'));
+    const keys = [[false, 'Lines'], [true, 'All']].map(o => {
+      const b = el('button', 'seg-btn', o[1]);
+      b.addEventListener('click', () => { if (now().all === o[0]) return; write('all', o[0]); sync(); FM.requestRender(); commitH(); });
+      seg.appendChild(b);
+      return [o[0], b];
+    });
+    way.appendChild(seg);
+    const looks = [colour, ['Box opacity', 'opacity'], ['Corners', 'round'], ['Room', 'room'], way].map(r => (Array.isArray(r) ? rangeRow(r[0], () => Math.round(now()[r[1]]), v => write(r[1], v), 0, 100, 1) : r));
+    const sync = () => {
+      const c = sw.querySelector('input'); if (c.checked !== !!layer.captionBg) c.checked = !!layer.captionBg;
+      looks.forEach(r => { r.style.display = layer.captionBg && (r !== way || linesOf(layer)) ? '' : 'none'; });
+      keys.forEach(k => k[1].classList.toggle('on', now().all === k[0]));
+    };
+    set.append(sw, ...looks); set._sync = sync;
+    sync();
+    return set;
+  }
+  FM._textBoxRows = textBoxRows;
+  function textKey(layer, key, face, name) {
+    const b = el('button', 'seg-btn' + (layer[key] ? ' on' : ''), face);
+    b.title = name; b.setAttribute('aria-label', name); b.dataset.textkey = key;
+    if (key === 'underline') b.style.textDecoration = 'underline';
+    b.addEventListener('click', () => { FM.textBox(layer, () => { if (layer[key]) delete layer[key]; else layer[key] = true; }); b.classList.toggle('on', !!layer[key]); FM.requestRender(); commitH(); });
+    return b;
+  }
+  function wordRows(layer, at, changed) {
+    if (!shapeIA2rOn()) return null;
+    const put = (k, v) => FM.textBox(layer, () => FM.setLook(layer, at.a, at.b, k, v)), get = (k, whole) => FM.lookAt(layer, at.a, at.b, k, whole);
+    const step = () => { FM.requestRender(); commitH(); changed(); };
+    const style = el('div', 'prop-row'), seg = el('div', 'seg');
+    style.appendChild(el('label', null, 'Style'));
+    const keys = [['bold', 'B', 'Bold'], ['italic', 'I', 'Italic'], ['underline', 'U', 'Underline'], ['caps', 'AA', 'Capitals']].map(k => {
+      const b = el('button', 'seg-btn', k[1]);
+      b.title = k[2]; b.setAttribute('aria-label', k[2]); b.dataset.wordkey = k[0];
+      if (k[0] === 'bold') b.style.fontWeight = '700'; else if (k[0] === 'italic') b.style.fontStyle = 'italic'; else if (k[0] === 'underline') b.style.textDecoration = 'underline';
+      b.addEventListener('click', () => { const on = get(k[0], !!layer[k[0]]) !== true; put(k[0], on === !!layer[k[0]] ? null : on); step(); });
+      seg.appendChild(b);
+      return [k[0], b];
+    });
+    style.appendChild(seg);
+    const size = rangeRow('Size %', () => get('size', 100) || 100, v => put('size', v === 100 ? null : v), 50, 300, 1, changed);
+    const off = el('button', 'seg-btn tx-word-off', 'Like the rest');
+    off.addEventListener('click', () => { put(null, null); step(); });
+    const sync = () => {
+      keys.forEach(k => { const on = get(k[0], !!layer[k[0]]) === true; k[1].classList.toggle('on', on); k[1].setAttribute('aria-pressed', String(on)); });
+      off.disabled = !(FM.wordLooks(layer) || []).some(r => r.a < at.b && r.b > at.a);
+    };
+    sync();
+    return { style: style, size: size, off: off, sync: sync, step: step, put: put };
+  }
+  FM._wordRows = wordRows;
+  FM._rangeRow = rangeRow;
+  FM._spokenRows = function (layer) {
+    const C = FM.captions, set = el('div', 'cap-spoken'), colour = el('div', 'prop-row'), again = () => { FM.requestRender(); FM.captionsEditor.redraw(set, layer); };
+    const key = fx => (Math.round(+FM.evalProp(fx.params.style, FM.time)) === 1 ? 'boxcolor' : 'color');
+    const read = () => { const fx = C.lit(layer), v = fx && FM.evalProp(fx.params[key(fx)], FM.time); return typeof v === 'string' ? v : '#ffd23f'; };
+    set.appendChild(checkRow('Light up the spoken word', !!C.lit(layer), on => {
+      const all = C.lights(layer);
+      if (!on) all.forEach(e => { e.enabled = false; });
+      else if (all.length) all[all.length - 1].enabled = true;
+      else (layer.effects = layer.effects || []).push(FM.fxRegistry.makeInstance('wordhighlight'));
+      again();
+    }));
+    if (!C.lit(layer)) return set;
+    const fx = C.lit(layer), k = key(fx);
+    colour.appendChild(el('label', null, k === 'color' ? 'Its colour' : 'Its box'));
+    colour.appendChild(colorField(read, v => { FM.setProp(fx.params, k, v, FM.time); }, { of: [fx.params, k], landed: again, after: again }));
+    set.appendChild(colour);
+    return set;
+  };
   function buildTextExtras(layer, body, rerender) {
     rerender = rerender || function () { FM.inspector.refresh(); };
     const styr = el('div', 'prop-row'); styr.appendChild(el('label', null, 'Style'));
@@ -5960,6 +6210,8 @@ window.FM = window.FM || {};
     const iB = el('button', 'seg-btn' + (layer.italic ? ' on' : ''), 'I'); iB.style.fontStyle = 'italic';
     iB.addEventListener('click', () => { FM.textBox(layer, () => { layer.italic = !layer.italic; }); iB.classList.toggle('on', layer.italic); FM.requestRender(); commitH(); });
     sseg.append(bB, iB); styr.appendChild(sseg); body.appendChild(styr);
+    if (shapeIA2rOn()) sseg.append(textKey(layer, 'underline', 'U', 'Underline'), textKey(layer, 'caps', 'AA', 'Capitals'));
+    if (shapeIA2rOn() && FM.autoCapsOn) body.appendChild(checkRow('Auto capitals', FM.autoCapsOn(), v => { FM.autoCapsOn(v); }));
     if (layer.letterSpacing == null) layer.letterSpacing = 0;
     if (layer.lineHeight == null) layer.lineHeight = 1.15;
     const spRow = rangeRow('Spacing', () => layer.letterSpacing, v => { FM.textBox(layer, () => { layer.letterSpacing = v; }); }, -10, 60, 1);
@@ -5969,14 +6221,20 @@ window.FM = window.FM || {};
     }
     body.appendChild(spRow);
     body.appendChild(rangeRow('Line height', () => layer.lineHeight, v => { layer.lineHeight = v; }, 0.8, 2.5, 0.05));
-    body.appendChild(rangeRow('Curve', () => layer.textCurve || 0, v => { layer.textCurve = v; }, -180, 180, 1));
+    const lined = shapeIA2rOn() ? curveLinesRow(layer) : null;
+    body.appendChild(rangeRow('Curve', () => layer.textCurve || 0, v => { FM.setTextCurve(layer, v); if (lined) lined.sync(); }, -180, 180, 1));
+    if (lined) body.appendChild(lined.row);
     if (!layer.textAnim) layer.textAnim = { preset: 'none', unit: 'char', durIn: 0.6, durOut: 0, stagger: 0.04 };
     const an = layer.textAnim;
+    const both = shapeIA2rOn();
+    if (both) body.appendChild(textSides(layer, rerender));
+    const inFrom = body.childNodes.length;
     const ar2 = el('div', 'prop-row'); ar2.appendChild(el('label', null, 'Animate'));
     const asel = document.createElement('select');
     [['none', 'None'], ['fade', 'Fade in'], ['fade-up', 'Fade up'], ['typewriter', 'Typewriter'], ['pop', 'Pop'], ['slide', 'Slide in'],
      ['drop', 'Drop in'], ['spin', 'Spin in'], ['zoom-out', 'Zoom in from big'], ['stretch', 'Stretch'],
-     ['wave', 'Wave (keeps moving)'], ['jitter', 'Jitter (keeps moving)']].forEach(p => { const o = document.createElement('option'); o.value = p[0]; o.textContent = p[1]; if (p[0] === an.preset) o.selected = true; asel.appendChild(o); });
+     ...TEXT_MORE.filter(p => both || p[0] === an.preset), ['wave', 'Wave (keeps moving)'], ['jitter', 'Jitter (keeps moving)']].forEach(p => { const o = document.createElement('option'); o.value = p[0]; o.textContent = p[1]; if (p[0] === an.preset) o.selected = true; asel.appendChild(o); });
+    if (both) asel.addEventListener('change', () => { const o = textOutNow(layer); if (o && !an.out) an.out = o; });
     asel.addEventListener('change', () => { an.preset = asel.value; FM.requestRender(); commitH(); rerender(); });
     ar2.appendChild(asel); body.appendChild(ar2);
     if (an.preset !== 'none') {
@@ -5993,13 +6251,15 @@ window.FM = window.FM || {};
         body.appendChild(rangeRow('Duration in (s)', () => an.durIn, v => { an.durIn = Math.max(0, v); }, 0, 3, 0.05));
         body.appendChild(rangeRow('Stagger (s)', () => an.stagger, v => { an.stagger = Math.max(0, v); }, 0, 0.3, 0.01));
       }
-      body.appendChild(rangeRow('Fade out (s)', () => an.durOut, v => { an.durOut = Math.max(0, v); }, 0, 3, 0.05));
+      if (!both) body.appendChild(rangeRow('Fade out (s)', () => an.durOut, v => { an.durOut = Math.max(0, v); }, 0, 3, 0.05));
     }
+    if (both && textSideOut(layer)) { while (body.childNodes.length > inFrom) body.lastChild.remove(); textOutRows(layer, an, body, rerender); }
     if (layer.captions && layer.captions.length) {
       body.appendChild(el('div', 'cap-title', 'Captions'));
       const capBox = el('div', 'cap-list'); body.appendChild(capBox);
       if (FM.captionsEditor) FM.captionsEditor.mount(capBox, layer);
-      body.appendChild(checkRow('Caption background', !!layer.captionBg, v => { layer.captionBg = v; FM.requestRender(); }));
+      if (shapeIA2rOn()) body.appendChild(textBoxRows(layer, 'Caption background'));
+      else body.appendChild(checkRow('Caption background', !!layer.captionBg, v => { layer.captionBg = v; FM.requestRender(); }));
     } else {
       const capBtn = el('button', 'btn cap-make', '+ Use as caption track');
       capBtn.addEventListener('click', () => {
@@ -6033,7 +6293,7 @@ window.FM = window.FM || {};
     return node;
   }
   const CAM_TABS = [
-    { key: 'view',  label: 'Angle', name: 'Angle', icon: 'M3 8.5 8.5 4v3H14a6 6 0 0 1 0 12H9M3 8.5 8.5 13v-3' },
+    { key: 'view',  label: 'Angle', name: 'Angle', icon: 'M20.5 4.6 4 12l16.5 7.4M12.7 8.1a9.6 9.6 0 0 1 0 7.8' },
     { key: 'focus', label: 'Focus',  name: 'Focus', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9' },
     { key: 'fog',   label: 'Haze',         name: 'Haze', icon: 'M4 16h16M6 19h12M7 13h10a5 5 0 0 0-10 0' },
     { key: 'blur',  label: 'Motion Blur', name: 'Motion', icon: 'M4 8h16M4 12h11M4 16h16M18 12h2' },
@@ -6062,6 +6322,7 @@ window.FM = window.FM || {};
     if (FM.tutorials && FM.tutorials.load && FM.tutorials.render) FM.tutorials.load('15-camera.md').then(src => { if (art.isConnected) FM.tutorials.render(src, art); }, () => {});
     try { back.focus({ preventScroll: true }); } catch (e) {}
   }
+  const camRows = () => ({ rangeRow: rangeRow, kfNumRow: kfNumRow, segRow: segRow, keyName: keyframeName, after: afterKf });
   function camPanel(layer, body) {
     const P = FM.scene.project;
     if (FM._camHelp && FM._camHelpFor === layer.id) { camHelp(body); return; }
@@ -6095,9 +6356,10 @@ window.FM = window.FM || {};
       }
       return;
     }
-    const flat = !((FM.scene && FM.scene.layers) || []).some(l => l && l !== layer && l.transform && l.transform.z != null && Math.abs(FM.evalProp(l.transform.z, FM.time) || 0) > 0.5);
-    const depthRow = r => { if (flat) { r.classList.add('bs-rows-off'); r.title = 'Needs layers at different depths (Z)'; } body.appendChild(r); };
+    const flat = !((FM.scene && FM.scene.layers) || []).some(l => l && l !== layer && l.transform && l.transform.z != null && Math.abs(FM.evalProp(l.transform.z, FM.time) || 0) > 0.5) && !(FM.film && !FM.film.flat(layer, FM.time));
+    const depthRow = r => { if (flat) { r.classList.add('bs-rows-off'); r.title = 'Needs layers at different depths (Z)'; const n = r.querySelector('label'); if (n && FM.film && FM.fullEditor()) n.appendChild(el('small', 'cam-why', 'Needs 3D')); } body.appendChild(r); };
     if (tab === 'view') {
+      if (FM.film && FM.fullEditor()) body.appendChild(kfNumRow(layer, 'camDepth', 'Depth', 0, 100, 1, 0, ''));
       depthRow(rangeRow('Field of view', () => (layer.fov != null ? FM.evalProp(layer.fov, FM.time) : camLegacyFov(P)),
         v => { layer.fov = Math.max(5, Math.min(160, v)); FM.requestRender(); }, 5, 160, 0.5));
       depthRow(rangeRow('Distance', () => -(layer.transform.z != null ? FM.evalProp(layer.transform.z, FM.time) : 0),
@@ -6107,9 +6369,10 @@ window.FM = window.FM || {};
     if (tab === 'focus') {
       if (!layer.focus) layer.focus = { enabled: false, distance: 0, dof: 200, blur: 0.5 };
       const f = layer.focus;
+      if (FM.film && FM.fullEditor()) body.appendChild(FM.film.focusRow(layer, camRows()));
       body.appendChild(checkRow('Focus blur', !!f.enabled, v => { f.enabled = v; FM.requestRender(); FM.inspector.refresh(); commitH(); }));
       if (!f.enabled) return;
-      depthRow(rangeRow('Focus distance', () => FM.evalProp(f.distance, FM.time) || 0, v => { f.distance = Math.round(v); FM.requestRender(); }, -2000, 4000, 5));
+      depthRow(rangeRow('Focus distance', () => (f.on && FM.film ? Math.round(FM.film.sharp(layer, FM.time, P, FM.evalProp(f.distance, FM.time) || 0)) : FM.evalProp(f.distance, FM.time) || 0), v => { f.distance = Math.round(v); delete f.on; FM.requestRender(); }, -2000, 4000, 5, () => { if (FM.film) FM.inspector.refresh(); }));
       depthRow(rangeRow('Depth of field', () => FM.evalProp(f.dof, FM.time) || 200, v => { f.dof = Math.max(1, Math.round(v)); FM.requestRender(); }, 1, 3000, 5));
       depthRow(rangeRow('Blur strength', () => FM.evalProp(f.blur, FM.time) || 0, v => { f.blur = Math.max(0, Math.min(2, v)); FM.requestRender(); }, 0, 2, 0.05));
       return;
@@ -6127,6 +6390,8 @@ window.FM = window.FM || {};
   }
   function buildCategory(key, layer, body) {
     if (key === 'cameraopts') { camPanel(layer, body); return; }
+    if (key === 'moves') { FM.film.page(layer, body, camRows()); return; }
+    if (key === 'followers') { FM.lead.page(layer, body, { rangeRow: rangeRow, commit: commitH }); return; }
     if (key === 'beat') { FM.beat.page(layer, body); return; }
     if (key === 'transform') {
       const tp = moveTransformPanel(layer);
@@ -6256,6 +6521,7 @@ window.FM = window.FM || {};
         }, 'reverse'), 'Reverse'));
       }
     } else if (key === 'blend') {
+      const before = body.children.length + 1;
       if (fullWanted()) body.appendChild(opacityDeskRow(layer));
       else body.appendChild(transformRow(layer, 'opacity', 'Opacity', { step: 0.01, dp: 2, ease: true, slider: { min: 0, max: 1, step: 0.01 } }));
       { const k = body.querySelector('.im2-opa .fx-kf'); if (k) k.addEventListener('click', () => { if (FM.timeline) FM.timeline.rebuild(); }); }
@@ -6304,6 +6570,7 @@ window.FM = window.FM || {};
         }
         body.appendChild(row);
       });
+      if (layer.type === 'null' && FM.lead) FM.lead.dim(body, before);
     } else if (key === 'captions') {
       if (!FM.captionsEditor) {
         body.appendChild(el('div', 'insp-hint', 'The captions editor failed to load. Hard-refresh and try again.'));
@@ -6448,7 +6715,7 @@ window.FM = window.FM || {};
           storeKey: p._k,
           sub: tagsOf(p._k).length ? tagsOf(p._k).map(t => '#' + t).join('  ') : 'Look + animations',
           applyTo: doc => FM.layerPresets.applyTo(p.data, doc),
-          onTap: () => { const no = FM.layerPresets.apply(p.name, layer), less = !FM.fxRegistry.takesEffects(layer) && ((p.data || {}).effects || []).length; if (FM.toast) FM.toast(no || 'Applied “' + p.name + '”' + (less ? ' without its effects' : '')); },
+          onTap: () => { const no = FM.layerPresets.apply(p.name, layer), less = lookLeaves(layer, (p.data || {}).effects); if (FM.toast) FM.toast(no || 'Applied “' + p.name + '”' + less); },
           onDelete: () => { FM.layerPresets.remove(p.name); }
         }));
       });
@@ -6462,6 +6729,7 @@ window.FM = window.FM || {};
       const usableFx = p => sanitizeFxList((Array.isArray(p.effects) ? JSON.parse(JSON.stringify(p.effects)) : []).filter(knownFx));
       byTag((fxToo ? FM.fxPresets.list() : []).map(p => { p._k = 'fp:' + p.name; return p; }))
         .filter(p => passes(p.name, p._k))
+        .filter(p => { if (layer.type !== 'null') return true; const R = FM.fxRegistry, fx = usableFx(p); return !!fx.length && fx.every(f => (FM.isFxContainer(f) ? R.supportsFilter(f, layer) : R.supportsLayer(f.type, layer))); })
         .forEach(p => {
         const raw = Array.isArray(p.effects) ? p.effects : [];
         const fx = usableFx(p);
@@ -6690,7 +6958,9 @@ window.FM = window.FM || {};
         buildTextExtras(layer, body);
       }
       if (layer.type === 'shape' && FM.isPointShape && FM.isPointShape(layer)) {
-        if (FM.pointEdit && !layer.locked && (!FM.pointEdit.isActive() || FM.pointEdit.layerId() !== layer.id)) FM.pointEdit.start(layer.id, { embedded: true });
+        if (ptsFor !== layer.id) { ptsFor = layer.id; ptsTab = 'points'; }
+        if (ptsOnShape(layer)) { if (FM.pointEdit && FM.pointEdit.isActive()) FM.pointEdit.stop(); }
+        else if (FM.pointEdit && !layer.locked && (!FM.pointEdit.isActive() || FM.pointEdit.layerId() !== layer.id)) FM.pointEdit.start(layer.id, { embedded: true });
         editPointsTools(layer, body);
         if (layer.shape === 'path' && !layer.closed) {
           const pen = frameLook() && FM.drawnIcon ? FM.drawnIcon('pen', 'insp-pen') : null;
@@ -6702,6 +6972,7 @@ window.FM = window.FM || {};
           body.appendChild(el('div', 'insp-sub-label', 'Draw-on'));
           body.appendChild(kfNumRow(layer, 'trimStart', 'Draw from', 0, 100, 1, 0, '%'));
           body.appendChild(kfNumRow(layer, 'trimEnd', 'Draw to', 0, 100, 1, 100, '%'));
+          _turnRows = null; if (FM.shapeTurn && FM.fullEditor() && FM.shapeTurn.softens(layer)) body.appendChild(softRow(layer));
         }
       } else if (layer.type === 'shape' && shapeIA2rOn()) {
         shapeIA2r(layer, body);
@@ -6722,6 +6993,7 @@ window.FM = window.FM || {};
         const sizeRows = Array.from(body.querySelectorAll('.prop-row--scrub')), sizeNow = [() => layer.shapeW, () => layer.shapeH, () => layer.cornerRadius || 0];
         _shpBoxes = { box: body, sync: () => sizeRows.forEach((r, i) => { const n = sizeNow[i](); Array.from(r.children).forEach(c => { if (c._sync) c._sync(n); }); r.querySelector('.fx-scrub-val').value = n.toFixed(0); }) };
         if (!shapeOwnRows(layer, body) && (layer.shape === 'polygon' || layer.shape === 'star')) body.appendChild(sidesRow(layer));
+        turnRows(layer, body);
         if (!layer.stroke) layer.stroke = { enabled: false, width: 8, color: '#ffffff' };
         const stk = layer.stroke;
         if (openStroke) {
@@ -6794,6 +7066,7 @@ window.FM = window.FM || {};
       if (layer.type === 'shape') {
         out.push({ key: 'el:subs', prop: layer.subs });
         if (layer.shp) Object.keys(layer.shp).forEach(k => out.push({ key: 'el:shp.' + k, prop: layer.shp[k] }));
+        out.push({ key: 'el:soft', prop: layer.soft }, { key: 'el:turns.at', prop: layer.turns && layer.turns.at });
         if (layer.shape === 'path' && !layer.closed) ['trimStart', 'trimEnd'].forEach(k => out.push({ key: 'el:' + k, prop: layer[k] }));
         if (layer.stroke) out.push({ key: 'el:stroke.width', prop: layer.stroke.width }, { key: 'el:stroke.color', prop: layer.stroke.color });
       }
@@ -6843,6 +7116,7 @@ window.FM = window.FM || {};
 
   FM.inspector = {
     syncShape(dragged) {
+      if (!dragged) syncTurn();
       if (dragged && _shpBoxes && _shpBoxes.box.isConnected) _shpBoxes.sync();
       const layer = _shpRows && (dragged || FM.selectedLayer(FM.scene));
       if (!layer || _shpRows.id !== layer.id || !_shpRows.box.isConnected || (!dragged && !(layer.shp && Object.keys(layer.shp).some(k => FM.isAnimated(layer.shp[k]))))) return;
@@ -7104,6 +7378,7 @@ window.FM = window.FM || {};
       sz2Gather(root);
       ptsDress(root, layer);
       if (navChanged && frameLook() && FM._dockSheet && window.matchMedia && window.matchMedia('(max-width: 700px)').matches) requestAnimationFrame(FM._dockSheet);
+      ptsWords(root, layer);
       if (panelEl && root.querySelector('.es-inline')) panelEl.classList.add('insp-ease');
       if (kept && kept.sig === layer.id + '/' + view && !(FM.editor && FM.editor.isSimple && FM.editor.isSimple())) {
         root.scrollTop = kept.top;

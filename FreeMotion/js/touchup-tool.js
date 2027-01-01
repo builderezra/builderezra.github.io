@@ -14,6 +14,25 @@ window.FM = window.FM || {};
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const cp = v => (v && typeof v === 'object') ? JSON.parse(JSON.stringify(v)) : v;
   function layer() { return active ? FM.scene.layers.find(l => l.id === active.layerId) : null; }
+  const OWN = KEYS.concat('shape', 'angle');
+  let past = [], next = [], last = null;
+  let boxAt = -1;
+  function here() {
+    const p = active.fx.params, o = {};
+    OWN.forEach(k => { if (k in p) o[k] = cp(p[k]); });
+    return { p: o };
+  }
+  function tell() { if (FM.history && FM.history.refreshButtons) FM.history.refreshButtons(); }
+  function settle() {
+    if (!active || !last) return;
+    const now = here(); if (JSON.stringify(now.p) === JSON.stringify(last.p)) return;
+    past.push(last); last = now; next = []; tell();
+  }
+  function follow() {
+    if (drag || boxAt === FM.time || !KEYS.some(k => FM.isAnimated(active.fx.params[k]))) return;
+    const same = KEYS.every(k => Math.abs(box[k] - box0[k]) <= 1e-6);
+    box = readBox(); boxAt = FM.time; if (same) box0 = Object.assign({}, box);
+  }
   function injectCSS() {
     if (document.getElementById('touchup-tool-css')) return;
     const st = document.createElement('style'); st.id = 'touchup-tool-css';
@@ -54,6 +73,7 @@ window.FM = window.FM || {};
   function draw() {
     const l = layer(), cv = preview();
     if (!active || !l || !cv || !overlay || (l.effects || []).indexOf(active.fx) < 0) { FM.touchupTool.close(); return; }
+    follow();
     let r;
     if (FM.placeOverlayOnCanvas) r = FM.placeOverlayOnCanvas(overlay, cv);
     else {
@@ -131,7 +151,7 @@ window.FM = window.FM || {};
     }
     writeBox();
   }
-  function onUp(e) { if (drag && !otherFinger(e)) { drag = null; try { overlay.releasePointerCapture(e.pointerId); } catch (_) {} } }
+  function onUp(e) { if (drag && !otherFinger(e)) { drag = null; settle(); try { overlay.releasePointerCapture(e.pointerId); } catch (_) {} } }
 
   function done() {
     teardown();
@@ -147,7 +167,7 @@ window.FM = window.FM || {};
     if (FM.inspector) FM.inspector.refresh();
   }
   function teardown() {
-    active = null; drag = null; lastSig = '';
+    active = null; drag = null; lastSig = ''; past = []; next = []; last = null;
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     window.removeEventListener('pointermove', onMove, true);
     window.removeEventListener('pointerup', onUp, true);
@@ -155,6 +175,7 @@ window.FM = window.FM || {};
     if (overlay && overlay.parentElement) overlay.parentElement.removeChild(overlay); overlay = null;
     if (bar && bar.parentElement) bar.parentElement.removeChild(bar); bar = null;
     if (FM.toolRow) FM.toolRow.close('touchup');
+    tell();
   }
 
   FM.touchupTool = {
@@ -187,8 +208,21 @@ window.FM = window.FM || {};
       if (seeded) writeBox();
       tick();
       if (active) tuRow(l);
+      if (active) { boxAt = FM.time; last = here(); tell(); }
     },
     close() { if (active) cancel(); },
+    canStep(dir) { return !!active && (dir < 0 ? past : next).length > 0; },
+    step(dir) {
+      if (!active || drag) return;
+      if (FM.settleRulers) FM.settleRulers();
+      settle();
+      const from = dir < 0 ? past : next, to = dir < 0 ? next : past; if (!from.length) return;
+      const b = from.pop(), p = active.fx.params; to.push(last);
+      OWN.forEach(k => { if (k in b.p) p[k] = b.p[k]; else delete p[k]; });
+      box = readBox(); boxAt = FM.time; if (!past.length) box0 = Object.assign({}, box); last = here();
+      FM.requestRender(); draw(); tuSync(); tell();
+      if (FM.timeline && FM.timeline.rebuild) FM.timeline.rebuild();
+    },
   };
   const TU = { seg: null, vals: null, ang: null };
   function tuRR(g, x, y, w, h, rad) {
@@ -235,7 +269,7 @@ window.FM = window.FM || {};
     const seg = document.createElement('div');
     seg.className = 'n-seg'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Shape');
     [[0, 'Box', 'box'], [1, 'Oval', 'oval']].forEach(o => {
-      const b = FM.toolRow.btn('tb', o[1], o[2], () => { tuSetParam('shape', o[0]); tuSync(); });
+      const b = FM.toolRow.btn('tb', o[1], o[2], () => { tuSetParam('shape', o[0]); tuSync(); settle(); });
       b.className = 'n-sg'; b.dataset.v = String(o[0]);
       seg.appendChild(b);
     });
@@ -270,7 +304,7 @@ window.FM = window.FM || {};
           TU.vals = [['x', 'X', 0], ['y', 'Y', 0], ['w', 'Width', MIN], ['h', 'Height', MIN]].map(d => {
             const c = document.createElement('div'), cl = document.createElement('span'), num = document.createElement('span');
             c.className = 'n-xyc'; cl.className = 'n-lb'; cl.textContent = d[1]; num.className = 'n-num';
-            const strip = FM._tickStrip({ min: d[2], max: 100, step: 0.5, unit: '%', dflt: null, read: () => box[d[0]], apply: v => tuPut(d[0], v), release: () => {} });
+            const strip = FM._tickStrip({ min: d[2], max: 100, step: 0.5, unit: '%', dflt: null, read: () => box[d[0]], apply: v => tuPut(d[0], v), release: settle });
             tuHand(strip, null, d[1], () => tuTop(d[0]));
             strip.appendChild(num);
             c.append(cl, strip); four.appendChild(c);
@@ -280,13 +314,13 @@ window.FM = window.FM || {};
           const vr = document.createElement('div'), hd = document.createElement('div'), al = document.createElement('span'), vv = document.createElement('input');
           vr.className = 'n-vrow'; hd.className = 'n-vhd'; al.className = 'n-lb'; al.textContent = 'Angle';
           vv.className = 'n-vv'; vv.type = 'text'; vv.inputMode = 'decimal'; vv.setAttribute('aria-label', 'Angle'); vv.spellcheck = false;
-          const strip = FM._tickStrip({ min: -180, max: 180, step: 1, unit: '°', dflt: 0, read: tuAngle, apply: v => tuSetParam('angle', Math.round(v)), release: () => {} });
+          const strip = FM._tickStrip({ min: -180, max: 180, step: 1, unit: '°', dflt: 0, read: tuAngle, apply: v => tuSetParam('angle', Math.round(v)), release: settle });
           tuHand(strip, vv, 'Angle');
           vv.addEventListener('focus', () => { try { vv.select(); } catch (e) {} });
           vv.addEventListener('change', () => {
             const n = parseFloat(String(vv.value).replace(',', '.'));
             if (isFinite(n)) { tuSetParam('angle', Math.round(clamp(n, -180, 180))); if (strip._sync) strip._sync(tuAngle()); }
-            TU.ang.shown = ''; tuSync();
+            TU.ang.shown = ''; tuSync(); settle();
           });
           vv.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); vv.blur(); } });
           hd.append(al, vv); vr.append(hd, strip); host.appendChild(vr);
@@ -319,6 +353,7 @@ window.FM = window.FM || {};
   const tuChanged0 = FM.touchupTool.changed;
   FM.touchupTool.changed = function () {
     if (tuChanged0.call(this)) return true;
+    if (active && past.length) return true;
     const s = active && active.nSnap;
     if (!s) return false;
     const p = active.fx.params;

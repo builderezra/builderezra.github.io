@@ -4,7 +4,7 @@ window.FM = window.FM || {};
 
   const C = FM.collab = FM.collab || {};
   C.PROTO = 1;
-  C.SCHEMA_REV = 58;
+  C.SCHEMA_REV = 59;
   C.active = false;
   C.role = 'owner';
   C.LIMITS = Object.freeze({
@@ -147,6 +147,16 @@ window.FM = window.FM || {};
       id: 'fp_ov1', type: 'image', name: 'V1', start: 0, duration: 4, transform: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 }, effects: [], sm: { stay: true, over: 1 }
     }, {
       id: 'fp_ov2', type: 'image', name: 'V2', start: 0, duration: 4, transform: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 }, effects: [], sm: { main: true, over: true }
+    }, {
+      id: 'fp_co1', type: 'null', name: 'C1', start: 0, duration: 4, transform: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 0.5 }, effects: [], late: 'x', held: { move: [1, 'a', 2], size: [1, 1, 1], turn: 5, more: 1 }
+    }, {
+      id: 'fp_co2', type: 'null', name: 'C2', start: 0, duration: 4, transform: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 }, effects: [], fades: 1, fadesNot: 3, late: 4, held: { move: [1, 2] }
+    }, {
+      id: 'fp_tx1', type: 'text', name: 'X1', start: 0, duration: 4, transform: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 }, effects: [], text: 'one red word', looks: { of: 'one red word', at: [null, { a: 4, b: 7, color: '#ff0000', size: 150 }, { a: 0, b: 3, color: 'url(a)' }, { a: 5, b: 2 }] }, box: { color: 'url(a)', opacity: 80 }, textAnim: { preset: 'none', out: 'pop' }
+    }, {
+      id: 'fp_tu1', type: 'shape', shape: 'star', name: 'U1', start: 0, duration: 4, transform: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 }, effects: [], soft: 3, turns: { into: [{ shape: 'heart' }, 5, { shape: 'nobody' }], at: 9 }
+    }, {
+      id: 'fp_cm1', type: 'camera', name: 'K1', start: 0, duration: 4, transform: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 }, camHand: 300, camDepth: 'x', camLook: { kf: [{ t: 2, v: 'b', e: 'linear' }, { t: 1, v: 'a' }, 5] }, focus: { enabled: true, on: 'a', distance: 0 }
     }];
   };
   const SCHEMA_PROJECT_FIXTURE = function () {
@@ -206,7 +216,7 @@ window.FM = window.FM || {};
     return P.cyrb53(P.canon(L) + '|' + P.canon(defs) + '|' + P.canon(adefs) + '|' + P.canon(C.OP_GRAMMAR) + '|' + der + '|r' + C.SCHEMA_REV +
                     '|p' + P.canon(PJ) + '|smv' + (FM.SM_V || 0));
   };
-  C.SCHEMA_FP = 709623389793900;
+  C.SCHEMA_FP = 2478145845437770;
   C.session = null;
 
   let undoHandover = false;

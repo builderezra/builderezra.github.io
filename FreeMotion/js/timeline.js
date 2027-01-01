@@ -327,6 +327,7 @@ window.FM = window.FM || {};
     group: '#aba293', adjust: '#86c290', adjustment: '#86c290', camera: '#aba293' };
   const LIGHT_SPAWN = { '#2bbfa8': '#7aaed6', '#e0913f': '#e3926a', '#df5b5b': '#e67b9a', '#9b6dff': '#b896ec',
     '#46c98a': '#86c290', '#4d8bf0': '#7aaed6', '#e85f9e': '#e67b9a', '#d9b13f': '#ecb93e' };
+  CUTLINE_TYPE.null = '#e0655c'; LIGHT_TYPE.null = '#d9604f';
   function cutlineClipColor(layer) {
     const ui = document.documentElement.getAttribute('data-ui');
     const kind = layer.type === 'video' && FM.soundOnly && (!FM.fullEditor || FM.fullEditor()) && FM.soundOnly(layer) ? 'audio' : layer.type;
@@ -462,6 +463,7 @@ window.FM = window.FM || {};
     const out = [];
     const add = (c, k, addr, fx) => { if (c) out.push({ c: c, k: k, addr: addr, fx: fx || null }); };
     Object.keys(layer.transform).forEach(k => add(layer.transform, k, 'transform.' + k));
+    if (layer.type === 'camera') { ['camHand', 'camDepth', 'camLook'].forEach(k => add(layer, k, k)); add(layer.focus, 'on', 'focus.on'); }
     add(layer, 'volume', 'volume'); add(layer, 'speed', 'speed');
     add(layer, 'fill', 'fill'); add(layer, 'color', 'color');
     if (layer.fillGradient) ['ox', 'oy'].forEach(k => add(layer.fillGradient, k, 'fillGradient.' + k));
@@ -471,6 +473,8 @@ window.FM = window.FM || {};
     if (layer.shadow) ['blur', 'dx', 'dy', 'alpha', 'color'].forEach(k => add(layer.shadow, k, 'shadow.' + k));
     if (layer.trimPath) ['start', 'end', 'offset'].forEach(k => add(layer.trimPath, k, 'trimPath.' + k));
     if (layer.shp && FM.shapeKindOf) { const K = FM.shapeKindOf(layer); if (K) K.sets.forEach(s => add(layer.shp, s.key, 'shp.' + s.key)); }
+    if (layer.type === 'shape' && layer.shape !== 'rect') add(layer, 'soft', 'soft');
+    if (layer.type === 'shape' && layer.turns) add(layer.turns, 'at', 'turns.at');
     if (layer.type === 'shape' && layer.shape === 'path' && !layer.closed) {
       add(layer, 'trimStart', 'drawOn.from');
       add(layer, 'trimEnd', 'drawOn.to');
@@ -1381,7 +1385,7 @@ window.FM = window.FM || {};
             d.el.classList.add('row-part');
             d.el.style.transform = 'translateY(' + (targetTop + k * slotH - d.top) + 'px)';
           });
-          setTimeout(() => { cleanup(); applyDrop(); }, 160);
+          FM.stepLater(() => { cleanup(); applyDrop(); }, 160)();
           return;
         }
         cleanup();
@@ -3040,7 +3044,7 @@ window.FM = window.FM || {};
   };
   FM.hitDelays = function (layer) {
     const out = [], own = new Set(); if (!layer || !FM.eachRefFx) return out; FM.eachFx(layer, function (e) { own.add(e); }); out.layer = layer;
-    FM.eachRefFx(layer, function (e) { const p = e.type === 'hit' && e.params, put = p && +p.base >= 0; if (p && (FM.isAnimated(p.delay) || +p.delay) && (put || own.has(e)) && !FM.isAnimated(p.when) && !Math.round(+p.when || 0)) out.push([p, p.delay, !put && layer.type === 'group']); });
+    FM.eachRefFx(layer, function (e) { const how = FM.fxRegistry.strikes(e.type), p = how && e.params, put = p && +p.base >= 0; if (p && (how > 1 || FM.isAnimated(p.delay) || +p.delay) && (put || own.has(e)) && !FM.isAnimated(p.when) && !Math.round(+p.when || 0)) out.push([p, p.delay || 0, !put && layer.type === 'group']); });
     return out;
   };
   FM.shiftHits = function (hits, delta) {

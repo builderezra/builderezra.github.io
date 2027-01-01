@@ -95,6 +95,7 @@ window.FM = window.FM || {};
     ownriso: 'stylize', ownthermal: 'stylize', ownchrome: 'stylize', ownlines: 'stylize', ownpaper: 'stylize', ownbricks: 'stylize',
     hit: 'move',
     cartoonwobble: 'distort',
+    rumbleshake: 'move', handheldshake: 'move', beatshake: 'move', impactshake: 'move',
   };
   const CATEGORY_LABELS = {
     color: 'Colouring',
@@ -590,7 +591,10 @@ window.FM = window.FM || {};
     get: function (id) { return REG[id] || null; },
     gates: function () { return { mediaOnly: Object.keys(MEDIA_ONLY), textOnly: Object.keys(TEXT_ONLY), adjOk: Object.keys(ADJ_OK) }; },
     all: function () { return (FM.EFFECTS || []).map(d => REG[d.type]).filter(e => e && !e.hidden); },
-    byCategory: function (catKey) { const l = (FM.EFFECTS || []).map(d => REG[d.type]).filter(e => e && !e.hidden && e.category === catKey), first = l.filter(e => e.id === 'hit'); return first.length ? first.concat(l.filter(e => e.id !== 'hit')) : l; },
+    byCategory: function (catKey) {
+      const l = (FM.EFFECTS || []).map(d => REG[d.type]).filter(e => e && !e.hidden && e.category === catKey), take = ids => ids.map(id => l.find(e => e.id === id)).filter(Boolean), first = take(['hit']), four = take(['impactshake', 'beatshake', 'handheldshake', 'rumbleshake']);
+      return first.length || four.length ? [].concat.apply(first, l.filter(e => first.indexOf(e) < 0 && four.indexOf(e) < 0).map(e => e.id === 'shake' ? [e].concat(four) : [e])) : l;
+    },
     allIncludingHidden: function () { return (FM.EFFECTS || []).map(d => REG[d.type]); },
     categories: function () { return FM.FX_CATEGORIES; },
     migrate: function (f) {
@@ -653,17 +657,18 @@ window.FM = window.FM || {};
       if (play && len > 0) inst.params[play[0]] = { kf: [{ t: from, v: play[1], e: 'linear' }, { t: from + Math.min(PLAY_S, len * PLAY_SHARE), v: play[2], e: 'easeOut' }] };
       return inst;
     },
+    strikes: function (type) { return type === 'hit' || type === 'impactshake' ? 1 : type === 'beatshake' || type === 'rumbleshake' ? 2 : 0; },
     hitHere: function (inst, layer, at, exact) {
-      const p = inst && inst.type === 'hit' && layer && inst.params; if (!p || FM.isAnimated(p.delay) || Math.round(+FM.evalProp(p.when || 0, at))) return inst;
-      const s = +layer.start || 0, from = FM.hitFrom(layer, FM.scene), off = at - from, end = (layer.type === 'group' && FM.groupDescendants ? FM.groupDescendants(layer.id) : []).reduce((m, v) => v.type === 'group' ? m : Math.max(m, (+v.start || 0) + (+v.duration || 0)), s + (+layer.duration || 0)), on = off >= (exact ? 0.001 : 0.25) && at < end;
+      const how = inst ? this.strikes(inst.type) : 0, p = how && layer && inst.params; if (!p || FM.isAnimated(p.delay) || Math.round(+FM.evalProp(p.when || 0, at))) return inst;
+      const s = +layer.start || 0, from = FM.hitFrom(layer, FM.scene), off = at - from, end = (layer.type === 'group' && FM.groupDescendants ? FM.groupDescendants(layer.id) : []).reduce((m, v) => v.type === 'group' ? m : Math.max(m, (+v.start || 0) + (+v.duration || 0)), s + (+layer.duration || 0)), on = off >= (exact || how > 1 ? 0.001 : 0.25) && at < end;
       p.delay = on ? Math.floor(off * 1000 + 1e-6) / 1000 : 0; p.base = on ? from - s : -1;
       return inst;
     },
     hitFree: function (fx) {
-      const free = e => e && e.type === 'hit' && e.params && +e.params.base >= 0 ? Object.assign({}, e, { params: Object.assign({}, e.params, { base: -1 }) }) : e;
+      const free = e => e && this.strikes(e.type) && e.params && +e.params.base >= 0 ? Object.assign({}, e, { params: Object.assign({}, e.params, { base: -1 }) }) : e;
       return FM.isFxContainer && FM.isFxContainer(fx) ? (fx.effects.some(k => free(k) !== k) ? Object.assign({}, fx, { effects: fx.effects.map(free) }) : fx) : free(fx);
     },
-    hitLoose: function (list) { FM.eachFx({ effects: list }, function (e) { if (e.type === 'hit' && e.params && +e.params.base >= 0) e.params.base = -1; }); return list; },
+    hitLoose: function (list) { FM.eachFx({ effects: list }, e => { if (this.strikes(e.type) && e.params && +e.params.base >= 0) e.params.base = -1; }); return list; },
     forLayer: function (inst, layer) {
       const rows = inst && REG[inst.type] ? REG[inst.type].params : []; rows.forEach(p => { if (p.plain !== undefined) inst.params[p.key] = p.default; });
       if (inst && hasOwnA(FLAT, inst.type) && flatLayer(layer)) Object.assign(inst.params, FLAT[inst.type]);
@@ -700,11 +705,12 @@ window.FM = window.FM || {};
       const cur = Number(raw == null ? (ctrl ? (ctrl.legacy != null ? ctrl.legacy : ctrl.default) : undefined) : FM.evalProp(raw, FM.time || 0));
       return Array.isArray(w.is) ? w.is.indexOf(cur) >= 0 : cur === Number(w.is);
     },
-    takesEffects: function (layer) { return !!layer && layer.type !== 'camera' && layer.type !== 'null'; },
+    takesEffects: function (layer) { return !!layer && layer.type !== 'camera'; },
     supportsLayer: function (id, layer) {
       const e = REG[id];
       if (!e || typeof e !== 'object' || !layer) return false;
       if (!FM.fxRegistry.takesEffects(layer)) return false;
+      if (layer.type === 'null') return !!(FM.movesLayer && FM.movesLayer(id));
       if (e.appliesTo === 'media' && !(layer.type === 'video' || layer.type === 'image')) return false;
       if (e.appliesTo === 'text' && layer.type !== 'text') return false;
       if (layer.type === 'adjustment' && !ADJ_OK[id] && !(id === 'flashdark' && FM.fullEditor && FM.fullEditor())) return false;
