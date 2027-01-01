@@ -98,10 +98,18 @@ window.FM = window.FM || {};
       const onSeeked = () => { if (el.seeking || landed) return; landed = true; onceShown(el, target, finish); };
       el.addEventListener('seeked', onSeeked);
       try { el.currentTime = target; } catch (e) { finish(); }
-      netTimer = setTimeout(() => {
+      let was = leaves;
+      const net = () => {
+        if (leaves !== was) {
+          was = leaves; landed = false;
+          netTimer = setTimeout(net, 1500);
+          try { el.currentTime = target; } catch (e) { finish(); }
+          return;
+        }
         _staleSeeks.push((label || 'a video layer') + ' at ' + target.toFixed(2) + 's');
         finish();
-      }, 1500);
+      };
+      netTimer = setTimeout(net, 1500);
     });
   }
   FM._exportSeekVideo = seekVideo;
@@ -820,6 +828,13 @@ window.FM = window.FM || {};
   const ENC_STALL_MS = 20000;
   function encStallMs(started) { return FM._exportStallMs > 0 ? FM._exportStallMs : (started ? ENC_STALL_MS : ENC_FIRST_MS); }
   FM._encStallMs = encStallMs; FM._encStallMargin = ENC_STALL_MARGIN;
+  let leaves = 0;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leaves++; });
+  async function inFront(wake) {
+    const from = performance.now(), most = savesByShare() ? Infinity : FM._exportBackMs || 20000;
+    while (document.hidden && performance.now() - from < most) await new Promise(r => setTimeout(r, 250));
+    for (let left = wake; left > 0 && !FM._exportCancel; left -= 100) await new Promise(r => setTimeout(r, 100));
+  }
   function encWatch() { const w = { at: 0, error: null, size: null }; w.out = function () { w.at = performance.now(); }; return w; }
   async function encWait(enc, watch, o) {
     const cancelled = o.cancelled || (() => !!(FM._exporting && FM._exportCancel));
@@ -1221,6 +1236,25 @@ window.FM = window.FM || {};
     aacSupported,
     FRAMES_MAX,
     progress: progressNow,
+    async runToEnd(opts) {
+      let best = 0, still = 0, was = null;
+      for (;;) {
+        const at = leaves;
+        try { return await FM.exporter.run(opts); } catch (err) {
+          const e = was && /^(NO_VIDEO_CODEC|VIDEO_TOO_BIG)$/.test(err.message) ? was : err, kept = e.fmKept || 0;
+          if (e.message === 'CANCELLED' || FM._exportCancel) throw new Error('CANCELLED');
+          if (kept > best) { best = kept; still = 0; } else still++;
+          if (!(e.fmDied || leaves !== at) || still > 1) throw e;
+          was = e;
+          if (opts.onProgress) opts.onProgress(best / (e.fmOf || 1), 'Carrying on…', true);
+          FM._exporting = true;
+          await inFront(still ? 2000 : 400);
+          FM._exporting = false;
+          if (FM._exportCancel) { if (FM.exportResume) { try { await FM.exportResume.clear(); } catch (e2) {} } throw new Error('CANCELLED'); }
+        }
+      }
+    },
+
     async run(opts) {
       endAudition();
       if (typeof VideoEncoder === 'undefined' || typeof window.Mp4Muxer === 'undefined') {
@@ -1273,7 +1307,7 @@ window.FM = window.FM || {};
 
       let exportCaches = [];
       FM._exporting = true;
-      let delivered = false, recorder = null, poster = null, releaseVideos = null, encoder = null;
+      let delivered = false, recorder = null, poster = null, releaseVideos = null, encoder = null, died = null;
       try {
       let mix = null;
       try { mix = await buildAudioMix(scene, start, end, s => opts.onProgress && opts.onProgress(0, s, true)); }
@@ -1386,7 +1420,7 @@ window.FM = window.FM || {};
       vw.size = async () => { const fits = await largestMp4Size(outW, outH, fps, bitrate); return { w: outW, h: outH, fitW: fits ? fits.w : 0, fitH: fits ? fits.h : 0, custom: custom, stalled: true }; };
       encoder = new VideoEncoder({
         output: (chunk, meta) => { vw.out(); muxer.addVideoChunk(chunk, meta); if (recorder) recorder.add(chunk, meta); },
-        error: e => { vidErr = e; vw.error = e; console.error('video encode', e); },
+        error: e => { vidErr = e; died = e; vw.error = e; console.error('video encode', e); },
       });
       encoder.configure({ codec, width: outW, height: outH, bitrate, framerate: fps });
       const preroll = XR ? XR.prerollFrames(scene, fps, start + resumeFrom / fps) : 0;
@@ -1490,6 +1524,14 @@ window.FM = window.FM || {};
         await deliver(outBlob, outName);
       }
       delivered = true;
+      } catch (err) {
+        const e = died || err;
+        if (recorder && !FM._exportCancel) { try { await recorder.settle(); } catch (e2) {} }
+        if (e && typeof e === 'object') {
+          e.fmDied = !!died; e.fmOf = totalFrames;
+          e.fmKept = (recorder && recorder.parts) ? Math.min(totalFrames, FM.exportResume.nextFrameForTs(recorder.lastTs, 1e6 / fps)) : 0;
+        }
+        throw e;
       } finally {
         tally(0, 0, 0);
         freeExportCaches(exportCaches);

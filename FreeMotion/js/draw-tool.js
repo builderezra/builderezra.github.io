@@ -777,7 +777,7 @@ window.FM = window.FM || {};
     });
     el.addEventListener('pointermove', function (e) {
       if (!pd || otherNudgeFinger(e)) return;
-      if (e.pointerType === 'mouse' && e.buttons === 0) { pd = null; return; }
+      if (e.pointerType === 'mouse' && e.buttons === 0) { end(e); return; }
       var sens = (FM.scene.project.width || 1080) / 640;
       opts.set(pd.cx + (e.clientX - pd.x) * sens, pd.cy + (e.clientY - pd.y) * sens);
       e.preventDefault();

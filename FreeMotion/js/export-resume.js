@@ -57,12 +57,17 @@ window.FM = window.FM || {};
     if (!scene || !FM.eachFx) return 0;
     let frames = 0;
     const maxOf = (v) => (v && Array.isArray(v.kf)) ? v.kf.reduce((m, k) => Math.max(m, +k.v || 0), 0) : (v == null ? 1 : Math.max(0, +v || 0));
+    const peakOf = (v) => {
+      let m = maxOf(v);
+      if (v && Array.isArray(v.kf)) for (let i = 1; i < v.kf.length; i++) for (let j = 1; j < 24; j++) m = Math.max(m, +FM.evalProp(v, v.kf[i - 1].t + (v.kf[i].t - v.kf[i - 1].t) * j / 24) || 0);
+      return m;
+    };
     for (const layer of (scene.layers || [])) {
       FM.eachFx(layer, fx => {
         if (!fx || fx.enabled === false || TEMPORAL_FX.indexOf(fx.type) < 0) return;
         let need = 25;
         if (fx.type === 'motionflow' && Math.round(maxOf(fx.params && fx.params.style) ) === 2) {
-          const persist = Math.min(0.96, 0.35 + maxOf(fx.params && fx.params.amount) * 0.3);
+          const persist = Math.min(0.96, 0.35 + peakOf(fx.params && fx.params.amount) * 0.3);
           const each = fps > 0 && scene.project && scene.project.fps > 0 ? Math.max(1, fps / scene.project.fps) : 1;
           need = Math.max(25, Math.ceil(Math.log(0.05) / Math.log(Math.max(0.01, Math.min(0.999, persist))) * each));
         }
@@ -230,7 +235,6 @@ window.FM = window.FM || {};
   FM.exportResume = {
     JOB_KEY: JOB_KEY, PART_PREFIX: PART_PREFIX, FORMAT: FORMAT, MAX_BYTES: MAX_BYTES,
     signature: signature,
-    _prerollFrames: prerollFrames,
     chunkRecord: chunkRecord,
     configRecord: configRecord,
     nextFrameForTs: nextFrameForTs,

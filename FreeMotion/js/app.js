@@ -3007,9 +3007,10 @@ window.FM = window.FM || {};
     if (FM.toast) FM.toast((opts.mask ? 'Masking group: its top layer clips the rest' : 'Grouped ' + members.length + ' layers') + (notes.length ? '. ' + notes.join('. ') : ''), notes.length ? 5000 : undefined);
     if (FM.history) FM.history.commit();
   };
+  const keysMove = v => !!(FM.isAnimated && FM.isAnimated(v)) && v.kf.some(k => k.v !== v.kf[0].v || k.to || k.ti);
   function bakeGroupTransform(g) {
     const gt = g.transform || {};
-    const anim = ['x', 'y', 'rotation', 'scale', 'z'].some(k => FM.isAnimated && FM.isAnimated(gt[k]));
+    const anim = ['x', 'y', 'rotation', 'scale', 'z'].some(k => keysMove(gt[k]));
     const gx = FM.evalProp(gt.x, 0) || 0, gy = FM.evalProp(gt.y, 0) || 0;
     const grot = FM.evalProp(gt.rotation, 0) || 0, gsc = FM.evalProp(gt.scale, 0);
     const sc = (typeof gsc === 'number' && isFinite(gsc) && gsc !== 0) ? gsc : 1;
@@ -3031,7 +3032,7 @@ window.FM = window.FM || {};
   }
   function bakeGroupLook(g) {
     const gt = g.transform || {};
-    const animOp = !!(FM.isAnimated && FM.isAnimated(gt.opacity));
+    const animOp = keysMove(gt.opacity);
     let gop = 1;
     if (!animOp) { const v = FM.evalProp(gt.opacity, 0); gop = (typeof v === 'number' && isFinite(v)) ? v : 1; }
     const hidden = g.visible === false;
@@ -3042,6 +3043,7 @@ window.FM = window.FM || {};
     FM.groupHolds(g.id).forEach(l => {
       if (hidden) l.visible = false;
       const t = l.transform; if (!t) return;
+      if (gop !== 1 && FM.isAnimated && FM.isAnimated(t.opacity)) t.opacity.kf.forEach(k => { if (typeof k.v === 'number') k.v *= gop; });
       if (gop !== 1 && !(FM.isAnimated && FM.isAnimated(t.opacity))) {
         const lo = FM.evalProp(t.opacity, 0);
         t.opacity = ((typeof lo === 'number' && isFinite(lo)) ? lo : 1) * gop;
@@ -4719,7 +4721,7 @@ window.FM = window.FM || {};
       } else if (fmt === 'frames') {
         await FM.exporter.runFrames({ scale, fps, from, to, name: expName, transparent, format: 'png', outW, outH, onProgress, onReady: readyCard });
       } else {
-        await FM.exporter.run({ scale, fps, bitrate, name: expName, from, to, outW, outH, onProgress, onNote,
+        await FM.exporter.runToEnd({ scale, fps, bitrate, name: expName, from, to, outW, outH, onProgress, onNote,
                                 onReady: readyCard });
       }
       away();
@@ -4734,6 +4736,7 @@ window.FM = window.FM || {};
       else if (e.message === 'FRAMES_TOO_BIG' && e.fmOver === 'frames') alert('That PNG sequence would be ' + e.fmFrames + ' frames, and a PNG sequence holds at most ' + e.fmMax + '. Shorten the range or lower the frame rate and try again.');
       else if (e.message === 'FRAMES_TOO_BIG') alert('That PNG sequence is too large to build in memory. Shorten the range, lower the frame rate, or drop the resolution and try again.');
       else if (e.message === 'NO_ZIP_WRITER') alert('The frame-sequence exporter failed to load. Please hard-refresh and try again.');
+      else if (e.fmKept >= e.fmOf / 100) FM.reportError('exporting a video', e, 'The export stopped at ' + Math.floor(e.fmKept / e.fmOf * 100) + '%, so the file is not made yet.\n\nThat part is saved. Press Export again with the same settings and it carries on from there.');
       else FM.reportError('exporting a video', e, 'The export stopped before it finished, and the file was not made.\n\nWorth trying: a shorter range, a lower resolution, or closing other tabs. Most export failures are the browser running out of memory.');
     } finally {
       wakeOff();

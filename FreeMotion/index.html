@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>FreeMotion</title>
-<meta name="fm-build" content="v19.15">
+<meta name="fm-build" content="v19.16">
 <meta name="fm-pics" content="fx-pics/manifest.json?v=0793548344724">
 <style>html,body{background:#060c0f}html[data-ui="light"],html[data-ui="light"] body{background:var(--nl-paper,#fffaf0)}html[data-ui="cutline"],html[data-ui="cutline"] body{background:var(--nl-ground,#060606)}html[data-colours="before"]{--nl-ground:#121110;--nl-paper:#f3eee5}</style>
 <link rel="stylesheet" href="styles.css?v=f1aabc1551">
@@ -63,7 +63,7 @@
     'use strict';
     var FM = window.FM = window.FM || {};
     var de = document.documentElement;
-    var FILES = { cutline: 'theme-cutline.css?v=30875fbe54', light: 'theme-light.css?v=2999d76a50' };
+    var FILES = { cutline: 'theme-cutline.css?v=9038db37c1', light: 'theme-light.css?v=2c4e516d66' };
     var BAR = { cutline: '#060606', light: '#ffffff' };
     var OLD_BAR = { cutline: '#121110', light: '#fffcf6' };
     var TONE = { '--n-accent': ['#ff4b54', '#ff4b54'], '--n-focus': ['#feaba6', '#ff4b54'], '--n-bg': ['#060606', '#fffaf0'] };
@@ -1671,7 +1671,7 @@
   <div id="app">
     <header id="topbar">
       <button id="btn-back" class="icon-btn tb-back" title="Back to projects" aria-label="Back to projects"><svg viewBox="0 0 24 24" class="ico" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5l-7.5 7.5 7.5 7.5"/></svg></button>
-      <div class="brand"><span class="brand-name"><svg class="fm-ic brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M8.5 5.8v12.4a.8.8 0 0 0 1.2.7l9.9-6.2a.8.8 0 0 0 0-1.4L9.7 5.1a.8.8 0 0 0-1.2.7z"/></svg>FreeMotion</span> <span class="ver" id="ver" title="Tap to force-update to the very latest build">v19.15</span></div>
+      <div class="brand"><span class="brand-name"><svg class="fm-ic brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M8.5 5.8v12.4a.8.8 0 0 0 1.2.7l9.9-6.2a.8.8 0 0 0 0-1.4L9.7 5.1a.8.8 0 0 0-1.2.7z"/></svg>FreeMotion</span> <span class="ver" id="ver" title="Tap to force-update to the very latest build">v19.16</span></div>
       <div class="top-actions">
         <span class="spacer"></span>
         <input id="proj-name" class="proj-name" type="text" value="Untitled" title="Project name" spellcheck="false">
@@ -2237,7 +2237,7 @@
   <script src="js/addmenu.js?v=70d8786296"></script>
   <script src="js/sheet-pull.js?v=610214dddd"></script>   
   <script src="js/quick-add.js?v=182e0da66b"></script>   
-  <script src="js/inspector.js?v=72604c1b96"></script>
+  <script src="js/inspector.js?v=b35dc10f3d"></script>
   <script src="js/simple-tools.js?v=d4848bcd62"></script>   
   <script src="js/fx-browser.js?v=707b80833f"></script>
   <script src="js/elements-browser.js?v=32cdb9e663"></script>
@@ -2250,7 +2250,7 @@
   <script src="js/notepad.js?v=1692cd99d6"></script>
   <script src="js/popfrom.js?v=7aedda0134"></script>
   <script src="js/export-card.js?v=3620615b7e"></script>   
-  <script src="js/draw-tool.js?v=044e40497a"></script>
+  <script src="js/draw-tool.js?v=9669e88be9"></script>
   <script src="js/point-edit.js?v=24be2e2841"></script>
   <script src="js/crop-tool.js?v=ca1f89e3ec"></script>
   <script src="js/fill-drag.js?v=ea0e61ba57"></script>
@@ -2269,7 +2269,7 @@
   <script src="js/beat.js?v=5351b46bec"></script>
   <script src="js/history.js?v=8325c8fcdf"></script>
   <script src="js/storage.js?v=9dd056aa0c"></script>
-  <script src="js/export-resume.js?v=42556132ef"></script>
+  <script src="js/export-resume.js?v=e8ee56f343"></script>
   <script src="js/medialib.js?v=99c3e0c8e6"></script>
   <script src="js/template-fill.js?v=b697f9ac9d"></script>
   <script src="js/home-arrow.js?v=e119c539ab"></script>   
@@ -2278,7 +2278,7 @@
   <script src="js/graph-editor.js?v=1c7705341a"></script>
   <script src="js/gif-encode.js?v=d27d6a9a9a"></script>
   <script src="js/zip-write.js?v=f9bc25dd57"></script>
-  <script src="js/exporter.js?v=166c0f6aa8"></script>
+  <script src="js/exporter.js?v=cd75c49366"></script>
   <script src="js/sample.js?v=2164e1302a"></script>
   <script src="js/contextmenu.js?v=1be2a4746c"></script>
   <script src="js/media-info.js?v=94f5adc9bd"></script>   
@@ -2289,7 +2289,7 @@
   <script src="js/audio-health.js?v=bd9ceb2f02"></script>
   <script src="js/editor-mode.js?v=90fd1ecf29"></script>   
   <script src="js/editor-morph.js?v=406ed3e2dc"></script>   
-  <script src="js/app.js?v=d21f7df59e"></script>
+  <script src="js/app.js?v=ea67591e71"></script>
   <script src="js/audio-tools.js?v=91f3d56be6"></script>
   <script src="js/noise-reduction.js?v=f45e40d25b"></script>   
   <script src="js/auto-duck.js?v=b42f6d976a"></script>   

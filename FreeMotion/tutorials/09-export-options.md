@@ -20,4 +20,6 @@ Tip: To export only a part on a phone, set the marks first. Slide to where it sh
 
 Tip: **Picture** saves the frame at the playhead, so slide to the frame you want first.
 
+Tip: If a phone call or another app interrupts a video export, come back to FreeMotion and it carries on by itself from where it stopped.
+
 If it doesn't work: If the up-arrow is missing, several clips are selected: tap the back arrow at the top left once. If **Sound** is greyed, there is nothing to hear: tap it and the card says why. A GIF is capped at 640 pixels on its longest side (a tall phone video comes out 360 × 640), 50 frames per second and 256 colours.

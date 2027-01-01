@@ -5472,7 +5472,7 @@ window.FM = window.FM || {};
         const a = ang(e); let d = a - rd.a; d -= 360 * Math.round(d / 360); rd.acc += d; rd.a = a;
         const raw = rd.v + rd.acc;
         const notch = Math.round(raw / SNAP_DEG) * SNAP_DEG;
-        const held = Math.abs(raw - notch) <= snapTol();
+        const tol = snapTol(), held = tol > 0 && Math.abs(raw - notch) <= tol;
         if (held && notch !== lastNotch) {
           lastNotch = notch;
           if (navigator.vibrate) { try { navigator.vibrate(9); } catch (_) {} }
@@ -6857,7 +6857,6 @@ window.FM = window.FM || {};
     _full: { ask: function () { if (fullWanted()) fullAsk(true); }, leave: function () { if (_fullOn && !_fullPress && fullWanted()) fullGhostTake(document.getElementById('inspector-panel')); }, tall: function (layer) { return tallPage(layer); }, on: function () { return _fullOn; }, held: function () { return _fullPress && _fullWant != null; }, holds: function (layer) { return fullHolds(layer); }, settle: function () { _fullAnims.slice().forEach(a => { try { a.finish(); } catch (e) {} }); fullGhostLiveDrop(); fullGhostDrop(); }, ghost: function () { return _fullGhostLive || _fullGhost; },
       down: function () { if (!_fullOn || tallPage(FM.selectedLayer(FM.scene))) return; fullStop(); fullGhostDrop(); _fullWant = null; _fullOn = false; document.body.classList.remove('insp-full-open'); } },
     _frameToggles: function (box) { frameToggles(box); },
-    _styleBlockedReason: styleBlockedReason,
     _mergedStack: mergedStack,
     openFxTab(key, o) {
       if (FM._fltOpen) FM._fltOpen(key === 'filters' && !!(o && o.tall));
