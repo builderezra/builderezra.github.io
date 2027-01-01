@@ -2,7 +2,7 @@ window.FM = window.FM || {};
 (function (FM) {
   'use strict';
   const T = {
-    move: { shake: 'amount speed twist|amount twist zoom|w', pulse: 'amount speed|amount|w', swing: 'angle speed|angle|', wiggle: 'amount speed|amount|', spin: 'speed||', orbit: 'radius speed|radius|', drift: 'x y|x=0 y=0|',
+    move: { hit: 'amount rumble rest||', shake: 'amount speed twist|amount twist zoom|w', pulse: 'amount speed|amount|w', swing: 'angle speed|angle|', wiggle: 'amount speed|amount|', spin: 'speed||', orbit: 'radius speed|radius|', drift: 'x y|x=0 y=0|',
       squish: 'amount|amount|h', tileshift: 'amount size|amount=0|w', tilerotate: 'angle size|angle=0|w', wrapshift: 'offsetx|offsetx=0 offsety=0|w' },
     glitch: { glitch: 'amount speed|amount|w', rgbsplit: 'amount angle|amount|w', chromaticaberration: 'amount angle|amount|w', vhstape: 'amount|amount|w', crt: 'amount scale|amount|w', scanlines: 'amount softness|amount|w',
       blocknoise: 'amount speed|amount|w', pixelsort: 'length||w', compresscrunch: 'quality blocksize||w', timewarp: 'duration barwidth||w', moshbloom: 'amount|amount|v', framestutter: 'rate||v',

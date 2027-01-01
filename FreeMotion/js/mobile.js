@@ -802,7 +802,7 @@ window.FM = window.FM || {};
     var verSrc = document.querySelector('.ver');
     if (verM && verSrc) { var vm = verSrc.textContent.match(/v[\d.]+/); verM.textContent = vm ? vm[0] : ''; }
     var pnM = document.getElementById('proj-name-m');
-    function syncProjName() { if (pnM && document.activeElement !== pnM) pnM.value = (FM.scene.project.name || 'Untitled'); }
+    function syncProjName() { if (pnM && document.activeElement !== pnM) pnM.value = FM.placeName(); }
     if (pnM) {
       syncProjName();
       FM.nameField(pnM, function () { return FM.projectNamer(pnM); });

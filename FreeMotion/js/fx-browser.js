@@ -1848,8 +1848,11 @@ window.FM = window.FM || {};
   }
   function tfxShelves(tab) {
     if (tab !== 'animate') return TFX_SHELVES[tab] || [];
-    const words = FM.fxRegistry.all().filter(r => r && r.appliesTo === 'text').map(r => r.id);
-    return [['Text effects', words], ['Move effects', ['shake', 'wiggle', 'swing', 'spin', 'pulse', 'drift', 'orbit']]];
+    const placed = id => TFX_MOVES.some(m => m[0] === id) || Object.keys(TFX_SHELVES).some(k => TFX_SHELVES[k].some(s => s[1].indexOf(id) >= 0));
+    const words = TFX_LEAD.concat(FM.fxRegistry.all().filter(r => r && r.appliesTo === 'text' && TFX_LEAD.indexOf(r.id) < 0 && !placed(r.id)).map(r => r.id));
+    const moves = ['Move effects', ['hit', 'shake', 'wiggle', 'swing', 'spin', 'pulse', 'drift', 'orbit']];
+    TFX_MOVES.forEach(([id, after]) => { const l = moves[1], at = l.indexOf(after); if (l.indexOf(id) < 0) l.splice(at < 0 ? l.length : at + 1, 0, id); });
+    return [['Text effects', words], moves];
   }
   function tfxWell(id) { const w = el('span', 'tfx-well fx-' + id.replace(/^_/, '')); w.setAttribute('aria-hidden', 'true'); w.appendChild(el('span', 'tfx-aa', 'Aa')); return w; }
   const tfxReel = (lines, secs, how) => '<span class="tfx-reel' + (how ? ' ' + how : '') + '" style="--n:' + (how === 'c' ? lines.length : lines.length - 1) + ';--d:' + secs + 's"><b>' + lines.join('\n') + '</b></span>';
@@ -1864,7 +1867,7 @@ window.FM = window.FM || {};
     odometer: '0' + tfxReel(['0', '1'], 1, 't') + tfxReel(['9', '0'], 1, 't') + tfxReel(['7', '8', '9', '0'], 1, 'u'),
     textspacing: tfxLetters('Text'), textcurve: tfxLetters('Curve'), textreverse: tfxLetters('Text'),
     textrepeat: '<i>Aa</i> <i>Aa</i> <i>Aa</i>', wordhighlight: '<i>La</i> <i>la</i> <i>la</i>',
-    shake: 'Aa', wiggle: 'Aa', swing: 'Aa', spin: 'Aa', pulse: 'Aa', drift: 'Aa', orbit: 'Aa',
+    hit: 'Aa', shake: 'Aa', wiggle: 'Aa', swing: 'Aa', spin: 'Aa', pulse: 'Aa', drift: 'Aa', orbit: 'Aa',
   };
   const tfxMore = html => (w => w.insertAdjacentHTML('beforeend', html));
   const tfxIn = html => ((w, a) => a.insertAdjacentHTML('beforeend', html));
@@ -1885,6 +1888,17 @@ window.FM = window.FM || {};
       tfxMore('<svg class="tfx-px" viewBox="0 0 11 7">' + d.map((r, y) => Array.from(r).map((c, x) => c === '#' ? '<path d="M' + (x > 4 ? x + 1 : x) + ' ' + y + 'h1.04v1.04h-1.04z"/>' : '').join('')).join('') + '</svg>')(w);
     },
   };
+  const TFX_LEAD = [], TFX_MOVES = [];
+  function tfxBring(o) {
+    if (o.word) TFX_GO[o.id] = tfxLetters(o.word);
+    if (o.part !== undefined) TFX_PARTS[o.id] = o.part;
+    if (o.tab === 'animate' && o.shelf === 'Move effects') { TFX_MOVES.push([o.id, o.after]); return; }
+    if (o.tab === 'animate') { if (TFX_LEAD.indexOf(o.id) < 0) TFX_LEAD.push(o.id); return; }
+    const all = TFX_SHELVES[o.tab]; let on = all.find(s => s[0] === o.shelf);
+    if (!on) { on = [o.shelf, []]; all.splice(all.findIndex(s => s[0] === o.below) + 1 || all.length, 0, on); }
+    if (on[1].indexOf(o.id) < 0) on[1][o.first ? 'unshift' : 'push'](o.id);
+  }
+  (FM.tfxTiles || []).forEach(tfxBring);
   function tfxPlay(w) {
     const id = (/(?:^|\s)fx-([a-z0-9]+)/.exec(w.className) || [])[1], a = w.querySelector('.tfx-aa');
     if (!id || !a) return;
@@ -1904,9 +1918,9 @@ window.FM = window.FM || {};
   function tfxStrokeTile(L) {
     const on = !!(L && L.stroke && L.stroke.enabled);
     const t = el('button', 'tfx-tile' + (on ? ' tfx-pk' : '')); t.type = 'button'; t.setAttribute('aria-pressed', String(on));
-    t.setAttribute('aria-label', 'Stroke Colour' + (on ? ', on this text' : ''));
+    t.setAttribute('aria-label', 'Outline' + (on ? ', on this text' : ''));
     if (on) { const b = el('span', 'tfx-onb'); b.setAttribute('aria-hidden', 'true'); b.innerHTML = TFX_TICK; t.appendChild(b); }
-    t.appendChild(tfxWell('_stroke')); t.appendChild(el('span', 'tfx-nm', 'Stroke Colour'));
+    t.appendChild(tfxWell('_stroke')); t.appendChild(el('span', 'tfx-nm', 'Outline'));
     t.addEventListener('click', () => {
       const l = tfxLive(); if (!l) return;
       l.stroke = Object.assign({ enabled: false, width: 6, color: '#000000' }, l.stroke || {});
@@ -1949,7 +1963,7 @@ window.FM = window.FM || {};
     });
     inp.addEventListener('blur', done);
   };
-  FM.tfx2 = { SWATCHES: TFX_SWATCHES, TABS: TFX_TABS, TICK: TFX_TICK, shelves: tfxShelves, well: tfxWell, hex: tfxHex, label: tfxLabel, rest: tfxRest, resting: tfxResting };
+  FM.tfx2 = { SWATCHES: TFX_SWATCHES, TABS: TFX_TABS, TICK: TFX_TICK, shelves: tfxShelves, well: tfxWell, hex: tfxHex, label: tfxLabel, rest: tfxRest, resting: tfxResting, bring: tfxBring, lead: TFX_LEAD, moves: TFX_MOVES };
 
   function rebuild() {
     if (_side === 'filters' && !fltHere()) { if (FM.fxFilters) FM.fxFilters.clear(); sideIs('visual'); }

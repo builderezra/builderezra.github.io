@@ -3065,6 +3065,36 @@ window.FM = window.FM || {};
     return plan;
   };
   Object.assign(S.cmd, { follow(id, op, o) { return S.edit('Keep in frame', R => S.planFollow(R, id, op), o); } });
+  S.isCut = f => !!f && f.type === 'cutout';
+  S.canCut = l => !!l && (l.type === 'video' || l.type === 'image') && !(l.sm && l.sm.bg) && !!(FM.cutout && FM.cutout.cut);
+  const cutFx = l => { const all = fxList(l).filter(S.isCut); return all.filter(f => f.enabled !== false)[0] || all[0] || null; }, CUT = { edge: -100, soft: 0 }, CUT_KEYS = Object.keys(CUT);
+  S.cutOf = function (l) {
+    const f = cutFx(l); if (!f || f.enabled === false) return null;
+    const at = k => { const v = f.params && f.params[k] != null ? +FM.evalProp(f.params[k], FM.time || 0) : 0; return isFinite(v) ? v : 0; };
+    return { k: Math.round(at('keep')) === 1 ? 'background' : 'person', edge: at('edge'), soft: at('soft') };
+  };
+  S.cutPut = function (l, to) {
+    if (!to) { l.effects = fxList(l).filter(f => !S.isCut(f)); return; }
+    const now = S.cutOf(l) || {}; let f = cutFx(l);
+    if (!f) { f = FM.fxRegistry.makeInstance('cutout'); f.sm = 1; const list = fxList(l).slice(); let i = 0; while (list[i] && list[i].type === 'penmask') i++; list.splice(i, 0, f); l.effects = list; }
+    f.enabled = true; f.params = f.params || {}; if (to.k !== now.k) fxList(l).filter(q => q === f || (S.isCut(q) && q.enabled !== false)).forEach(q => { (q.params = q.params || {}).keep = to.k === 'background' ? 1 : 0; });
+    CUT_KEYS.forEach(k => { if (to[k] !== now[k]) FM.shiftProp(f.params, k, to[k], FM.time || 0, { min: CUT[k], max: 100 }); });
+  };
+  S.planCut = function (R, id, op, at) {
+    const l = byIdMap().get(id), now = S.cutOf(l), to = op.off ? null : Object.assign({ k: 'person', edge: 0, soft: 0 }, now, op);
+    if (!l) return refusePlan('gone');
+    if (!S.canCut(l)) return refusePlan('cutWhat');
+    if (op.off ? !now : !now && !op.k) return refusePlan(op.off ? 'nothingChanged' : 'gone');
+    if (to && now && ['k'].concat(CUT_KEYS).every(k => to[k] === now[k])) return null;
+    const plan = newPlan(op.off ? 'Cut-out off' : 'Cut out');
+    plan.arranges = false; plan.adopts = false; plan.keepSel = true; plan.touched.add(id);
+    plan.writes.push(() => S.cutPut(l, to)); if (at != null && isFinite(at)) plan.time = at;
+    plan.live = op.off ? line('cutOff') : op.k ? line(op.k === 'background' ? 'cutBackground' : 'cutPerson') : op.edge != null ? line('cutEdge', to.edge) : line('cutSoft', to.soft);
+    plan.after = () => { if (FM.requestRender) FM.requestRender(); };
+    return plan;
+  };
+  Object.assign(S.cmd, { cut(id, op, at, o) { return S.edit('Cut out', R => S.planCut(R, id, op, at), o); } });
+
   Object.assign(S.cmd, {
     fxToggle(id, which, on) { const d = FX_TOGGLES[which]; return S.edit(d ? (on ? d.name : d.name + ' off') : 'Effect', R => S.planFxToggle(R, id, which, on)); },
     fxStrength(id, which, op) { const d = FX_TOGGLES[which]; return S.edit(d ? (op.off ? d.name + ' off' : d.name) : 'Effect', R => S.planFxStrength(R, id, which, op)); },
@@ -3178,6 +3208,7 @@ window.FM = window.FM || {};
     plan.live = line('captionLookSet', ((FM.spineWords && FM.spineWords.tools && FM.spineWords.tools.capLooks) || {})[key] || key);
     return plan;
   };
+  FM.captionLooks = { list: S.CAPTION_LOOKS, of: S.captionLookOf, plan: S.planCaptionLook };
   S.planReplace = function (R, id, nrec) {
     const map = byIdMap(), L = map.get(id);
     if (!L || !nrec) return refusePlan('gone');
@@ -4646,7 +4677,7 @@ window.FM = window.FM || {};
     const list = L && Array.isArray(L.effects) ? L.effects : [], b = ref ? list[ref.i] : null;
     return !ref ? null : (ref.uid ? list.filter(f => f && f.uid === ref.uid)[0] : null) || (b && b.type === ref.type ? b : null);
   };
-  S.fxOn = L => segOwn(L).filter(f => f && f.enabled !== false && FM.fxRegistry.get(f.type) && !FM.fxRegistry.get(f.type).hidden && !(FM.isFxContainer && FM.isFxContainer(f)) && !S.isBgFill(f) && !S.isMatch(f));
+  S.fxOn = L => segOwn(L).filter(f => f && f.enabled !== false && FM.fxRegistry.get(f.type) && !FM.fxRegistry.get(f.type).hidden && !(FM.isFxContainer && FM.isFxContainer(f)) && !S.isBgFill(f) && !S.isMatch(f) && !S.isCut(f));
   const FX_LEN = 0.5, FX_LEN_MIN = 0.1, FX_LEN_MAX = 3;
   S.fxPage = function (L, f) {
     const X = FM.simpleFx, ends = fxEnds(f), r = X.of(f.type) || {}, full = f.smw === 'end' ? 1 : 0;

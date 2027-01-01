@@ -839,24 +839,45 @@ window.FM = window.FM || {};
     return !!s && (!!s.parent || FM.scene.layers.some(l => l.id !== s.id && l.type !== 'camera' && FM.maySteer(l) && !(FM.isAncestor && FM.isAncestor(FM.scene, s.id, l.id))));
   }
   FM.canParent = canParent;
+  FM.openGroup = function () {
+    if (!FM.groupContext || !FM.newLook || !FM.newLook.on || !FM.newLook.on()) return null;
+    const id = FM._liveGroupCtx ? FM._liveGroupCtx() : FM.groupContext;
+    return (id && FM.layerById(FM.scene, id)) || null;
+  };
+  FM.placeName = function () { const g = FM.openGroup(); return g ? (g.name || '').trim() || 'Group' : (FM.scene.project.name || '').trim() || 'Untitled'; };
+  FM.placeWord = function () { return FM.openGroup() ? 'Group name' : 'Project name'; };
+  const markOf = f => { const p = f && f.previousElementSibling; return p && p.classList.contains('grp-mark') ? p : null; };
+  FM.placeMark = function (field, on) {
+    let m = markOf(field);
+    if (!on) { if (m) m.remove(); return null; }
+    if (m) return m;
+    const NS = 'http://www.w3.org/2000/svg';
+    m = document.createElementNS(NS, 'svg');
+    m.setAttribute('class', 'grp-mark'); m.setAttribute('viewBox', '0 0 24 24'); m.setAttribute('aria-hidden', 'true');
+    FM.MARK.group.forEach(p => { const e = document.createElementNS(NS, 'path'); e.setAttribute('d', p[0]); e.setAttribute('fill', 'currentColor'); m.appendChild(e); });
+    field.parentNode.insertBefore(m, field);
+    return m;
+  };
   function syncTopBar() {
     const sel = FM.selectedLayer ? FM.selectedLayer(FM.scene) : null;
     const pn = document.getElementById('proj-name');
-    if (pn && document.activeElement !== pn) { pn.value = sel ? (sel.name || '') : ((FM.scene.project.name || '').trim() || 'Untitled'); pn.title = sel ? 'Layer name' : 'Project name'; }
+    if (pn && document.activeElement !== pn) { pn.value = sel ? (sel.name || '') : FM.placeName(); pn.title = sel ? 'Layer name' : FM.placeWord(); }
     if (pn) pn.classList.toggle('is-dupe', !sel);
     const held = !!(FM.inspector && FM.inspector._full && FM.inspector._full.holds && FM.inspector._full.holds(sel));
     const pns = document.getElementById('proj-name-s');
     if (pns && !held && document.activeElement !== pns) {
       const many = sel && FM.selectionIds && document.body.classList.contains('n-line') ? FM.selectionIds().length : 0;
-      pns.value = many > 1 ? many + ' layers' : sel ? (sel.name || '') : ((FM.scene.project.name || '').trim() || 'Untitled');
-      pns.title = many > 1 ? 'Layers chosen' : sel ? 'Layer name' : 'Project name';
+      pns.value = many > 1 ? many + ' layers' : sel ? (sel.name || '') : FM.placeName();
+      pns.title = many > 1 ? 'Layers chosen' : sel ? 'Layer name' : FM.placeWord();
       pns.readOnly = many > 1; pns.classList.toggle('is-many', many > 1);
-      pns.setAttribute('aria-label', pns.title);
+      pns.setAttribute('aria-label', pns.title); FM.placeMark(pns, !sel && !!FM.openGroup());
     }
     const pnsLbl = sel || !FM.fullEditor || !FM.fullEditor() ? document.querySelector('#inspector-panel .panel-title-label') : null;
     if (pnsLbl && !held) pnsLbl.textContent = sel ? 'Layer' : FM.fullEditor && !FM.fullEditor() ? 'Project' : 'Inspector';
-    const pnt = document.getElementById('proj-name-t'), pname = FM.scene.project.name || 'Untitled';
-    if (pnt && document.activeElement !== pnt && pnt.value !== pname) { pnt.value = pname; if (FM.pcTransportName) FM.pcTransportName(document.getElementById('transport')); }
+    const pnt = document.getElementById('proj-name-t'), pname = FM.placeName(), grp = !!FM.openGroup();
+    if (pnt && (!!markOf(pnt) !== grp || (document.activeElement !== pnt && pnt.value !== pname))) { if (document.activeElement !== pnt) pnt.value = pname; if (FM.pcTransportName) FM.pcTransportName(document.getElementById('transport')); }
+    const pnm = document.getElementById('proj-name-m');
+    if (pnm) { if (document.activeElement !== pnm && pnm.value !== pname) pnm.value = pname; pnm.setAttribute('aria-label', FM.placeWord()); FM.placeMark(pnm, grp); }
     const pcOwns = !!document.getElementById('t-sel');
     const delBtn = document.getElementById('btn-del-layer');
     if (delBtn && !pcOwns) delBtn.style.display = sel ? '' : 'none';
@@ -3091,6 +3112,7 @@ window.FM = window.FM || {};
     const cb = document.getElementById('btn-back-corner');
     if (cb) cb.setAttribute('aria-label', say);
   }
+  FM.groupCrumb = updateGroupCrumb;
   FM.enterGroup = function (id) {
     const g = FM.scene.layers.find(l => l.id === id && l.type === 'group');
     if (!g || FM.lockedNo(FM.heldAround(g))) return;
@@ -5738,11 +5760,11 @@ window.FM = window.FM || {};
   }
   function pcTransportName(t) {
     let n = document.getElementById('proj-name-t');
-    if (!t || !t._pcBuilt || !document.body.classList.contains('n-line')) { if (n) n.remove(); return; }
+    if (!t || !t._pcBuilt || !document.body.classList.contains('n-line')) { if (n) { FM.placeMark(n, false); n.remove(); } return; }
     if (!n) {
       n = document.createElement('input');
       n.id = 'proj-name-t'; n.className = 'proj-name-t'; n.type = 'text'; n.spellcheck = false; n.title = 'Project name'; n.setAttribute('aria-label', 'Project name');
-      n.value = (FM.scene && FM.scene.project && FM.scene.project.name) || 'Untitled';
+      n.value = FM.scene && FM.scene.project ? FM.placeName() : 'Untitled';
       const wide = () => pcTransportName(document.getElementById('transport'));
       nameField(n, () => projectNamer(n), wide);
       t.appendChild(n);
@@ -5756,6 +5778,8 @@ window.FM = window.FM || {};
     } else {
       [x0, x1] = pcNameSpan(t);
     }
+    const mk = FM.placeMark(n, !!FM.openGroup());
+    if (mk) { mk.style.left = Math.round(x0 + 6) + 'px'; mk.classList.toggle('in-band', band); x0 += 22; }
     const cs = getComputedStyle(n);
     if (!nameInk) nameInk = document.createElement('canvas').getContext('2d');
     nameInk.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
@@ -5765,8 +5789,8 @@ window.FM = window.FM || {};
     n.classList.toggle('in-band', band);
     n.style.left = Math.round(x0) + 'px';
     n.style.width = Math.max(44, Math.min(room, want)) + 'px';
-    n.style.visibility = room < 44 ? 'hidden' : '';
-    n.title = want > room && n.value ? n.value : 'Project name';
+    n.style.visibility = room < 44 ? 'hidden' : ''; if (mk) mk.style.visibility = n.style.visibility;
+    n.title = want > room && n.value ? n.value : FM.placeWord(); n.setAttribute('aria-label', FM.placeWord());
   }
   function nameField(field, who, after) {
     let own = null, was = '';
@@ -5801,12 +5825,13 @@ window.FM = window.FM || {};
     return { none: '', get: () => { const l = find(); return l ? l.name || '' : null; }, set: v => { const l = find(); if (!l) return; l.name = v; if (after) after(); if (FM.timeline) FM.timeline.rebuild(); } };
   }
   function projectNamer(field) {
+      const g = FM.openGroup(); if (g) return layerNamer(g, () => projectNameSay(field));
     const open = () => (FM.projects && FM.projects.currentId ? FM.projects.currentId() : null), id = open();
     return { none: 'Untitled', get: () => open() === id ? FM.scene.project.name || '' : null, set: v => { if (open() !== id) return; FM.scene.project.name = v; projectNameSay(field); } };
   }
   FM.nameField = nameField; FM.layerNamer = layerNamer; FM.projectNamer = projectNamer;
   function projectNameSay(from) {
-    const v = FM.scene.project.name, sel = FM.selectedLayer ? FM.selectedLayer(FM.scene) : null;
+    const v = FM.openGroup() ? FM.openGroup().name : FM.scene.project.name, sel = FM.selectedLayer ? FM.selectedLayer(FM.scene) : null;
     ['proj-name-m', 'proj-name-t'].concat(sel ? [] : ['proj-name', 'proj-name-s']).forEach(id => {
       const e = document.getElementById(id);
       if (e && e !== from && document.activeElement !== e) e.value = v;
@@ -5839,6 +5864,7 @@ window.FM = window.FM || {};
       if (!h || !h.el || !h.parent || h.el.isConnected === false) continue;
       try { h.parent.insertBefore(h.el, h.next && h.next.parentNode === h.parent ? h.next : null); } catch (e) {}
     }
+    { const n = document.getElementById('proj-name-t'); if (n) FM.placeMark(n, false); }
     ['t-home', 't-sel', 't-far', 'proj-name-t'].forEach(id => { const w = document.getElementById(id); if (w && !w.childNodes.length) w.remove(); else if (w) w.remove(); });
     t._pcHomes = null; t._pcBuilt = false;
     if (t._roomRO) { try { t._roomRO.disconnect(); } catch (e) {} t._roomRO = null; }

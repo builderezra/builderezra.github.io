@@ -268,7 +268,13 @@
     seen.push(e); if (seen.length > SEEN) seen.splice(oldest(seen, x => x !== e), 1);
     return e;
   }
-  function sees(src, o) { const sw = src.videoWidth || src.naturalWidth || src.width || 0, sh = src.videoHeight || src.naturalHeight || src.height || 0; return sw > 0 && sh > 0 && answer(src, sw, sh, { tok: o.tok, who: o.who, turn: o.turn }).s >= SURE; }
+  function surely(src, o) { const sw = src.videoWidth || src.naturalWidth || src.width || 0, sh = src.videoHeight || src.naturalHeight || src.height || 0; return sw > 0 && sh > 0 && answer(src, sw, sh, { tok: o.tok, who: o.who, turn: o.turn }).s >= SURE; }
+  function sees(src, o) {
+    if (!surely(src, o)) return false; const q = o.part; if (!q) return true;
+    const e = answer(src, src.videoWidth || src.naturalWidth || src.width, src.videoHeight || src.naturalHeight || src.height, { tok: o.tok, who: o.who, turn: o.turn }), b = e.b; let k = 0; if (!b) return false;
+    for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { const u = b[0] + (x + .5) / G * (b[2] - b[0]), v = b[1] + (y + .5) / G * (b[3] - b[1]); if (u >= q[0] && u < q[2] && v >= q[1] && v < q[3] && e.p[y * G + x] > .5) k++; }
+    return k >= 24;
+  }
   function sheet(W, H, not) {
     let n = 0, x = null; for (const q of sheets) n += q.cv.width * q.cv.height;
     while (sheets.length && (n + W * H > SHEET_PX || sheets.length >= SHEETS)) { const j = oldest(sheets, q => q.cv !== not); if (j < 0) break; const old = sheets.splice(j, 1)[0]; n -= old.cv.width * old.cv.height; if (!x) x = old.cv; else old.cv.width = old.cv.height = 0; }

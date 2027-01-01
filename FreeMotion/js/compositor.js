@@ -18738,7 +18738,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
   function drawTransition(target, tr, on, t, scene) {
     const P = scene.project, W = P.width, H = P.height, ts = target.canvas.__fmRS || 1, both = [tr.out, tr.inc], plates = FM.trPlates(W, H, Math.min(1, ts), _trDepth);
     const modes = on.map(function (l) { return FM.BLEND_MANUAL && FM.BLEND_MANUAL[l.blendMode] ? '' : BLEND[l.blendMode] || 'source-over'; });
-    const op = modes.every(function (m) { return m === modes[0]; }) && (modes[0] === 'source-over' || !on.some(function (l) { return FM.fillBehindFx(l); })) ? modes[0] : '';
+    const op = modes.every(function (m) { return m === modes[0]; }) && (modes[0] === 'source-over' || tr.over || !on.some(function (l) { return FM.fillBehindFx(l); })) ? modes[0] : '';
     _trDepth++;
     try {
       both.forEach(function (l, i) {
@@ -18752,13 +18752,13 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         c.save(); baseT(c);
         if (op) x.blendMode = 'normal';
         else c.drawImage(target.canvas, target.canvas.__fmOX || 0, target.canvas.__fmOY || 0, target.canvas.width / ts, target.canvas.height / ts);
-        if (fx) paintFillBehind(c, x, t, scene, fx);
+        if (fx && !tr.over) paintFillBehind(c, x, t, scene, fx);
         drawLayer(c, x, t, scene);
         c.restore();
       });
     } finally { _trDepth--; }
     const o = plates[2].getContext('2d');
-    o.save(); baseT(o); FM.trPaint(o, tr.kind || tr.type, tr.p, on.indexOf(tr.out) < 0 && op ? null : plates[0], on.indexOf(tr.inc) < 0 && op ? null : plates[1], W, H); o.restore();
+    o.save(); baseT(o); FM.trPaint(o, tr.kind || tr.type, tr.p, on.indexOf(tr.out) < 0 && op ? null : plates[0], on.indexOf(tr.inc) < 0 && op ? null : plates[1], W, H, false, tr); o.restore();
     target.save(); baseT(target);
     if (op !== 'source-over') { target.beginPath(); target.rect(0, 0, W, H); target.clip(); }
     if (!op) target.clearRect(0, 0, W, H);
@@ -18767,6 +18767,15 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     target.restore();
     const cuts = on.filter(function (l) { return /^mask-/.test(l.blendMode || ''); })[0];
     if (cuts) relayBackground(target, BLEND[cuts.blendMode]);
+  }
+  function trembleFill(target, tr, t, scene) {
+    const l = tr.inc, fx = FM.fillBehindFx(l), W = scene.project.width, H = scene.project.height; if (!fx) return;
+    const plates = FM.trPlates(W, H, Math.min(1, target.canvas.__fmRS || 1), _trDepth), c = plates[1].getContext('2d'), o = plates[2].getContext('2d'); let any = false;
+    _trDepth++;
+    try { any = paintFillBehind(c, Object.assign({}, l, { blendMode: 'normal' }), t, scene, fx); } finally { _trDepth--; }
+    if (!any) return;
+    o.save(); baseT(o); FM.trPaint(o, tr.kind, tr.p, null, plates[1], W, H, false, tr); o.restore();
+    target.save(); baseT(target); target.globalCompositeOperation = BLEND[l.blendMode] || 'source-over'; target.drawImage(plates[2], 0, 0, W, H); target.restore();
   }
   function baseT(c) {
     const cv = c.canvas, s = cv.__fmRS || 1;
@@ -19234,7 +19243,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
           }
         }
         if (!src) {
-          if (m.kind === 'video' && m.el.readyState < 2) {
+          if (m.kind === 'video' && (m.el.readyState < 2 || (m._away && !FM._exporting))) {
             if (!FM._exporting && m._lastFrame && m._lastFrame.width) src = m._lastFrame;
             else { ctx.restore(); return; }
           } else {
@@ -24631,12 +24640,12 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       return scene.layers.slice(Math.min(a, b) + 1, Math.max(a, b)).some(function (l) { return l.type !== 'audio' && !l.audioOnly && l.type !== 'camera' && l.type !== 'null' && (l.type !== 'group' || FM.fillBehindFx(l)) && FM.isLayerVisibleAt(l, t); });
     };
     const _trOn = _trn && FM.trPaint && (_trn.kind || (_trn.type === 'crossfade' && (soloActive || _iso || _isoTop || _trOpen(_trn.out) || _trOpen(_trn.inc) || _trMid()))) ? [_trn.out, _trn.inc].filter(function (l) {
-      if ((soloActive && !l.solo) || (_iso && _iso.mode === 1 && !_isoSet.has(l.id)) || (_isoTop && _isoLift(l))) return false;
+      if ((_trn.over && l === _trn.out) || (soloActive && !l.solo) || (_iso && _iso.mode === 1 && !_isoSet.has(l.id)) || (_isoTop && _isoLift(l))) return false;
       return !(memberToUnit && ((_iso && _iso.mode === 1) ? _isoUnit(l.id) : soloActive ? _soloUnit(l.id) : memberToUnit[l.id]));
     }) : null;
     const _trTop = _trOn && _trOn.length ? (_trOn.length > 1 ? (_trn.p < 0.5 ? _trn.out : _trn.inc) : _trOn[0]) : null;
     fillBehindPass(target, scene, t, function (L) {
-      if (_trOn && _trOn.indexOf(L) >= 0) return null;
+      if (_trOn && _trOn.indexOf(L) >= 0) { if (_trn.over) trembleFill(target, _trn, t, scene); return null; }
       if (soloActive && !L.solo) return null;
       if (_iso && _iso.mode === 1 && !_isoSet.has(L.id)) return null;
       if (L.type === 'camera') return null;

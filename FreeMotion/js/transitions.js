@@ -34,12 +34,19 @@
     const s = o.s == null ? 1 : o.s; c.scale(o.sx == null ? s : o.sx, o.sy == null ? s : o.sy);
     const M = o.tile && c.getTransform ? c.getTransform() : null, W = c.canvas.width, H = c.canvas.height, ex = M ? (Math.abs(M.a) * w + Math.abs(M.c) * h) / 2 + 1 : 0, ey = M ? (Math.abs(M.b) * w + Math.abs(M.d) * h) / 2 + 1 : 0;
     const past = (x, y) => { const X = M.a * x + M.c * y + M.e, Y = M.b * x + M.d * y + M.f; return X + ex < 0 || X - ex > W || Y + ey < 0 || Y - ey > H; };
-    if (o.tile) for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
+    const N = o.wide ? 2 : 1; if (o.tile) for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) {
       if (!i && !j || o.tile !== true && Math.hypot(i * w, j * h) / 2 >= o.tile || M && past(i * w, j * h)) continue;
-      c.save(); c.translate(i * w, j * h); c.scale(i ? -1 : 1, j ? -1 : 1); c.drawImage(img, -w / 2, -h / 2, w, h); c.restore();
+      c.save(); c.translate(i * w, j * h); c.scale(i % 2 ? -1 : 1, j % 2 ? -1 : 1); c.drawImage(img, -w / 2, -h / 2, w, h); c.restore();
     }
     c.drawImage(img, -w / 2, -h / 2, w, h);
     c.restore();
+  }
+  function piece(c, img, w, h, o) {
+    if (!img) return;
+    const W = img.width, H = img.height, g = Math.ceil(0.1 * RUM.much * Math.max(W, H)) + 2, X = W + 2 * g, Y = H + 2 * g; if (X * Y > 16777216) { shot(c, img, w, h, o); return; }
+    const x = scratch('tr', X, Y);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { x.setTransform(i ? -1 : 1, 0, 0, j ? -1 : 1, g + (i + 0.5) * W, g + (j + 0.5) * H); x.drawImage(img, -W / 2, -H / 2); }
+    c.save(); c.translate(w / 2 + o.x, h / 2 + o.y); c.rotate(o.r); c.drawImage(x.canvas, -(0.5 + g / W) * w, -(0.5 + g / H) * h, (1 + 2 * g / W) * w, (1 + 2 * g / H) * h); c.restore();
   }
   function fade(c, A, B, w, h, b, oa, ob) { shot(c, A, w, h, Object.assign({}, oa, { a: 1 - b, op: 'lighter' })); shot(c, B, w, h, Object.assign({}, ob, { a: b, op: 'lighter' })); }
   function cut(c, x, y, w, h, a) { c.save(); c.globalAlpha *= a == null ? 1 : a; c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.fillRect(x, y, w, h); c.restore(); }
@@ -300,7 +307,7 @@
   };
   function wash3(c, w, y, hh, a) { c.save(); c.globalAlpha *= a; c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#000'; c.fillRect(0, y, w, hh); c.restore(); }
   K.shake = (c, p, A, B, w, h) => {
-    const l = hump(p), m = Math.min(w, h), g = 0.14 * m, at = q => ({ x: 0.09 * m * l * Math.sin(q * 61), y: 0.075 * m * l * Math.sin(q * 47 + 1.3), r: 0.05 * l * Math.sin(q * 39 + 0.4), s: 1 + 0.2 * l, tile: true });
+    const l = hump(p), m = Math.min(w, h), g = 0.14 * m, at = q => ({ x: 0.09 * m * l * Math.sin(q * 61) + shiver[0] * m / 100, y: 0.075 * m * l * Math.sin(q * 47 + 1.3) + shiver[1] * m / 100, r: 0.05 * l * Math.sin(q * 39 + 0.4) + shiver[2] * PI / 180, s: 1 + 0.2 * l, tile: true });
     const a = at(p - 0.014), b = at(p + 0.014), dx = b.x - a.x, dy = b.y - a.y;
     c.save(); c.translate(-g, -g);
     moving(c, w + 2 * g, h + 2 * g, Math.hypot(dx, dy), (x, f) => x.translate(dx * f, dy * f), x => { x.save(); x.translate(g, g); shot(x, p < 0.5 ? A : B, w, h, a); x.restore(); });
@@ -376,7 +383,13 @@
     let i = 1; while (i < keys.length - 1 && q > keys[i][0]) i++;
     const a = keys[i - 1], b = keys[i], e = (b[5] || soft)(clamp((q - a[0]) / (b[0] - a[0]))); return [1, 2, 3, 4].map(k => mix(a[k], b[k], e));
   };
-  const stand = (P, w, h) => { const m = Math.min(w, h) / 100; return { x: P[0] * m, y: P[1] * m, r: P[2] * PI / 180, s: 1 + P[3] / 100, tile: true }; };
+  const stand = (P, w, h) => { const m = Math.min(w, h) / 100; return { x: (P[0] + shiver[0]) * m, y: (P[1] + shiver[1]) * m, r: (P[2] + shiver[2]) * PI / 180, s: 1 + P[3] / 100, tile: true, wide: true }; };
+  const RUM = { much: 0.4, fast: 8 }, CALM = [0, 0, 0], SWINGS = [[0.79, 1.34], [0.89, 1.49], [0.66, 1.14]], ALONG = { shakesides: [1.4, 0, 0], shakeupdown: [0, 1.4, 0], shaketwist: [0.4, 0.4, 2], shakespin: [0.5, 0.5, 2] }; let shiver = CALM;
+  const tremble = (id, p, real) => {
+    if (!real || !(real.after > 0) || !(p > 0.5) || p >= 2) return CALM;
+    const s = p <= 1 ? (p - 0.5) * real.d : real.d / 2 + (p - 1) * real.after, e = RUM.much * soft(clamp(2 * p - 1)) * Math.pow(p <= 1 ? 1 : 2 - p, 1.5), k = 31 * (1 + FM.trIds.indexOf(id));
+    return SWINGS.map((f, i) => e * (ALONG[id] || [1, 1, 1])[i] * (i < 2 ? 7 : 1.6) * f.reduce((v, b, j) => v + (j ? 0.38 : 0.62) * Math.sin(TAU * (b * RUM.fast * s + rnd(k + 7 * i + j))), 0));
+  };
   function thrown(c, X, w, h, P, Q) {
     if (!X) return;
     const o = stand(P, w, h), n = stand(Q, w, h), k = Math.log(n.s / o.s), r = n.r - o.r, C = Math.exp(k) * Math.cos(r), N = Math.exp(k) * Math.sin(r), bx = n.x - C * o.x + N * o.y, by = n.y - N * o.x - C * o.y;
@@ -394,7 +407,7 @@
   }
   const blow = (a, b, over, open) => (c, p, A, B, w, h) => {
     const on = p < 0.5, X = on ? A : B, keys = on ? a : b, q = on ? 2 * p : 2 * p - 1, v = Math.min(open == null ? 0.055 : open, on ? q : 1 - q);
-    thrown(c, X, w, h, pose(keys, clamp(q - v)), pose(keys, clamp(q + v))); if (over && X) over(c, on, q, w, h, X, keys);
+    const z = typeof keys === 'function' ? keys(q) : [pose(keys, clamp(q - v)), pose(keys, clamp(q + v))]; thrown(c, X, w, h, z[0], z[1]); if (over && X) over(c, on, q, w, h, X, keys);
   };
   const REST = [0, 0, 0, 0, 0], DONE = [1, 0, 0, 0, 0], late = p => 1 - Math.pow(1 - p, 4), five = p => Math.pow(p, 5);
   const jolts = (n, x, y, r, s, seed, up) => {
@@ -403,7 +416,11 @@
   };
   const HIT = [[0, 9, -7, -3.2, 40], [0.14, -8, 6, 2.6, 25], [0.28, 6, 5, -1.9, 15], [0.43, -4, -3.5, 1.2, 9], [0.6, 2.4, -2, -0.7, 4.5], [0.79, -1, 0.9, 0.3, 1.5], DONE];
   const WIND = [REST, [0.44, 0, 0, 0, 0], [0.74, -2.6, 2, 1.1, -5], [1, 8, -6, -2.8, 36, inn]];
-  K.shakehit = blow(WIND, HIT);
+  const strike = (way, far, turn, small, n) => q => {
+    const d = Math.cos(PI * (n + 0.5) * q) * Math.pow(0.62, (n + 0.5) * q) * (1 - q * q * q * q), a = way * PI / 180, l = far * clamp((0.64 - q) / 0.5) / 2;
+    return [-l, l].map(z => [(far * d + z) * Math.cos(a), (far * d + z) * Math.sin(a), turn * d, -small * (1 - q)]);
+  };
+  K.shakehit = blow(WIND, strike(-35, 48, -8, 15, 2));
   K.shakeslam = blow([REST, [0.4, 0, 0, 0, 0], [0.62, 0, -3, 0, 2], [1, 0, 58, 0, 4, inn]], [[0, 0, -72, 0, 9], [0.2, 0, 7, 0, 9, p => p * p], [0.34, 0.6, -5, 0.7, 7], [0.48, -0.5, 3.4, -0.5, 5], [0.63, 0.3, -2, 0.3, 3], [0.8, 0, 0.8, 0, 1.1], DONE]);
   K.shakerecoil = blow([REST, [0.3, 0, 0, 0, 5], [1, 0, 0, 0, -42, inn]], [[0, 0, 0, 0, 78], [0.24, 1.4, -1, -1, -9, late], [0.42, -1, 0.8, 0.8, 7], [0.59, 0.6, -0.4, -0.4, -3.2], [0.78, -0.2, 0.2, 0.1, 1.1], DONE]);
   K.shakecrash = blow([REST, [0.15, 0, 0, 0, -3], [0.86, 1.4, -1, -1, 74, inn], [1, -2.5, 2, 1.6, 100]], [[0, 2, -1.6, 1.4, -34], [0.15, -5.5, 4.4, -2.2, 16, out], [0.3, 4.2, -3.2, 1.5, 9.5], [0.45, -2.8, 2.2, -0.9, 5.4], [0.62, 1.5, -1.2, 0.4, 2.6], [0.81, -0.5, 0.4, -0.1, 0.8], DONE]);
@@ -433,8 +450,8 @@
     if (l < 1) shot(c, X, w, h, Object.assign(stand(pose(keys, q), w, h), { a: 1 - l, op: 'lighter' }));
     const k = (z, d) => [z, stand(pose(keys, clamp(q + d)).map((v, i) => i === 3 ? v + 5 * d * 20 : v * 1.25), w, h)]; coloured(c, X, w, h, [k('#ff0000', -0.075), k('#00ff00', 0), k('#0000ff', 0.075)], 1, l);
   };
-  K.shakeflash = blow(WIND, HIT, (c, on, q, w, h) => wash(c, w, h, '#ffffff', on ? 0.85 * five(q) : Math.pow(clamp(1 - q / 0.5), 1.6), 'source-atop'));
-  K.shakeblack = blow([REST, [0.42, 0, 0, 0, 0], [0.6, -6, 4, 2, 16], [0.8, 5, -4, -1.5, 11], [1, -8, -6, 2.8, 24, inn]], HIT.map(k => [k[0], k[1] * 1.2, k[2] * 1.2, k[3] * 1.2, k[4]]), (c, on, q, w, h) => wash(c, w, h, '#000000', on ? (q >= 0.82 ? 1 : 0) : q >= 0.13 && q < 0.29 ? 1 : 0, 'source-atop'));
+  K.shakeflash = blow(WIND, strike(-35, 48, -8, 15, 2), (c, on, q, w, h) => wash(c, w, h, '#ffffff', on ? 0.85 * five(q) : Math.pow(clamp(1 - q / 0.5), 1.6), 'source-atop'));
+  K.shakeblack = blow([REST, [0.42, 0, 0, 0, 0], [0.6, -6, 4, 2, 16], [0.8, 5, -4, -1.5, 11], [1, -8, -6, 2.8, 24, inn]], strike(-35, 56, -10, 15, 2), (c, on, q, w, h) => wash(c, w, h, '#000000', on ? (q >= 0.82 ? 1 : 0) : q >= 0.13 && q < 0.29 ? 1 : 0, 'source-atop'));
   const even = x => x;
   K.shakepin = blow([REST, [0.36, 0, 0, 0, 0], [0.58, 17, -11, 1.8, 13, even], [0.79, -15, -17, -2.2, 17, even], [1, -5, 20, 2.4, 22, even]], [[0, 11, -20, -2.8, 26], [0.19, -18, 2, 2.2, 19, even], [0.37, 8, 14, -1.5, 13, even], [0.54, 11, -7, 1.1, 8.4, even], [0.71, -6.4, -3, -0.5, 4.6, even], [0.87, 1.6, 3, 0.2, 1.6, even], [1, 0, 0, 0, 0, even]]);
   K.shakeslice = (c, p, A, B, w, h) => {
@@ -444,6 +461,7 @@
       c.save(); c.beginPath(); c.rect(0, y(i), w, y(i + 1) - y(i)); c.clip();
       for (let j = 0; j < 4; j++) {
         const x = far(i, clamp(q + (j - 1.5) * 0.028)), z = 1 + 0.12 * (on ? Math.pow(q, 3) : Math.pow(1 - q, 2));
+        if (shiver !== CALM) { shot(c, X, w, h, { x: x + shiver[0] * m / 100, y: shiver[1] * m / 100, r: shiver[2] * PI / 180, s: z, a: 0.25, op: 'lighter', tile: true }); continue; }
         shot(c, X, w, h, { x: x, s: z, a: 0.25, op: 'lighter' }); if (Math.abs(x) > (z - 1) * w / 2) shot(c, X, w, h, { x: x - Math.sign(x) * z * w, sx: -z, sy: z, a: 0.25, op: 'lighter' });
       }
       c.restore();
@@ -455,7 +473,7 @@
     const on = p < 0.5, q = on ? 2 * p : 2 * p - 1, v = Math.min(0.04, on ? q : 1 - q), at = t => { const R = on ? 17 * Math.pow(t, 2.2) : 17 * Math.pow(1 - t, 1.7), a = TAU * (on ? 1.6 * t : 1.85 + 2.2 * t); return [R * Math.cos(a), R * Math.sin(a), 0.16 * R * Math.sin(a), 1.35 * R]; };
     thrown(c, on ? A : B, w, h, at(clamp(q - v)), at(clamp(q + v)));
   };
-  const NEG = blow([REST, [0.45, 0, 0, 0, 0], [0.66, 5, -4, -1.6, 12], [0.84, -7, 5, 2.2, 18], [1, 9, 6, -3, 30, inn]], HIT.map(k => [k[0], -k[1] * 1.15, k[2] * 1.15, -k[3], k[4]]));
+  const NEG = blow([REST, [0.45, 0, 0, 0, 0], [0.66, 5, -4, -1.6, 12], [0.84, -7, 5, 2.2, 18], [1, 9, 6, -3, 30, inn]], strike(-145, 52, 9, 15, 2));
   K.shakenegative = (c, p, A, B, w, h) => {
     const on = p < 0.5, q = on ? 2 * p : 2 * p - 1; if (!(on ? q >= 0.74 : q >= 0.16 && q < 0.34)) { NEG(c, p, A, B, w, h); return; }
     const x = sheet(c, w, h).canvas; NEG(x.getContext('2d'), p, A, B, w, h); const z = scratch('nh', x.width, x.height), y = scratch('ng', x.width, x.height);
@@ -466,10 +484,10 @@
   K.shakechop = (c, p, A, B, w, h) => { const on = p < 0.5, k = CHOP[on ? 0 : 1], q = on ? 2 * p : 2 * p - 1; shot(c, on ? A : B, w, h, stand(k[Math.min(k.length - 1, Math.floor(q * k.length))], w, h)); };
 
   FM.trIds = Object.keys(K);
-  FM.trPaint = function (c, id, p, A, B, w, h, small) {
-    const f = Object.prototype.hasOwnProperty.call(K, id) ? K[id] : K.none, was = apart; p = clamp(+p || 0); apart = small ? 's:' : '';
+  FM.trPaint = function (c, id, p, A, B, w, h, small, real) {
+    const f = Object.prototype.hasOwnProperty.call(K, id) ? K[id] : K.none, was = apart; p = real && real.after > 0 ? Math.max(0, Math.min(2, +p || 0)) : clamp(+p || 0); apart = small ? 's:' : ''; shiver = tremble(id, p, real);
     c.save(); c.beginPath(); c.rect(0, 0, w, h); c.clip();
-    try { if (p <= 0) shot(c, A, w, h); else if (p >= 1) shot(c, B, w, h); else f(c, p, A, B, w, h); } finally { c.restore(); apart = was; }
+    try { if (p <= 0) shot(c, A, w, h); else if (p >= 1 && shiver === CALM) shot(c, B, w, h); else if (p >= 1) piece(c, B, w, h, stand(REST, w, h)); else f(c, p, A, B, w, h); } finally { c.restore(); apart = was; shiver = CALM; }
   };
   let plates = [], usedAt = 0, timer = 0;
   const drop = cv => { cv.width = cv.height = 0; };

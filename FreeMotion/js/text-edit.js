@@ -1367,10 +1367,11 @@ window.FM = window.FM || {};
   function oneWords() { const h = input.offsetHeight; oneGrow(); if (input.offsetHeight !== h) oneLayout(); }
   function oneFaces(tall) {
     const foot = parseFloat(getComputedStyle(drawer).paddingBottom) || 12, F = tall - 187 - foot, n = Math.max(1, Math.min(4, Math.floor((F + 8) / 56)));
-    const A = tall - 177 - foot, r = A >= 141 ? 3 : A >= 92 ? 2 : 1, put = (k, v) => drawer.style.setProperty(k, v);
+    const sides = drawer.querySelector('.tx-side') ? 44 : 0, tiles = drawer.querySelectorAll('.te-one-an').length || 12;
+    const A = tall - 177 - foot - sides, r = A >= 141 ? 3 : A >= 92 ? 2 : 1, put = (k, v) => drawer.style.setProperty(k, v);
     put('--te-rows', String(n)); put('--te-face', Math.round(Math.max(48, Math.min(n > 1 ? 64 : 58, (F - 8 * (n - 1)) / n))) + 'px');
     smFill(tall, foot, put);
-    put('--te-an-cols', String(12 / r)); put('--te-an-w', r > 2 ? '0px' : '84px'); put('--te-an', Math.floor(Math.max(43, Math.min(56, (A - 6 * (r - 1)) / r))) + 'px');
+    put('--te-an-cols', String(Math.ceil(tiles / r))); put('--te-an-w', tiles / r > 4 ? '84px' : '0px'); put('--te-an', Math.floor(Math.max(43, Math.min(56, (A - 6 * (r - 1)) / r))) + 'px');
   }
   function oneSeen() {
     const on = drawer && drawer.querySelector('.te-one-an.on'), g = on && on.parentNode;
@@ -1380,13 +1381,13 @@ window.FM = window.FM || {};
   function oneTiles(sec) {
     const opt = sec.querySelector('select option[value="fade-up"]'), sel = opt && opt.parentNode;
     if (!sel || !sel.parentNode) return;
-    const g = elc('div', 'te-one-ans');
+    const out = sel.dataset.side === 'out', g = elc('div', 'te-one-ans' + (out ? ' out' : ''));
     g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', 'Animate');
     Array.from(sel.options).forEach(o => {
       const b = elc('button', 'te-one-an' + (o.value === sel.value ? ' on' : '')), w = elc('span', 'te-one-w'), n = elc('span', 'te-one-nm');
       b.type = 'button'; b.dataset.v = o.value; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(o.value === sel.value)); b.setAttribute('aria-label', o.textContent);
       Array.from('Abc').forEach((c, k) => { const i = elc('i'); i.textContent = c; i.style.setProperty('--k', String(k)); w.appendChild(i); });
-      n.textContent = ONE_AN[o.value] || o.textContent;
+      n.textContent = !out && ONE_AN[o.value] || o.textContent;
       b.append(w, n);
       b.addEventListener('click', () => {
         if (sel.value === o.value) return;

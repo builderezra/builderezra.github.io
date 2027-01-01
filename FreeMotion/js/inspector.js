@@ -3770,6 +3770,7 @@ window.FM = window.FM || {};
     applyStyle(l, fresh, { color: true, border: true, blend: true, transform: true }); offWith(l, 'transform');
     l.transform.opacity = shown; l.effects = []; delete l.masks; delete l.crop;
   };
+  const stands = l => !playsFootage(l) && !movesItself(l);
   function styleBlockedReason(cat, src, target) {
     const has = k => src && src[k] != null, card = l => catsForBase(l).some(c => c.key === cat.key);
     if (['color', 'border', 'blend', 'transform', 'effects'].indexOf(cat.key) >= 0) {
@@ -3798,7 +3799,7 @@ window.FM = window.FM || {};
       case 'speed':
         if (!('speed' in src || 'frameBlend' in src) || !card(src)) return 'The copied layer has no speed setting';
         if (!card(target)) return 'This layer has no speed setting';
-        if (!playsFootage(target) && !movesItself(target)) return 'Nothing here moves or plays';
+        if (stands(target) && !(FM.newLook && FM.newLook.on && FM.newLook.on())) return 'Nothing here moves or plays';
         if (!playsFootage(target) && FM.isAnimated(src.speed)) return 'Only a clip or a GIF can take this speed';
         return null;
       case 'volume': {
@@ -3837,7 +3838,8 @@ window.FM = window.FM || {};
     STYLE_CATS.forEach(c => {
       const reason = styleBlockedReason(c, src, target);
       const ico = '<span class="ps2-ico">' + icoMulti(catIco(c.key, target) || '<circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="2"/>') + '</span>';
-      sel[c.key] = !reason;
+      const wants = !(c.key === 'speed' && stands(target));
+      sel[c.key] = !reason && wants;
       if (reason) {
         const r = el('div', 'ps2-row dis');
         r.setAttribute('role', 'checkbox'); r.setAttribute('aria-checked', 'false'); r.setAttribute('aria-disabled', 'true');
@@ -3853,6 +3855,7 @@ window.FM = window.FM || {};
       r.innerHTML = ico;
       r.append(el('span', 'ps2-lb', c.label), el('span', 'ps2-cb'));
       r.addEventListener('click', () => { sel[c.key] = !sel[c.key]; tick(r, sel[c.key]); counted(); });
+      if (!wants) tick(r, false);
       rows.push({ key: c.key, row: r });
       list.appendChild(r);
     });

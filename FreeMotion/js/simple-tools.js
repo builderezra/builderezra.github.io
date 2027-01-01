@@ -64,6 +64,7 @@ window.FM = window.FM || {};
     fine: '<path d="M4 7h4.2M12.8 7H20M4 12h9.2M17.8 12H20M4 17h2.2M10.8 17H20"/><circle cx="10.5" cy="7" r="2.1"/><circle cx="15.5" cy="12" r="2.1"/><circle cx="8.5" cy="17" r="2.1"/>',
     light: '<path d="M8.2 14.9a6.2 6.2 0 1 1 7.6 0l-1.2 2.5H9.4z"/><path d="M10 20.6h4"/>',
     follow: '<path d="M4 8.6V6.4A2.4 2.4 0 0 1 6.4 4h2.2M15.4 4h2.2A2.4 2.4 0 0 1 20 6.4v2.2M20 15.4v2.2a2.4 2.4 0 0 1-2.4 2.4h-2.2M8.6 20H6.4A2.4 2.4 0 0 1 4 17.6v-2.2"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/>',
+    cutout: '<rect x="3.4" y="3.4" width="17.2" height="17.2" rx="4.2" stroke-dasharray="2.45 3.7"/><circle cx="12" cy="9.5" r="2.3" fill="currentColor"/><path d="M7.6 17.4a4.4 4.1 0 0 1 8.8 0z" fill="currentColor"/>',
     mask: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="12" cy="12" r="4.2"/>',
     match: '<path d="M8.2 4.2c2.7 3.2 4.2 5.4 4.2 7.6a4.2 4.2 0 0 1-8.4 0c0-2.2 1.5-4.4 4.2-7.6z"/><path d="M16.6 10.4c2 2.4 3.2 4.2 3.2 5.9a3.2 3.2 0 0 1-6.4 0c0-1.7 1.2-3.5 3.2-5.9z" fill="currentColor" fill-opacity=".34"/>',
     motionblur: '<circle cx="15" cy="12" r="5.5"/><path d="M2.5 8.5h5M2 12h5M2.5 15.5h5"/>',
@@ -191,7 +192,7 @@ window.FM = window.FM || {};
           const lk = !!(FM.newLook && FM.newLook.on && FM.newLook.on());
           if (lk) lastSig = '';
           if (isSimple() && (lk || (subFor && subFor.key === 'yourmedia'))) FM.simpleTools.sync();
-          if (isSimple() && panelFor && (panelKind === 'match' || panelKind === 'mask' || panelKind === 'light' || panelKind === 'follow' || panelKind === 'fxs' || panelKind === 'stickers') && FM.inspector && FM.inspector.refresh) FM.inspector.refresh();
+          if (isSimple() && panelFor && (panelKind === 'match' || panelKind === 'mask' || panelKind === 'light' || panelKind === 'follow' || panelKind === 'cutout' || panelKind === 'fxs' || panelKind === 'stickers') && FM.inspector && FM.inspector.refresh) FM.inspector.refresh();
           if (isSimple() && panelFor === PROJECT && (panelKind === 'bg' || (lk && /^(media|look|add)$/.test(panelKind))) && FM.inspector && FM.inspector.refresh) FM.inspector.refresh();
         }
         const now = trExtras();
@@ -558,8 +559,9 @@ window.FM = window.FM || {};
       const followT = followTool(l);
       const lightT = lightTool(l);
       const maskT = maskTool(l);
+      const cutT = cutTool(l);
       const holdT = isVid && S.cmd.hold ? { id: 'hold', label: w.hold || 'Hold frame', icon: 'hold', disabled: !lineOn(l), why: (FM.spineWords.lines || {}).holdOff, run: () => S.cmd.hold(id) } : null;
-      return secs([out, [matchT, opacityT, motionT, skinT, lightT], [crop, transformT, followT], soundSec, [holdT, maskT], [del]]);
+      return secs([out, [matchT, opacityT, motionT, skinT, lightT], [crop, transformT, followT], soundSec, [holdT, cutT, maskT], [del]]);
     }
     const k = u ? u.kind : '';
     if (k === 'text') return secs([[splitT, { id: 'editwords', label: w.editWords || 'Edit words', icon: 'editwords', run: () => FM.simpleTools.typeTitle(id, { selectAll: true }) },
@@ -592,7 +594,7 @@ window.FM = window.FM || {};
       ...(isVid ? [speedT, volumeT, slideT] : []),
       { id: 'forward', label: w.forward || 'Forward', icon: 'forward', run: () => S.cmd.z(id, 1) },
       { id: 'backward', label: w.backward || 'Back', icon: 'backward', run: () => S.cmd.z(id, -1) }],
-      [opacityT, motionT, lightTool(l)], [crop, transformT, followTool(l)], [maskTool(l)], [del]]);
+      [opacityT, motionT, lightTool(l)], [crop, transformT, followTool(l)], [cutTool(l), maskTool(l)], [del]]);
   }
   const pct = v => Math.round(v * 100);
   const fmtX = sp => (Math.round(sp * 100) / 100) + '×';
@@ -1313,10 +1315,11 @@ window.FM = window.FM || {};
     const draw = (cv, p) => {
       if (cv._p === p) return; cv._p = p;
       const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, n, n);
-      if (paint) paint(c, cv, p, n); else FM.trPaint(c, cv.parentNode.dataset.kind, p, shots[0], shots[1], n, n, true);
+      if (paint) paint(c, cv, p, n); else FM.trPaint(c, cv.parentNode.dataset.kind, p, shots[0], shots[1], n, n, true, cv._on);
     };
-    const at = (now, i) => calm.matches ? 0.5 : Math.round(Math.max(0, Math.min(1, ((now / 1000 / TR_S + i * 0.041) % 1 - TR_FROM) / (TR_TO - TR_FROM))) * 48) / 48;
-    all.forEach((cv, i) => { cv.width = cv.height = n; cv._i = i; draw(cv, calm.matches ? 0.5 : 0); });
+    const on48 = v => Math.round(Math.max(0, v) * 48) / 48, at = (now, cv) => { const u = (now / 1000 / TR_S + cv._i * 0.041) % 1, p = (u - TR_FROM) / (TR_TO - TR_FROM); return calm.matches ? 0.5 : on48(cv._on && p > 1 ? 1 + (u - TR_TO) / (1 - TR_TO) : Math.min(1, p)); };
+    const shakes = paint ? [] : FM.TR_KINDS[0][1], real = { d: TR_S * (TR_TO - TR_FROM), after: TR_S * (1 - TR_TO) };
+    all.forEach((cv, i) => { cv.width = cv.height = n; cv._i = i; cv._on = shakes.indexOf(cv.parentNode.dataset.kind) < 0 ? null : real; draw(cv, calm.matches ? 0.5 : 0); });
     if (window.IntersectionObserver) {
       const cb = es => { es.forEach(e => { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); }); if (seen.size && box._go) box._go(); };
       let io; try { io = new IntersectionObserver(cb, { root: document }); } catch (e) { io = new IntersectionObserver(cb); }
@@ -1328,7 +1331,7 @@ window.FM = window.FM || {};
       if (calm.matches) { on = false; all.forEach(cv => draw(cv, 0.5)); return; }
       requestAnimationFrame(step);
       if (now - last < 38 || document.hidden || B.contains('fm-playing') || B.contains('fm-moving')) return;
-      last = now; seen.forEach(cv => draw(cv, at(now, cv._i)));
+      last = now; seen.forEach(cv => draw(cv, at(now, cv)));
     };
     box._go = () => { if (!on) { on = true; requestAnimationFrame(step); } };
     box._show = () => all.forEach(cv => { const p = cv._p; cv._p = undefined; draw(cv, calm.matches ? 0.5 : p || 0); });
@@ -1381,7 +1384,7 @@ window.FM = window.FM || {};
   }
   function trPlay(id) {
     const inc = FM.layerById(FM.scene, id), out = inc && inc.trIn && FM.transitionOutOf ? FM.transitionOutOf(FM.scene, inc) : null; if (!out || !FM.setTime || !FM.requestPlay) return;
-    const h = FM.transitionDEff(inc.trIn, out, inc) / 2 + 0.3, a = Math.max(0, inc.start - h), z = Math.min((+FM.scene.project.duration || inc.start + h) - 0.05, inc.start + h);
+    const d = FM.transitionDEff(inc.trIn, out, inc), h = d / 2 + 0.3, e = inc.start + h + (FM.transitionAfter ? FM.transitionAfter(inc.trIn.type, d, inc, out) : 0), a = Math.max(0, inc.start - h), z = Math.min((+FM.scene.project.duration || e) - 0.05, e);
     playPart(a, z);
   }
   function playPart(a, z) {
@@ -2316,7 +2319,7 @@ window.FM = window.FM || {};
     if (lookTab === 'adjust') lookAdjust(box, L); else if (lookTab === 'quality') lookQuality(box, L); else lookFilters(box, L);
     root.appendChild(box);
   }
-  let bgTab = 'colour', bgTop = 0, bgDrag = null;
+  let bgTab = 'colour', bgTop = 0, bgDrag = null, bgBack = '';
   const BG_SW = ['#000000', '#ffffff', '#26262b', '#8a8a92', '#f3ecdf', '#d9c3a0', '#d93a3a', '#f0883e', '#f6d13c', '#00b140', '#1c8c8c', '#2f6fde', '#16264f', '#f2a7c3'], HEX6 = /^#[0-9a-f]{6}$/;
   function bgTry(v) {
     const P = FM.scene.project;
@@ -2670,7 +2673,7 @@ window.FM = window.FM || {};
   }
   function clipPage(l, kind, name, del) {
     clipRows = []; const S = FM.spine, on = ON_CLIP[kind], box = el('div', 'sm-look sm-mtp sm-mkp' + (railOn() ? ' sm-desk' : '')), head = el('div', 'sm-look-tabs');
-    box.setAttribute('role', 'group'); box.setAttribute('aria-label', name); box.dataset.page = kind; head.append(panelBack(), el('span', 'sm-mtp-t', name), el('span', 'sm-mk-w', S.itemWord(l, S.read(FM.scene))));
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', name); box.dataset.page = kind; head.append(panelBack(), el('span', 'sm-mtp-t', name), el('span', 'sm-mk-w', S.itemWord(l, S.read(FM.scene)).replace(/^the (.)/, (m, c) => c.toUpperCase())));
     if (clipHas(l, on)) { const x = el('button', 'sm-fxp-x'); x.type = 'button'; x.dataset.look = on.look + 'off'; x.title = del; x.setAttribute('aria-label', del); x.innerHTML = svg('delete'); x.addEventListener('click', () => on.step(l.id, { off: true })); head.appendChild(x); }
     box.appendChild(head); return box;
   }
@@ -2877,6 +2880,98 @@ window.FM = window.FM || {};
     }
     box.appendChild(pageRow(id, which, 'strength', w.blurStrength || 'Strength', 0, 100)); clipShow(root, box, l, which); return true;
   }
+  let cuRun = null, cuTiles = null, cuT = 0;
+  const cuLooks = id => !!cuRun && cuRun.id === id && !cuRun.stop, cuDraw = () => { if (isSimple() && panelKind === 'cutout' && FM.inspector && FM.inspector.refresh) FM.inspector.refresh(); };
+  const cuAt = l => { const a = +l.start || 0; return Math.max(a, Math.min(FM.time || 0, a + (+l.duration || 0) - 0.5 / ((FM.scene.project && FM.scene.project.fps) || 30))); };
+  const cuRests = m => !m || m.kind !== 'video' || !m.el || (m.el.readyState >= 2 && !m.el.seeking && !(FM.seekBusy && FM.seekBusy(m)));
+  ON_CLIP.cutout = {
+    look: 'co-', can: l => !!FM.spine.canCut && FM.spine.canCut(l), of: l => FM.spine.cutOf(l), put: (l, to) => FM.spine.cutPut(l, to),
+    open: id => {
+      const l = FM.layerById(FM.scene, id); if (l && lineOn(l) === 'end') { foWish = null; foOnto(l); }
+      Promise.resolve().then(() => { const n = FM.layerById(FM.scene, id); if (n && !FM.spine.cutOf(n)) cutSeek(id, 'person'); });
+    },
+    step: (id, op) => (op.k && !FM.spine.cutOf(FM.layerById(FM.scene, id)) ? cutSeek(id, op.k) : FM.spine.cmd.cut(id, op))
+  };
+  function cuPic(l, t, w, h, k, whole) {
+    const cv = document.createElement('canvas'), f = k ? FM.fxRegistry.makeInstance('cutout') : null, q = whole ? 0 : Math.round((+FM.evalProp((l.transform || {}).rotation || 0, t) || 0) / 90), was = [FM.isolate, FM._fxPreview, FM._fxCompare]; cv.width = w; cv.height = h; if (f) f.params.keep = k === 'background' ? 1 : 0;
+    const L = Object.assign({}, l, { effects: f ? [f] : [], behaviors: [], wiggle: null, masks: null, mask: null, blendMode: 'normal', parent: null, visible: true, solo: false, trIn: null, sm: null, fillMode: 'none', stroke: null, colorGrade: null }); if (whole) { delete L.crop; L.flipH = L.flipV = false; }
+    const z = FM.layerSize(L), s = q % 2 ? Math.max(w / z.h, h / z.w) : Math.max(w / z.w, h / z.h); L.transform = { x: w / 2, y: h / 2, scale: s, rotation: q * 90, opacity: 1, anchorX: 0.5, anchorY: 0.5 };
+    FM.isolate = null; FM._fxPreview = null; FM._fxCompare = null;
+    try { FM.renderScene(cv.getContext('2d'), { project: Object.assign({}, FM.scene.project, { width: w, height: h, background: null, sm: null }), layers: [L] }, t); } catch (e) {} finally { FM.isolate = was[0]; FM._fxPreview = was[1]; FM._fxCompare = was[2]; }
+    return cv;
+  }
+  async function cutSeek(id, k, anyway) {
+    const S = FM.spine, C = FM.cutout, l = FM.layerById(FM.scene, id), ro = S.roReason && S.roReason(), says = FM.spineWords.lines || {}; if (!l) return false;
+    if (cuLooks(id)) { cuRun.k = k; cuDraw(); return true; }
+    if (cuRun) cuRun.stop = true;
+    if (ro) { S.explain(ro, id); return false; }
+    if (l.locked === true && !anyway) { S.explain('locked', id, () => cutSeek(id, k, true)); return false; }
+    clipUndrag(); if (FM.playing && FM.pause) FM.pause();
+    if (FM.layerLocalTime(l, FM.time || 0) == null) foWish = null; foOnto(l);
+    const scene = FM.scene, rec = FM.media.get(id), el = rec && rec.el, film = !!el && rec.kind === 'video', run = cuRun = { id: id, k: k, stop: false }, now = cuAt(l), snap = t => (FM.snapFrame ? FM.snapFrame(t) : t), local = t => FM.layerLocalTime(l, t);
+    const his = () => cuRun === run && !run.stop && !FM.playing && FM.scene === scene && FM.layerById(scene, id) === l && FM.media.get(id) === rec && FM.simpleTools.marksFor('cutout') === id;
+    let at = null, looked = 0; cuDraw();
+    const sees = (pic, t) => { const c = FM.cropOf(l, t); looked++; return C.sees(pic, { tok: {}, who: 'seek', turn: FM.quarterOf(l, t, FM.scene), part: c.full ? null : [c.x / rec.width, c.y / rec.height, (c.x + c.w) / rec.width, (c.y + c.h) / rec.height] }); };
+    const drawn = t => { const z = Math.min(1, 960 / Math.max(rec.width, rec.height)); return cuPic(l, t, Math.max(1, Math.round(rec.width * z)), Math.max(1, Math.round(rec.height * z)), '', true); };
+    try {
+      await foShown(); const rests = cuRests(rec);
+      if (his() && el && rests && sees(drawn(now), now)) at = now;
+      else if (his() && el && (film || rec.anim)) {
+        const ts = [0.1, 0.3, 0.5, 0.7, 0.9].map(q => snap((+l.start || 0) + q * (+l.duration || 0))).filter(t => local(t) != null && !(rests && Math.abs(t - now) < 1e-4)).sort((a, b) => Math.abs(a - now) - Math.abs(b - now)); if (!rests) ts.unshift(now);
+        if (!film) { for (const t of ts) { if (!his()) break; if (sees(drawn(t), t)) { at = t; break; } await foShown(); } }
+        else {
+          rec._away = rests;
+          try {
+            await FM.eachFrameOf(rec, ts.map(local), async (x, i, there) => { if (there && sees(x, ts[i])) { at = ts[i]; return false; } await foShown(); rec._away = true; }, () => !his());
+            if (el.seeking) await new Promise(done => { const n = setTimeout(done, 500); el.addEventListener('seeked', () => { clearTimeout(n); done(); }, { once: true }); });
+          } finally { rec._away = false; }
+        }
+      }
+    } catch (e) { if (FM.reportError) FM.reportError('Cut out', e); }
+    const ok = his(); if (cuRun === run) cuRun = null;
+    if (ok && at != null) { const done = await S.cmd.cut(id, { k: run.k }, at === now ? null : at, anyway ? { unlock: true } : {}); cuDraw(); return done; }
+    if (ok) S.say(looked ? says.cutNone || 'No person found' : says.cutWait || 'Can’t cut it out yet · it is still loading');
+    cuDraw(); return false;
+  }
+  function cuPaint() {
+    const l = cuTiles && FM.scene ? FM.layerById(FM.scene, cuTiles.id) : null; if (!l) return;
+    const on = !!FM.spine.cutOf(l), shot = demoOn() && FM.trShots ? FM.trShots(160, 90)[0] : null;
+    ['person', 'background'].forEach(k => {
+      const cv = cuTiles[k], g = cv.getContext('2d'), w = cv.width, h = cv.height, q = Math.max(4, Math.round(h / 11)), p = demoOn() ? shot : cuPic(l, cuAt(l), w, h, on ? k : ''), s = p ? Math.max(w / p.width, h / p.height) : 0;
+      cuSquares(g, w, h, q); if (p) g.drawImage(p, (w - p.width * s) / 2, (h - p.height * s) / 2, p.width * s, p.height * s);
+    });
+  }
+  function cuSquares(g, w, h, q) { g.fillStyle = '#29292b'; g.fillRect(0, 0, w, h); g.fillStyle = '#333336'; for (let y = 0; y * q < h; y++) for (let x = y % 2; x * q < w; x += 2) g.fillRect(x * q, y * q, q, q); }
+  function cuSoon(ms) {
+    clearTimeout(cuT); cuT = setTimeout(() => {
+      if (!cuTiles || !cuTiles.person.isConnected || !isSimple()) return;
+      if (FM.playing || cuLooks(cuTiles.id) || !cuRests(FM.media.get(cuTiles.id))) cuSoon(150); else cuPaint();
+    }, ms);
+  }
+  function cuBehind(cv) {
+    const now = FM.spine.bgOf(), g = cv.getContext('2d'), n = cv.width, lay = x => { const s = Math.max(n / x.w, n / x.h); try { g.drawImage(x.el, (n - x.w * s) / 2, (n - x.h * s) / 2, x.w * s, x.h * s); } catch (e) {} };
+    cuSquares(g, n, n, n / 4);
+    if (now.kind === 'colour') { if (now.colour) { g.fillStyle = now.colour; g.fillRect(0, 0, n, n); } return; }
+    if (now.kind === 'picture') { const m = now.layer ? FM.media.get(now.layer.id) : null; if (m && m.el && !demoOn()) lay({ el: m.el, w: m.width, h: m.height }); return; }
+    const x = bgShot(), c = document.createElement('canvas'); if (!x) return; c.width = c.height = 4; try { c.getContext('2d').drawImage(x.el, 0, 0, 4, 4); } catch (e) { return; } g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; lay({ el: c, w: 4, h: 4 });
+  }
+  const cutTool = l => clipTool(l, 'cutout', W().cutout || 'Cut out', W().cutoutTitle);
+  function cutPanel(root, l) {
+    const w = W(), id = l.id, now = FM.spine.cutOf(l), looks = cuLooks(id), box = clipPage(l, 'cutout', w.cutout || 'Cut out', w.cutDel || 'Take the cut-out off'), grid = el('div', 'sm-mk sm-co'), rest = n => { if (!now) { n.classList.add('sm-co-rest'); (n.querySelector('input') || n).disabled = true; } return n; };
+    if (!cuTiles || cuTiles.id !== id) { cuTiles = { id: id }; ['person', 'background'].forEach(k => { const cv = cuTiles[k] = el('canvas', 'sm-look-th'); cv.width = cv.height = 0; cv.setAttribute('aria-hidden', 'true'); }); }
+    [['person', w.cutPerson || 'Person'], ['background', w.cutBackground || 'Background']].forEach(q => {
+      const b = el('button', 'sm-look-tile'); b.type = 'button'; b.dataset.look = 'co-' + q[0]; b.setAttribute('aria-pressed', String(!!now && now.k === q[0])); if (looks && cuRun.k === q[0]) { b.classList.add('sm-busy'); b.setAttribute('aria-busy', 'true'); }
+      b.append(cuTiles[q[0]], el('span', 'sm-look-name', q[1])); b.addEventListener('click', e => { e.stopPropagation(); if (!now || now.k !== q[0]) ON_CLIP.cutout.step(id, { k: q[0] }); }); grid.appendChild(b);
+    });
+    box.append(grid, rest(pageRow(id, 'cutout', 'edge', w.cutEdge || 'Edge', -100, 100, v => (v > 0 ? '+' + v : String(v)))), rest(pageRow(id, 'cutout', 'soft', w.cutSoft || 'Soft edge', 0, 100)));
+    if (FM.spine.read(FM.scene).isMain(id)) {
+      const bg = el('button', 'sm-look-row sm-co-bg'), dot = el('canvas', 'sm-co-dot'), end = el('span', 'sm-co-end'), name = w.cutBehind || 'Background'; bg.type = 'button'; bg.dataset.look = 'co-bg'; bg.title = w.backgroundTitle || 'What is behind the video';
+      dot.width = dot.height = 44; dot.setAttribute('aria-hidden', 'true'); cuBehind(dot); end.innerHTML = svg('chev'); bg.append(el('span', 'sm-look-l', name), dot, end); bg.addEventListener('click', e => { e.stopPropagation(); FM.simpleTools.openBackground(id); }); box.appendChild(rest(bg));
+    }
+    clipShow(root, box, l, 'cutout');
+    let fresh = false; ['person', 'background'].forEach(k => { const cv = cuTiles[k], r = cv.getBoundingClientRect(), W2 = Math.round(r.width * 2) || 344, H2 = Math.round(r.height * 2) || 212; if (cv.width !== W2 || cv.height !== H2) { cv.width = W2; cv.height = H2; fresh = true; } });
+    if (fresh) cuPaint(); if (!fresh || looks || !cuRests(FM.media.get(id))) cuSoon(0);
+  }
   function beatPanel(root, l) {
     const S = FM.spine, w = W(), id = l.id, name = w.beat || 'Beat', box = el('div', 'sm-look sm-mtp sm-btp' + (railOn() ? ' sm-desk' : '')), head = el('div', 'sm-look-tabs');
     const no = () => S.explain(S.roReason(), id);
@@ -2913,7 +3008,7 @@ window.FM = window.FM || {};
     box.setAttribute('role', 'group'); box.setAttribute('aria-label', name); bgSeen = bgSig(now);
     if (desk) {
       box.classList.add('sm-desk');
-      const head = el('div', 'sm-lhead');
+      const head = el('div', 'sm-lhead'); if (bgBack) head.appendChild(panelBack());
       head.append(el('div', 'sm-lhead-t', name), el('span', 'sm-lhead-s', demoOn() ? '' : projName().slice(0, 80)));
       box.appendChild(head);
     }
@@ -3944,9 +4039,9 @@ window.FM = window.FM || {};
   function tfxStrokeTile(L) {
     const on = !!(L.stroke && L.stroke.enabled), id = L.id;
     const t = el('button', 'tfx-tile' + (on ? ' tfx-pk' : '')); t.type = 'button'; t.dataset.tfx = '_stroke'; t.setAttribute('aria-pressed', String(on));
-    t.setAttribute('aria-label', 'Stroke Colour' + (on ? ', on this text' : ''));
+    t.setAttribute('aria-label', 'Outline' + (on ? ', on this text' : ''));
     if (on) tfxTick(t);
-    t.appendChild(FM.tfx2.well('_stroke')); t.appendChild(el('span', 'tfx-nm', 'Stroke Colour'));
+    t.appendChild(FM.tfx2.well('_stroke')); t.appendChild(el('span', 'tfx-nm', 'Outline'));
     t.addEventListener('click', e => { e.stopPropagation(); FM.spine.cmd.edge(id, 'stroke', { enabled: !on }); });
     return t;
   }
@@ -4571,8 +4666,8 @@ window.FM = window.FM || {};
     let grid = null, prev = null;
     const hold = list.find(t => t.id === 'hold');
     if (hold && parts[0].length) { parts.forEach((p, i) => { parts[i] = p.filter(t => t !== hold); }); parts[0].push(hold); }
-    const mk = list.find(t => t.id === 'mask'), at = mk ? parts.map(p => p.some(t => PIC_IDS.has(t.id))).lastIndexOf(true) : -1;
-    if (at >= 0) { parts.forEach((p, i) => { parts[i] = p.filter(t => t !== mk); }); parts[at].push(mk); }
+    const mk = list.filter(t => t.id === 'cutout' || t.id === 'mask'), at = mk.length ? parts.map(p => p.some(t => PIC_IDS.has(t.id))).lastIndexOf(true) : -1;
+    if (at >= 0) { parts.forEach((p, i) => { parts[i] = p.filter(t => mk.indexOf(t) < 0); }); parts[at].push(...mk); }
     parts.forEach((sec, i) => {
       if (!sec.length) return;
       const name = sec.some(t => PIC_IDS.has(t.id)) ? (w.grpPicture || 'Picture') : sec.some(t => SND_IDS.has(t.id)) ? (w.sound || 'Sound') : i === 0 ? first : '';
@@ -4753,7 +4848,7 @@ window.FM = window.FM || {};
     timeMoved() {
       if (!bar || !isSimple()) return;
       if (addUp()) addWhereMoved();
-      keyNow(); if (subFor) rowMoved(); if (panelKind === 'graph') grMoved(); if (panelKind === 'fine' && fineNow) fineNow(); if (!clipDrag) clipRows.forEach(f => f()); if (panelKind === 'beat' && FM.beat) FM.beat.tick();
+      keyNow(); if (subFor) rowMoved(); if (panelKind === 'graph') grMoved(); if (panelKind === 'fine' && fineNow) fineNow(); if (!clipDrag) clipRows.forEach(f => f()); if (panelKind === 'cutout') cuSoon(250); if (panelKind === 'beat' && FM.beat) FM.beat.tick();
       if (exportUp() && !posterT) posterT = setTimeout(posterMoved, 200);
       if (!subFor) {
         const ids = FM.selectionIds ? FM.selectionIds() : [], l = ids.length === 1 ? FM.layerById(FM.scene, ids[0]) : null;
@@ -4886,8 +4981,9 @@ window.FM = window.FM || {};
       if (FM.mobile && FM.mobile.unlatch) FM.mobile.unlatch();
       FM.refreshAll(); armSheet();
     },
-    openBackground() {
+    openBackground(from) {
       if (!isSimple() || !mount() || !FM.spine || !FM.spine.bgOf) return;
+      bgBack = from || '';
       lookUndrag(); aiOff();
       if (subFor) { subFor = null; segUndrag(); }
       choiceOff();
@@ -4979,6 +5075,7 @@ window.FM = window.FM || {};
         if (!strengthPanel(root, layer, panelKind)) { const id = layer.id, k = panelKind; Promise.resolve().then(() => { if (panelKind === k && panelFor === id) FM.simpleTools.back(); }); }
         return true;
       }
+      if (root && layer && isSimple() && panelKind === 'cutout' && panelFor === layer.id) { lookUndrag(); if (title) title.textContent = ''; cutPanel(root, layer); return true; }
       if (root && layer && isSimple() && panelKind === 'follow' && panelFor === layer.id) { lookUndrag(); if (title) title.textContent = ''; followPanel(root, layer); return true; }
       if (root && layer && isSimple() && panelKind === 'light' && panelFor === layer.id) { lookUndrag(); if (title) title.textContent = ''; lightPanel(root, layer); return true; }
       if (root && layer && isSimple() && panelKind === 'mask' && panelFor === layer.id) { lookUndrag(); if (title) title.textContent = ''; maskPanel(root, layer); return true; }
@@ -5125,9 +5222,9 @@ window.FM = window.FM || {};
       FM.refreshAll(); armSheet();
     },
     openMask(id) { this.openOnClip('mask', id); },
-    openOnClip(kind, id) {
+    openOnClip(kind, id, again) {
       const l = FM.scene ? FM.layerById(FM.scene, id) : null; if (!isSimple() || !mount() || !FM.spine || !ON_CLIP[kind] || !ON_CLIP[kind].can(l)) return;
-      lookUndrag(); aiOff(); if (ON_CLIP[kind].open && (panelKind !== kind || panelFor !== id)) ON_CLIP[kind].open(id);
+      lookUndrag(); aiOff(); if (ON_CLIP[kind].open && !again && (panelKind !== kind || panelFor !== id)) ON_CLIP[kind].open(id);
       if (subFor) { subFor = null; segUndrag(); }
       if (extrasOpen) { extrasOpen = false; extrasMark(); }
       const ids = FM.selectionIds ? FM.selectionIds() : [];
@@ -5257,7 +5354,11 @@ window.FM = window.FM || {};
           }
         }
         if ((panelKind === 'fxs' || (panelKind === 'stickers' && phone.matches)) && fxFindEnd()) return;
-        backTo = panelKind === 'stickers' ? 'stickers' : panelKind === 'fxs' ? (panelFor === PROJECT ? 'effects' : fxSeg(panelFor) ? 'change' : 'addfx') : panelKind === 'fx' ? 'fxset' : panelKind === 'mask' || panelKind === 'light' || panelKind === 'follow' ? panelKind : panelKind === 'motionBlur' || panelKind === 'smoothSkin' ? panelKind : panelKind === 'match' ? 'match' : panelKind === 'beat' ? 'beat' : panelKind === 'trans' ? 'transition' : panelKind === 'look' ? 'look' : panelKind === 'bg' ? 'background' : panelKind === 'text' ? 'text' : panelKind === 'lines' ? 'editlines' : panelKind === 'tfx' ? 'addfx' : panelKind === 'more' ? (tray.querySelector('[data-tool="style"]') ? 'style' : 'capstyle') : '';
+        if (panelKind === 'bg' && bgBack) {
+          const own = bgBack; bgBack = '';
+          if (ON_CLIP.cutout.can(FM.layerById(FM.scene, own))) { backTo = ''; this.closePanel(); this.openOnClip('cutout', own, true); const n = document.querySelector('#inspector [data-look="co-bg"]'); if (n) n.focus({ preventScroll: true }); return; }
+        }
+        backTo = panelKind === 'stickers' ? 'stickers' : panelKind === 'fxs' ? (panelFor === PROJECT ? 'effects' : fxSeg(panelFor) ? 'change' : 'addfx') : panelKind === 'fx' ? 'fxset' : panelKind === 'mask' || panelKind === 'light' || panelKind === 'follow' || panelKind === 'cutout' ? panelKind : panelKind === 'motionBlur' || panelKind === 'smoothSkin' ? panelKind : panelKind === 'match' ? 'match' : panelKind === 'beat' ? 'beat' : panelKind === 'trans' ? 'transition' : panelKind === 'look' ? 'look' : panelKind === 'bg' ? 'background' : panelKind === 'text' ? 'text' : panelKind === 'lines' ? 'editlines' : panelKind === 'tfx' ? 'addfx' : panelKind === 'more' ? (tray.querySelector('[data-tool="style"]') ? 'style' : 'capstyle') : '';
         this.closePanel(); return;
       }
       if (xa2Open) { xa2Shut(); return; }

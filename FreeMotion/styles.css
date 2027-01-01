@@ -7165,3 +7165,19 @@ body.white-chrome { scrollbar-color: rgba(18, 25, 38, .30) transparent; }
 html:not([data-ui]) .sm-fo-go { border-radius: 12px; background: var(--accent, #29d9bb); color: #06231d; font: 700 15px/1 var(--font-ui, system-ui, sans-serif); }
 html:not([data-ui]) .sm-fo-go.sm-on { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); }
 html:not([data-ui]) .sm-fo-go.sm-on > i { background: var(--accent, #29d9bb); opacity: .4; }
+.sm-co { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 -2px; }
+.sm-co > .sm-look-tile { position: relative; gap: 6px; }
+.sm-co > .sm-look-tile > .sm-look-th { height: 89px; }
+.sm-co > .sm-busy > .sm-look-th { animation: sm-co-dim 1ms linear 240ms both; }
+.sm-co > .sm-busy::after { content: ''; position: absolute; left: calc(50% - 13px); top: calc(50% - 22px); box-sizing: border-box; width: 26px; height: 26px; border: 2px solid var(--line); border-top-color: var(--text); border-radius: 50%; animation: ld-spin 900ms linear infinite, sm-co-in 1ms linear 240ms both; }
+@keyframes sm-co-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sm-co-dim { from { opacity: 1; } to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .sm-co > .sm-busy::after { animation-duration: 3.6s, 1ms; } }
+.sm-co-rest { opacity: .4; }
+.sm-co-bg { box-sizing: border-box; flex: none; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sm-co-bg.sm-co-rest { cursor: default; }
+.sm-co-bg > .sm-look-l { flex: 1 1 auto; }
+.sm-co-dot { flex: none; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 1px var(--line); }
+.sm-co-end { flex: none; display: flex; color: var(--text-dim); }
+.sm-co-end > .sm-ico { width: 20px; height: 20px; }
+@media (min-width: 701px) { html:not([data-ui]) .sm-mk.sm-co > .sm-look-tile { width: 96px; } html:not([data-ui]) .sm-co > .sm-look-tile > .sm-look-th { height: auto; aspect-ratio: 344 / 212; } }

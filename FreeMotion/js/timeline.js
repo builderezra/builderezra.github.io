@@ -2632,7 +2632,7 @@ window.FM = window.FM || {};
     if (!id) return null;
     if (FM.scene.layers.some(l => l.id === id && l.type === 'group')) return id;
     FM.groupContext = null;
-    if (document.body) document.body.classList.remove('group-editing');
+    if (FM.groupCrumb) FM.groupCrumb(); else if (document.body) document.body.classList.remove('group-editing');
     return null;
   }
   FM._liveGroupCtx = liveGroupCtx;

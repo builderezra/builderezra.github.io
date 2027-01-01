@@ -301,5 +301,12 @@
   "group": "Move",
   "mode": "simple",
   "needs": "followPanel"
+ },
+ {
+  "file": "simple/24-cut-a-person-out-in-simple.md",
+  "title": "Cut a person out",
+  "group": "Look",
+  "mode": "simple",
+  "needs": "cutPanel"
  }
 ]

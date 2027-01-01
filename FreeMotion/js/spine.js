@@ -107,6 +107,9 @@ window.FM = window.FM || {};
   ];
   FM.TR_TYPES = FM.TR_KINDS.reduce((a, g) => a.concat(g[1]), []);
   FM.TR_MIN = 0.1; FM.TR_MAX = 3; FM.TR_DEFAULT = 0.5;
+  FM.TR_AFTER = 1.2;
+  FM.transitionAfter = function (type, d, inc, out) { return FM.TR_KINDS[0][1].indexOf(type) < 0 || !leavesRest(out, inc) ? 0 : Math.max(0, Math.min(FM.TR_AFTER, 0.75 * inc.duration - d / 2)); };
+  const leavesRest = (a, b) => (a.blendMode || 'normal') === (b.blendMode || 'normal') && !(FM.BLEND_MANUAL && FM.BLEND_MANUAL[a.blendMode]);
   const TR_VISUAL = { video: 1, image: 1, shape: 1 };
   const isMainPic = l => !!(l && l.sm && l.sm.main === true && TR_VISUAL[l.type] && l.visible !== false && l.audioOnly !== true);
   const trEps = scene => 0.5 / ((scene.project && scene.project.fps) || 30);
@@ -130,22 +133,24 @@ window.FM = window.FM || {};
 
   FM.transitionAt = function (scene, t) {
     if (!scene || !scene.layers || !scene.project || !scene.project.sm || scene.project.sm.adopted !== true) return null;
-    const L = scene.layers;
+    const L = scene.layers; let tail = null;
     for (let i = 0; i < L.length; i++) {
       const inc = L[i], tr = inc && inc.trIn;
       if (!tr || !isMainPic(inc) || FM.TR_TYPES.indexOf(tr.type) < 0 || !(+tr.d > 0)) continue;
       const out = FM.transitionOutOf(scene, inc); if (!out) continue;
       const d = FM.transitionDEff(tr, out, inc), cut = inc.start;
-      if (!(d > 1e-9) || t < cut - d / 2 || t >= cut + d / 2) continue;
-      const p = Math.max(0, Math.min(1, (t - (cut - d / 2)) / d));
+      if (!(d > 1e-9) || t < cut - d / 2 || t >= cut + d / 2 + FM.TR_AFTER) continue;
+      const after = FM.transitionAfter(tr.type, d, inc, out); if (t >= cut + d / 2 + after) continue;
+      const over = t >= cut + d / 2, p = over ? 1 + Math.min(1, (t - cut - d / 2) / after) : Math.max(0, Math.min(1, (t - (cut - d / 2)) / d));
       const top = L.indexOf(out) < L.indexOf(inc) ? out : inc;
-      const r = { out: out, inc: inc, type: tr.type, d: d, cut: cut, p: p, top: top, aOut: 1, aInc: 1, dip: null, dipA: 0, kind: null };
+      const r = { out: out, inc: inc, type: tr.type, d: d, cut: cut, p: p, after: after, over: over, top: top, aOut: 1, aInc: 1, dip: null, dipA: 0, kind: null };
       if (tr.type === 'crossfade') { if (top === inc) r.aInc = p; else r.aOut = 1 - p; }
       else if (tr.type !== 'dipblack' && tr.type !== 'dipwhite') r.kind = tr.type;
       else { r.dip = tr.type === 'dipwhite' ? '#ffffff' : '#000000'; r.dipA = 1 - Math.abs(2 * p - 1); if (p < 0.5) r.aInc = 0; else r.aOut = 0; }
+      if (over) { if (!tail || r.cut > tail.cut) tail = r; continue; }
       return r;
     }
-    return null;
+    return tail;
   };
   FM.handleLocalTime = function (layer, t) {
     const inside = FM.layerLocalTime(layer, t);
@@ -160,7 +165,7 @@ window.FM = window.FM || {};
   FM.transitionSeeks = function (scene, t) {
     const tr = FM.transitionAt(scene, t); if (!tr) return [];
     const out = [];
-    [tr.out, tr.inc].forEach(l => { if (l.type === 'video' && FM.layerLocalTime(l, t) == null) out.push({ layer: l, local: FM.handleLocalTime(l, t) }); });
+    (tr.over ? [tr.inc] : [tr.out, tr.inc]).forEach(l => { if (l.type === 'video' && FM.layerLocalTime(l, t) == null) out.push({ layer: l, local: FM.handleLocalTime(l, t) }); });
     return out;
   };
   FM.transitionProxy = function (layer, tr, t) {
