@@ -19,6 +19,6 @@ On a computer: steps 1 to 3 are the same. At step 4 there is no big **+**. Use t
 
 Tip: To add an earlier import again, tap its picture in the Add menu's **Media** tab.
 
-Tip: On a computer, drag the top edge of the panel, or of the timeline, to make it taller or shorter.
+Tip: On a computer, drag the top edge of the panel, or of the timeline, to make it taller or shorter. Pull the timeline up past the panel and the panel comes up with it.
 
 If it doesn't work: If you cancel your phone's picker, nothing is added and the Add menu stays open on **Media**. Tap **Import media** again.

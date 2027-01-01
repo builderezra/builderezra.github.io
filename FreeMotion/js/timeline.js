@@ -3044,7 +3044,7 @@ window.FM = window.FM || {};
   };
   FM.hitDelays = function (layer) {
     const out = [], own = new Set(); if (!layer || !FM.eachRefFx) return out; FM.eachFx(layer, function (e) { own.add(e); }); out.layer = layer;
-    FM.eachRefFx(layer, function (e) { const how = FM.fxRegistry.strikes(e.type), p = how && e.params, put = p && +p.base >= 0; if (p && (how > 1 || FM.isAnimated(p.delay) || +p.delay) && (put || own.has(e)) && !FM.isAnimated(p.when) && !Math.round(+p.when || 0)) out.push([p, p.delay || 0, !put && layer.type === 'group']); });
+    FM.eachRefFx(layer, function (e) { const how = FM.fxRegistry.strikes(e.type), p = how && e.params, put = p && +p.base >= 0; if (p && (how > 1 || FM.isAnimated(p.delay) || +p.delay) && (put || own.has(e)) && !FM.isAnimated(p.when) && !Math.round(+p.when || 0)) out.push([p, p.delay || 0, !put]); });
     return out;
   };
   FM.shiftHits = function (hits, delta) {

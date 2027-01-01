@@ -2125,7 +2125,7 @@ window.FM = window.FM || {};
     if ((text || shape) && layer.stroke && layer.stroke.enabled) add(layer.stroke.color);
     const sh = text || shape ? layer.shadow : null;
     if (sh && sh.enabled && sh.alpha !== 0 && (sh.blur !== 0 || sh.dx !== 0 || sh.dy !== 0)) add(sh.color || '#000000');
-    if (text && (layer.effects || []).some(e => e && e.enabled !== false && e.type === 'wordhighlight')) return null;
+    if (text && (layer.effects || []).some(e => e && e.enabled !== false && (e.type === 'wordhighlight' || (FM.letters && FM.letters.types[e.type])))) return null;
     return sure ? out : null;
   }
   function ownPicture(layer) { const m = FM.fillModeOf(layer); return m === 'none' || (m === 'media' && !layer.fillImage); }
@@ -2571,7 +2571,7 @@ window.FM = window.FM || {};
     if (fx && fx.length) {
       var info = { localT: FM.fxLocalTime(layer, t), fps: (scene && scene.project && scene.project.fps) || 30 };
       var typed = typedNow(layer);
-      for (var i = 0; i < fx.length; i++) { var e = fx[i]; if (e.enabled === false) continue; var fn = TEXT_FX[e.type]; if (!fn || (typed && (e.type === 'textprogress' || e.type === 'textrandomizer'))) continue;
+      for (var i = 0; i < fx.length; i++) { var e = fx[i]; if (e.enabled === false) continue; var fn = TEXT_FX[e.type]; if (!fn || (typed && (e.type === 'textprogress' || e.type === 'textrandomizer' || (FM.letters && FM.letters.moves[e.type])))) continue;
         var g0 = st.ghost, s0 = st.text, L0 = st.layout, o0 = st.odometer;
         fn(st, e.params || {}, t, info);
         if (own && st.text !== s0) lookAfter(own, s0, st, e.type, function (T) { fn(T, e.params || {}, t, info); }, st.odometer && st.odometer !== o0);
@@ -3143,10 +3143,12 @@ window.FM = window.FM || {};
     Q.save(); Q.setTransform(1, 0, 0, 1, 0, 0); Q.drawImage(K.canvas, 0, 0, at.W, at.H, 0, 0, at.W, at.H); Q.restore();
   }
   function inkText(ctx, s, x, y, fa, on, w, pos, col) {
+    if (_inkHow) { _inkHow(ctx, s, x, y, fa, on, w, pos, col); return; }
     const edge = c => { c.lineJoin = 'round'; c.miterLimit = 2; c.lineWidth = pos === 'center' ? w : w * 2; c.strokeStyle = col; c.strokeText(s, x, y); if (_under) edgeUnder(c, s, x, y); };
     if (_inkRound) {
       if (_inkRound === 1) { if (ctx.globalAlpha < 1) inkInside(ctx, s, x, y, 0, edge, pos === 'center' ? w / 2 : w); else { ctx.save(); edge(ctx); ctx.restore(); } }
       else if (_inkRound === 2) { ctx.save(); ctx.fillStyle = '#000000'; fillInk(ctx, s, x, y); ctx.restore(); }
+      else if (_inkRound === 4) { if (on) { ctx.save(); edge(ctx); ctx.restore(); } }
       else fillTextA(ctx, s, x, y, fa);
       return;
     }
@@ -3156,6 +3158,9 @@ window.FM = window.FM || {};
     fillTextA(ctx, s, x, y, fa);
   }
   FM._inkText = inkText;
+  let _inkHow = null;
+  FM._letterKit = { text: inkText, fill: fillTextA, how(fn) { if (arguments.length) _inkHow = fn; return _inkHow; }, lit(c) { if (arguments.length) _litInk = c; return _litInk; }, round: () => _inkRound, run: (v, t, tl) => wClipIntegral(v, t, tl),
+    px: fontPx, coded: s => CODED.test(s), own: s => { const e = s && lookCoded(s[0]); return (e && e.look && e.look.color) || null; } , spacing: spacingOn, places: unitPlaces, rtl: s => rtl(s), bidi: bidiUnitXs };
   let _inkRound = 0;
   function inkWhole(ctx, letters) {
     const at = inkPlates(ctx, [-1e7, 1e7], [-1e7, 1e7]);
@@ -3170,6 +3175,7 @@ window.FM = window.FM || {};
     at.lay(P);
     return true;
   }
+  function inkTwice(ctx, letters) { try { _inkRound = 4; letters(ctx); _inkRound = 3; letters(ctx); } finally { _inkRound = 0; } }
   function seeThrough(layer, t) {
     if (textFillAlpha(layer) < 1) return true;
     const mode = FM.fillModeOf(layer), g = layer.fillGradient, clear = v => {
@@ -3535,8 +3541,8 @@ window.FM = window.FM || {};
     const b = (layer && layer.box) || {}, n = (v, d) => (v != null && isFinite(+v) ? Math.max(0, Math.min(100, +v)) : d);
     return { color: typeof b.color === 'string' ? b.color : '#000000', opacity: n(b.opacity, 55), round: n(b.round, 2500 / 74), room: n(b.room, 40), all: b.all !== false };
   };
-  function boxRow(line, x0, x1, y, ways) {
-    const row = { x0: x0, x1: x1, y: y, tall: lookTall(line), blank: !/\S/.test(line), q: 1, alpha: 1, ways: [], dx: 0, dy: 0 };
+  function boxRow(line, x0, x1, y, ways, ck) {
+    const row = { line: line, a: x0, b: x1, ck: ck, x0: x0, x1: x1, y: y, tall: lookTall(line), blank: !/\S/.test(line), q: 1, alpha: 1, ways: [], dx: 0, dy: 0 };
     let share = 1, back = false;
     ways.forEach((w, k) => {
       const us = w[1], come = us.map(u => Math.min(1, 2 * (u.A.came == null ? u.A.alpha : u.A.came)));
@@ -3558,6 +3564,7 @@ window.FM = window.FM || {};
     if (share < 1) { if (back) row.x0 = x1 - (x1 - x0) * share; else row.x1 = x0 + (x1 - x0) * share; }
     return row;
   }
+  function rowSpan(te, line, x0, x1, al, fs) { const E = te && te.touch && FM.letters ? FM.letters.wider(te, line, fs) : 0; return !E ? [x0, x1] : al === 'left' ? [x0, x1 + E] : al === 'right' ? [x0 - E, x1] : [x0 - E / 2, x1 + E / 2]; }
   function boxOutline(ctx, x0, x1, y0, y1, r, arc, along) {
     r = Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2);
     if (!arc) {
@@ -3618,21 +3625,23 @@ window.FM = window.FM || {};
     if (P !== ctx) { ctx.globalAlpha = base * op; at.lay(P); }
     ctx.restore();
   }
-  function textBoxStill(ctx, layer, t, lines, lh, total, curveDeg) {
+  function textBoxStill(ctx, layer, t, lines, lh, total, curveDeg, paint, te) {
+    const give = paint || ((rows, arc) => paintTextBox(ctx, layer, t, rows, arc)), cks = paint ? textClocks(layer, t, lines) : [], size = layer.fontSize || 96;
     if (Math.abs(curveDeg) > 0.5) {
       const line = lines.join(' '), A = layer.curveLines === true ? arcLines(ctx, lines, curveDeg, lh) : arcLayout(ctx, line, curveDeg);
       if (!A) return;
-      paintTextBox(ctx, layer, t, A.rows ? lines.map((l, i) => boxRow(l, -A.tws[i] / 2, A.tws[i] / 2, i * lh - total / 2, [])) : [boxRow(line, -A.tw / 2, A.tw / 2, 0, [])], A);
+      give(A.rows ? lines.map((l, i) => boxRow(l, ...rowSpan(te, l, -A.tws[i] / 2, A.tws[i] / 2, 'center', size), i * lh - total / 2, [], cks[i])) : [boxRow(line, ...rowSpan(te, line, -A.tw / 2, A.tw / 2, 'center', size), 0, [], cks[0])], A);
       A.restore();
       return;
     }
     const sp = parseFloat(spacingOn(ctx)) || 0, al = layer.align || 'center';
-    paintTextBox(ctx, layer, t, lines.map((l, i) => { const W = ctx.measureText(l).width, x = al === 'center' ? -W / 2 : al === 'right' ? -W : 0; return boxRow(l, x, x + W - sp, i * lh - total / 2, []); }), null);
+    give(lines.map((l, i) => { const W = ctx.measureText(l).width, x = al === 'center' ? -W / 2 : al === 'right' ? -W : 0; return boxRow(l, ...rowSpan(te, l, x, x + W - sp, al, size), i * lh - total / 2, [], cks[i]); }), null);
   }
   const WAY_REST = { alpha: 1, dx: 0, dy: 0, sc: 1, scx: 1, scy: 1, rot: 0, outA: 1, soft: 0, half: 0, rise: 0 };
 
-  function drawAnimatedText(ctx, layer, t, lines, lh, total, curveDeg, ghost, hl, plan, upright, box) {
-    const an = layer.textAnim || {};
+  function drawAnimatedText(ctx, layer, t, lines, lh, total, curveDeg, ghost, hl, plan, upright, box, te) {
+    const touch = (te && te.touch && FM.letters && !box && te.touch) || null;
+    const an = touch && !FM.textHasAnim(layer) ? { preset: 'none' } : layer.textAnim || {};
     const preset = an.preset || 'fade';
     function easeOutBounce(v) {
       const n = 7.5625, d = 2.75;
@@ -3665,8 +3674,8 @@ window.FM = window.FM || {};
         if (ck.t1 - t < all * ck.k) going = true;
       });
     }
-    if (box) clocks.forEach(ck => { ck.i = ck.l = 0; });
-    const UNITS = ['line', 'word', 'char'], outUnit = gone ? gone.unit || 'char' : '', unit = going && UNITS.indexOf(outUnit) > UNITS.indexOf(inUnit) ? outUnit : inUnit;
+    if (box || touch) clocks.forEach(ck => { ck.i = ck.l = 0; });
+    const UNITS = ['line', 'word', 'char'], outUnit = gone ? gone.unit || 'char' : '', finer = (a, b) => (UNITS.indexOf(b) > UNITS.indexOf(a) ? b : a), unit = finer(going ? finer(inUnit, outUnit) : inUnit, touch ? FM.letters.unit(touch) : '');
     const fillA = textFillAlpha(layer);
     const baseAlpha = ctx.globalAlpha;
     const stk = layer.stroke, sbw = stk ? (FM.evalProp(stk.width, t) || 0) : 0, scol = stk ? (FM.evalProp(stk.color, t) || '#000') : '#000', drawStroke = stk && stk.enabled && sbw > 0;
@@ -3728,6 +3737,10 @@ window.FM = window.FM || {};
       if (gone.preset === 'wave' || gone.preset === 'jitter') { const k = Math.min(1, 3 * (1 - Math.min(1, Math.max(0, (left - gi * ck.st) / d)))); A.dx *= k; A.dy *= k; }
       return A;
     };
+    const plainInk = ctx.fillStyle, giveRows = typeof box === 'function' ? box : (rows, arc) => paintTextBox(ctx, layer, t, rows, arc);
+    const actsOf = (us, al, sp) => FM.letters.plan(touch, us.map(u => Object.assign(u, { ink: FM._letterKit.own(u.s) || (grad ? null : plainInk) })), { ctx: ctx, fs: fs, al: al, sp: sp, since: ck => (tracked ? t - ck.t0 : FM.fxLocalTime(layer, t)), edge: drawStroke ? scol : null });
+    const restOf = ck => (durOut > 0 ? Object.assign({}, WAY_REST, { outA: Math.min(1, Math.max(0, (ck.t1 - t) / durOut)) }) : WAY_REST);
+    const inkPiece = (B, s, x, lit) => { if (!B) { inkText(ctx, s, x, 0, fillA, drawStroke, sbw, spos, scol); return; } FM.letters.paper(ctx, B, s, fs); FM.letters.ink(ctx, B, s, x, fillA, drawStroke, sbw, spos, scol, lit); };
     if (curveDeg != null && Math.abs(curveDeg) > 0.5) {
       const line = lines.join(' ');
       const prevBase = ctx.textBaseline;
@@ -3751,24 +3764,25 @@ window.FM = window.FM || {};
       if (typing) rangesOf(inUnit).forEach(rg => { const ck = clockOf(rg[0]); ck.N = (ck.N || 0) + 1; });
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (grad) ctx.fillStyle = buildGradient(ctx, grad, gbox, t);
-      const placeOf = rg => {
+      const midOf = rg => {
         const i0 = rg[0], i1 = rg[1] - 1;
         let uL = Infinity, uR = -Infinity;
         if (ord) for (let i = rg[0]; i < rg[1]; i++) { uL = Math.min(uL, cMid[i] - cw[i] / 2); uR = Math.max(uR, cMid[i] + cw[i] / 2); }
-        return arcAt(ord ? (uL + uR) / 2 : ((cMid[i0] - cw[i0] / 2) + (cMid[i1] + cw[i1] / 2)) / 2);
-      };
+        return ord ? (uL + uR) / 2 : ((cMid[i0] - cw[i0] / 2) + (cMid[i1] + cw[i1] / 2)) / 2;
+      }, placeOf = (rg, more) => arcAt(midOf(rg), more);
       const wrapsOf = (u, k, way) => rangesOf(u).map(r => { const ck = clockOf(r[0]), U = placeOf(r); return { from: r[0], to: r[1], x: U.x, y: U.y, a: sign * U.a, m: cMid[r[0]], w: cw.slice(r[0], r[1]).reduce((n, v) => n + v, 0), A: way(k === 'l' && u === 'line' ? 0 : ck[k]++, ck) }; });
       if (box) {
         const ways = [[inUnit, wrapsOf(inUnit, 'i', animFor)]].concat(going ? [[outUnit, wrapsOf(outUnit, 'l', leaveFor)]] : []);
-        paintTextBox(ctx, layer, t, A0.rows ? A0.rows.map((r, i) => boxRow(lines[i], -A0.tws[i] / 2, A0.tws[i] / 2, i * lh - total / 2, ways.map(w => [w[0], w[1].filter(u => u.from >= r[0] && u.from < r[1])]))) : [boxRow(line, -A0.tw / 2, A0.tw / 2, 0, ways)], A0);
+        giveRows(A0.rows ? A0.rows.map((r, i) => boxRow(lines[i], ...rowSpan(te, lines[i], -A0.tws[i] / 2, A0.tws[i] / 2, 'center', fs), i * lh - total / 2, ways.map(w => [w[0], w[1].filter(u => u.from >= r[0] && u.from < r[1])]), clocks[i])) : [boxRow(line, ...rowSpan(te, line, -A0.tw / 2, A0.tw / 2, 'center', fs), 0, ways, clocks[0])], A0);
         done();
         return;
       }
-      const wraps = going ? [wrapsOf(outUnit, 'l', leaveFor)].concat(unit !== inUnit ? [wrapsOf(inUnit, 'i', animFor)] : []) : [];
-      ranges.forEach((rg) => {
+      const wraps = (going ? [wrapsOf(outUnit, 'l', leaveFor)] : []).concat(unit !== inUnit && (going || preset !== 'none') ? [wrapsOf(inUnit, 'i', animFor)] : []);
+      const acts = touch ? actsOf(ranges.map(rg => ({ s: chars.slice(rg[0], rg[1]).join(''), w: cw.slice(rg[0], rg[1]).reduce((a, b) => a + b, 0), m: midOf(rg), li: A0.rows ? lineOf[rg[0]] : 0, ck: clockOf(rg[0]) })), 'center', 0) : null;
+      ranges.forEach((rg, ri) => {
         const ck = clockOf(rg[0]);
-        const A = unit === inUnit ? animFor(ck.n++, ck) : WAY_REST;
-        const U = placeOf(rg), Ws = wraps.map(w => w.find(r => rg[0] < r.to));
+        const B = acts && acts[ri], more = B ? B.along : 0, A0k = unit === inUnit ? animFor(ck.n++, ck) : restOf(ck), A = B ? FM.letters.laid(A0k, B) : A0k;
+        const U = placeOf(rg, more), Ws = wraps.map(w => w.find(r => rg[0] < r.to));
         wayLay(Ws.map(w => w.A).concat(A), qs => {
         ctx.save();
         ctx.globalAlpha = baseAlpha * Math.max(0, Math.min(1, A.alpha)) * A.outA;
@@ -3784,11 +3798,11 @@ window.FM = window.FM || {};
           if (i === gskip || (A0.gaps && A0.gaps[i])) continue;
           const pc0 = gp ? gp[i] : chars[i], pc = (mir && mir[i] && pc0 === chars[i]) ? mir[i] : pc0;
           if (gp && !/\S/.test(pc)) continue;
-          const C = arcAt(cMid[i]), rx = C.x - U.x, ry = C.y - U.y;
+          const C = arcAt(cMid[i], more), rx = C.x - U.x, ry = C.y - U.y;
           ctx.save();
           ctx.translate(rx * ca - ry * sa, rx * sa + ry * ca);
           ctx.rotate(upright ? -sign * U.a : sign * (C.a - U.a));
-          inkText(ctx, pc, 0, 0, fillA, drawStroke, sbw, spos, scol);
+          inkPiece(B, pc, 0);
           ctx.restore();
         }
         ctx.restore();
@@ -3804,13 +3818,19 @@ window.FM = window.FM || {};
       return P.units.map((s, i) => { const at = bx ? bx[i] : l, w = P.widths[i]; o += s.length; l += w; return { to: o, x: at + Math.max(0, w - sp) / 2, y: yy, a: 0, m: at, w: w, A: way(k === 'l' && u === 'line' ? 0 : ck[k]++, ck) }; });
     };
     if (box) {
-      paintTextBox(ctx, layer, t, lines.map((line, li) => {
+      giveRows(lines.map((line, li) => {
         const sp = parseFloat(spacingOn(ctx)) || 0, W = unitPlaces(ctx, line, inUnit, sp).W, x = align === 'center' ? -W / 2 : align === 'right' ? -W : 0, yy = li * lh - total / 2, ck = clocks[li];
-        return boxRow(line, x, x + W - sp, yy, [[inUnit, wrapsOf(line, inUnit, x, sp, yy, ck, 'i', animFor)]].concat(going ? [[outUnit, wrapsOf(line, outUnit, x, sp, yy, ck, 'l', leaveFor)]] : []));
+        return boxRow(line, ...rowSpan(te, line, x, x + W - sp, align, fs), yy, [[inUnit, wrapsOf(line, inUnit, x, sp, yy, ck, 'i', animFor)]].concat(going ? [[outUnit, wrapsOf(line, outUnit, x, sp, yy, ck, 'l', leaveFor)]] : []), ck);
       }), null);
       ctx.textAlign = prevAlign;
       return;
     }
+    let nth = 0;
+    const acts = touch ? actsOf([].concat.apply([], lines.map((line, li) => {
+      const sp = parseFloat(spacingOn(ctx)) || 0, P = unitPlaces(ctx, line, unit, sp), x0 = align === 'center' ? -P.W / 2 : align === 'right' ? -P.W : 0, xs = P.xs ? P.xs.map(v => x0 + v) : unit !== 'line' ? bidiUnitXs(line, P.units, P.widths, x0) : null;
+      let x = x0;
+      return P.units.map((s, i) => { const at = xs ? xs[i] : x, w = P.widths[i]; x += w; return { s: s, w: w, m: at + Math.max(0, w - sp) / 2, li: li, ck: clocks[li] }; });
+    })), align, parseFloat(spacingOn(ctx)) || 0) : null;
     lines.forEach((line, li) => {
       const yy = li * lh - total / 2;
       const ck = clocks[li];
@@ -3835,12 +3855,12 @@ window.FM = window.FM || {};
       const gU = (ghost && ghost.ch && li === (ghost.at === 'start' ? 0 : lines.length - 1) && units.length) ? (ghost.at === 'start' ? 0 : units.length - 1) : -1;
       const hlo = hl ? hlAnimLine(ctx, hl, li, lines.length, units, widths, x, sp, fs, yy, lh, bidiX) : null;
       const over = hlo && hlo.H.style === 1 ? [] : null;
-      const wraps = going ? [wrapsOf(line, outUnit, x, sp, yy, ck, 'l', leaveFor)].concat(unit !== inUnit ? [wrapsOf(line, inUnit, x, sp, yy, ck, 'i', animFor)] : []) : [];
+      const wraps = (going ? [wrapsOf(line, outUnit, x, sp, yy, ck, 'l', leaveFor)] : []).concat(unit !== inUnit && (going || preset !== 'none') ? [wrapsOf(line, inUnit, x, sp, yy, ck, 'i', animFor)] : []);
       units.forEach((u, ui) => {
         if (bidiX) x = bidiX[ui];
         const w = widths[ui];
         const wDraw = Math.max(0, w - sp);
-        const A = unit === inUnit ? animFor(ck.n++, ck) : WAY_REST, { alpha, dx, dy, sc, scx, scy, rot, outA } = A;
+        const B = acts && acts[nth++], A0k = unit === inUnit ? animFor(ck.n++, ck) : restOf(ck), A = B ? FM.letters.laid(A0k, B) : A0k, { alpha, dx, dy, sc, scx, scy, rot, outA } = A;
         const uo = uoff, Ws = wraps.map(w => w.find(r => uo < r.to));
         uoff += u.length;
         let runs = null;
@@ -3853,26 +3873,28 @@ window.FM = window.FM || {};
         if (mirU && mirU[ui]) paint = mirU[ui];
         if (ui === gU && (ghost.at === 'start' ? u.charAt(0) : u.slice(-1)) === ghost.ch) { paint = ghost.at === 'start' ? u.slice(1) : u.slice(0, -1); if (ghost.at === 'start') px += w - ctx.measureText(paint).width; }
         if (ui === gU && !paint) { x += w; return; }
-        const paintRuns = () => runs.forEach(r => inkText(ctx, r.s, -wDraw / 2 + r.x, 0, fillA, drawStroke, sbw, spos, scol));
+        const paintRuns = lit => runs.forEach(r => inkPiece(B, r.s, -wDraw / 2 + r.x, lit));
         const at = x, xe = P.xs && ui + 1 < units.length ? bidiX[ui + 1] : x + w;
         const put = (part) => wayLay(Ws.map(w => w.A).concat(A), qs => {
           ctx.save();
           ctx.globalAlpha = baseAlpha * Math.max(0, Math.min(1, alpha)) * outA;
           Ws.forEach((w, i) => wayWrap(ctx, w, qs[i]));
-          ctx.translate(at + wDraw / 2 + dx, yy + dy);
+          ctx.translate(at + wDraw / 2 + dx + (B ? B.along : 0), yy + dy);
           if (rot) ctx.rotate(rot);
           if (sc !== 1 || scx !== 1 || scy !== 1) ctx.scale(sc * scx, sc * scy);
           wayCut(ctx, A, qs[Ws.length]);
           if (grad) ctx.fillStyle = buildGradient(ctx, grad, { x: gbox.x - (at + wDraw / 2), y: gbox.y - yy, w: gbox.w, h: gbox.h }, t);
           if (hlo && hlNear(hlo, ui)) {
+            const own = ctx.fillStyle;
             hlAnimPiece(ctx, hlo, ui, at, xe, wDraw, (fill) => {
+              const lit = fill !== own;
               ctx.fillStyle = fill;
-              if (runs) { paintRuns(); return; }
-              inkText(ctx, paint, px, 0, fillA, drawStroke, sbw, spos, scol);
+              if (runs) { paintRuns(lit); return; }
+              inkPiece(B, paint, px, lit);
             }, part);
           } else if (part === 'box') { }
           else if (runs) paintRuns();
-          else inkText(ctx, paint, px, 0, fillA, drawStroke, sbw, spos, scol);
+          else inkPiece(B, paint, px);
           ctx.restore();
         });
         if (over) { put('box'); over.push(put); } else put();
@@ -4339,6 +4361,7 @@ window.FM = window.FM || {};
   function odoPlain(te) { return !!(te && te.odometer && typeof te.odometer.plain === 'string' && te.odometer.text === te.text); }
   function odoToPlain(te) { return Object.assign({}, te, { text: te.odometer.plain, odometer: null }); }
   FM.textHasAnim = function (layer) { return (layer.textAnim && layer.textAnim.preset && layer.textAnim.preset !== 'none') || FM.textLeaves(layer); };
+  FM.textTouched = function (layer) { return !!FM.letters && (layer.effects || []).some(e => e && e.enabled !== false && FM.letters.types[e.type]); };
   function arcLayout(ctx, line, curveDeg) {
     const chars = graphemes(line);
     const prevLS = ('letterSpacing' in ctx) ? spacingOn(ctx) : null;
@@ -4353,7 +4376,7 @@ window.FM = window.FM || {};
     if (tw <= 0) { restore(); return null; }
     const ac = curveDeg * Math.PI / 180, R = tw / Math.abs(ac), sign = curveDeg >= 0 ? 1 : -1;
     const aa = Math.abs(ac);
-    const at = s => { const a = (s / tw - 0.5) * aa; return { a: a, x: R * Math.sin(a), y: sign * (R - R * Math.cos(a)) }; };
+    const at = (s, more) => { const a = ((s + (more || 0)) / tw - 0.5) * aa; return { a: a, x: R * Math.sin(a), y: sign * (R - R * Math.cos(a)) }; };
     const ord = bidiGlyphOrder(line, chars);
     const mir = bidiMirrors(line, chars);
     const mid = [];
@@ -4387,10 +4410,10 @@ window.FM = window.FM || {};
       s += ARC_GAP;
     });
     if (ord) for (let k = 0; k < chars.length; k++) if (ord[k] == null) ord[k] = k;
-    const at = v => {
+    const at = (v, more) => {
       let i = 0;
       while (i < base.length - 1 && v >= base[i + 1] - ARC_GAP / 2) i++;
-      const y0 = off(i), R = R0 - sign * y0, a = (v - base[i] - tws[i] / 2) / R;
+      const y0 = off(i), R = R0 - sign * y0, a = (v + (more || 0) - base[i] - tws[i] / 2) / R;
       return { a: a, x: R * Math.sin(a), y: y0 + sign * (R - R * Math.cos(a)) };
     };
     return { chars: chars, widths: widths, mid: mid, at: at, sign: sign, ord: ord, mir: mir, restore: back, rows: spans, gaps: gaps, R: R0, tws: tws };
@@ -4902,7 +4925,7 @@ window.FM = window.FM || {};
   function hitPose(p, layer, t, scene) {
     const P = scene && scene.project; if (!P || !layer) return null;
     const when = Math.round(fparam(p, 'when', 0, t)), late = fparam(p, 'delay', 0, t), base = fparam(p, 'base', -1, t), from = hitFrom(layer, scene, p); let at = when === 1 ? -Infinity : (base < 0 || (!late && !FM.isAnimated(p.delay)) ? from : hitBar(layer) + base) + late, mark = 0;
-    if (when) (P.markers || []).forEach(m => { const v = m.t + late; if (m.t >= from - 1e-6 && v <= t + 1e-6 && v > at) { at = v; mark = Math.round(m.t * 1000) + 1; } });
+    if (when) (P.markers || []).forEach(m => { const v = m.t + late; if (!m.thumb && m.t >= from - 1e-6 && v <= t + 1e-6 && v > at) { at = v; mark = Math.round(m.t * 1000) + 1; } });
     const its = isFinite(at) ? at : t, T = Math.max(0.02, fparam(p, 'time', 0.3, its)), rest = Math.max(0.02, fparam(p, 'rest', 1.2, its));
     const s = t - at, calm = !(s / T < 1), x = calm ? 1 : Math.max(0, s / T), sh = Math.max(0, fparam(p, 'rumble', 40, t)) / 100; if (t < at - 1e-6 || (calm && !(sh > 0 && s < T + rest))) return null;
     const min = Math.min(P.width, P.height), far = fparam(p, 'amount', 48, t) / 100 * min, way = Math.round(fparam(p, 'from', 0, t)), dice = hitDice(hitKind((layer._ofGroup || layer).id) + '/' + (way ? 0 : Math.round(fparam(p, 'seed', 0, t))) + '/' + mark);
@@ -4912,7 +4935,13 @@ window.FM = window.FM || {};
     const sway = i => !env ? 0 : env * HIT_SWAY[i].reduce((v, f, k) => v + (k ? 0.38 : 0.62) * Math.sin(2 * Math.PI * (f * run + (dice >>> (4 + 8 * i + 4 * k) & 15) / 16)), 0);
     return { x: ux * far * d + HIT_FAR * min * sway(0), y: uy * far * d + HIT_FAR * min * sway(1), sx: ux * len, sy: uy * len, len: len, calm: calm, turn: (tw * (way || dice & 8 ? 1 : -1) * d + 1.6 * Math.min(1, Math.abs(tw) / 8) * sway(2)) * Math.PI / 180, size: Math.max(0.05, 1 + (fparam(p, 'size', 85, t) / 100 - 1) * (1 - x)) };
   }
-  const JOLTS = Object.create(null), poseOf = (e, layer, t, scene) => (JOLTS[e.type] || hitPose)(e.params || {}, layer, t, scene);
+  const JOLTS = Object.create(null);
+  let _poses = null;
+  const posed = (how, p, layer, t, scene) => {
+    if (!_poses) return how(p, layer, t, scene); const l = layer._laid || layer; let m = _poses.get(p); if (!m) _poses.set(p, m = new Map()); let k = m.get(l); if (!k) m.set(l, k = new Map());
+    if (!k.has(t)) k.set(t, how(p, l, t, scene)); return k.get(t);
+  };
+  const poseOf = (e, layer, t, scene) => posed(JOLTS[e.type] || hitPose, e.params || {}, layer, t, scene);
   const isHit = e => !!e && (e.type === 'hit' || !!JOLTS[e.type]) && e.enabled !== false, hasHit = l => { let on = false; FM.eachFx(l, e => { if (isHit(e)) on = true; }); return on; };
   const hitLooks = dt => { const n = Math.max(12, Math.min(60, Math.ceil(dt / 0.02))); return Array.from({ length: n + 1 }, (_, k) => (k / n - 0.5) * dt); };
   function hitsSeen(layer, t, scene) {
@@ -4945,6 +4974,14 @@ window.FM = window.FM || {};
     [[0, 0, 1], [0, P.width, -1], [1, 0, 1], [1, P.height, -1]].forEach(([k, at, s]) => { const r = []; q.forEach((c, i) => { const d = q[(i + 1) % q.length], u = (c[k] - at) * s, v = (d[k] - at) * s; if (u >= 0) r.push(c); if (u * v < 0) r.push([c[0] + (d[0] - c[0]) * u / (u - v), c[1] + (d[1] - c[1]) * u / (u - v)]); }); q = r; });
     return area(q) >= HIT_FULL * P.width * P.height ? { x0: 0, y0: 0, x1: P.width, y1: P.height } : null;
   };
+  const tiledUnder = (l, p, t) => {
+    const pp = postFxOrder({ effects: openFx(l.effects, t).filter(e => e.type !== 'objectblur') }); let i = pp.findIndex(e => e.params === p);
+    while (--i >= 0 && (isPlace(pp[i]) || onlyColour(pp[i], t))) { const q = pp[i].params || {}; if (pp[i].type === 'tiles' && Math.round(fparam(q, 'mode', 1, t)) !== 1) return Math.round(fparam(q, 'axis', 0, t)) === 0 && fparam(q, 'fade', 0, t) < 100; }
+    return false;
+  };
+  const CUTS_FX = Object.assign(Object.create(null), { cutout: 1, chromakey: 1, chromakeypro: 1, lumakey: 1, lumamatte: 1 });
+  FM._edgeless = (l, p, t) => l.type === 'text' || !!(l.mask && l.mask.enabled) || hasPenMask(l) || !!(l._ofGroup || l).maskGroup || (l.type === 'image' && airRound(l) < 2) ||
+    openFx(l.effects, t).some(e => [e].concat(_plKids(e)).some(c => CUTS_FX[c.type])) || tiledUnder(l, p, t);
   const hitTiles = e => ({ type: 'tiles', id: (e.id || 'hit') + ':edges', params: { mode: 0, gap: 0, source: 1, fade: 0, axis: 0, mirror: 1 }, _hit: e });
   const PAST_FX = Object.assign(Object.create(null), { squish: 1, tiles: 1, linearrepeat: 1, scatterarray: 1, circlearray: 1 });
   const fcShare = (e, t) => clamp01(e.params && e.params.strength != null ? FM.evalProp(e.params.strength, t) : 1);
@@ -4973,7 +5010,7 @@ window.FM = window.FM || {};
     const grow = (o, x, y) => { if (x < o.x0) o.x0 = x; if (x > o.x1) o.x1 = x; if (y < o.y0) o.y0 = y; if (y > o.y1) o.y1 = y; };
     let b = box;
     for (const e of list) {
-      const p = resolveFxColors(e.params || {}, t), ask = MOVER_FX[e.type], from = b, to = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      const q = resolveFxColors(e.params || {}, t), p = e.smw && e.type === 'drift' ? Object.assign({}, q, { x: fparam(q, 'x', 120, t), y: fparam(q, 'y', 0, t) }) : q, ask = MOVER_FX[e.type], from = b, to = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
       try {
         if (typeof ask === 'function') Object.assign(to, ask(from, p, t, tl, layer, scene));
         else {
@@ -5085,7 +5122,7 @@ window.FM = window.FM || {};
         bezierCurveTo: (a, c, d, e, p, q) => { const x0 = x, y0 = y; along(8, u => { const v = 1 - u; return [v * v * v * x0 + 3 * v * v * u * a + 3 * v * u * u * d + u * u * u * p, v * v * v * y0 + 3 * v * v * u * c + 3 * v * u * u * e + u * u * u * q]; }); },
         ellipse: (p, q, rx, ry, turn, from, to) => along(48, u => { const a = from + (to - from) * u; return [p + rx * Math.cos(a), q + ry * Math.sin(a)]; }) };
       try { FM.traceShapePath(pen, l, b.x0, b.y0, w, h, t); } catch (err) { pts.length = 0; }
-    } else if (l.type === 'text' && !l.captionBg && !FM.textHasAnim(l)) {
+    } else if (l.type === 'text' && !l.captionBg && !FM.textHasAnim(l) && !FM.textTouched(l)) {
       const c = measureCtx(), was = [c.letterSpacing, c.wordSpacing, c.textAlign, c.textBaseline], fs = l.fontSize || 96, sz = FM.layerSize(l), tr = l.transform || {}, fx = effectiveFx(l, t);
       const src = (l.captions && l.captions.length) ? (FM.activeCaption(l, t) || '') : (l.text || ''), te = FM.applyTextEffects(fx === l.effects ? l : Object.assign({}, l, { effects: fx }), src, l.letterSpacing || 0, t, scene);
       if (!(Math.abs(te.curve || 0) > 0.5)) try {
@@ -5205,7 +5242,8 @@ window.FM = window.FM || {};
   function placesNone() { if (_plScan) { _plScan.forEach(c => { c.width = c.height = 0; }); _plScan = null; } _plPool.forEach(s => s.read.concat(s.fast).forEach(c => { c.width = 0; c.height = 0; })); _plPool.length = 0; _plKnown.clear(); }
   const _plStats = FM._placeStats = { drawn: 0, kept: 0, laid: 0, read: 0, steps: 0 };
   const mixes = (e, t) => { if (!e || e.type !== FM.FX_CONTAINER || e.enabled === false) return false; const s = fcShare(e, t); return s > 0 && (s < 1 || !!fcPixelOpts(e, t) || !!fcApplyAs(e, t)); };
-  function drawPlaces(ctx, layer, t, scene, ob) {
+  function drawPlaces(ctx, layer, t, scene, ob) { const was = _poses; _poses = new Map(); try { return layPlaces(ctx, layer, t, scene, ob); } finally { _poses = was; } }
+  function layPlaces(ctx, layer, t, scene, ob) {
     const G = FM.glFx, P = scene && scene.project;
     if (FM._noPlaces || !P || !G || !G.places || (layer.motionBlur && layer.motionBlur.enabled)) return false;
     const S = splitPlaces(layer, t, !!ob), alone = !!S && !S.ops.length, room = S && (alone || !S.rest.some(e => copyFx(e, t))) ? G.placeRoom() : 0; if (!(room > 0)) return false;
@@ -5216,7 +5254,7 @@ window.FM = window.FM || {};
     const ops = S.ops, rest = S.rest, movers = ops.some(e => MOVER_FX[e.type]), mSrc = layer._ofGroup || layer;
     const inner = Object.assign({}, layer, { motionBlur: null, effects: rest, blendMode: 'normal', behaviors: sansOpacityBehaviors(layer), __trA: null, transform: Object.assign({}, layer.transform, { opacity: 1 }) });
     if (ob && moversOf(inner, null, t).length) return false;
-    const under = ops.map((e, i) => Object.assign({}, inner, { effects: rest.concat(ops.slice(0, i + 1).filter(o => !o._hit)) }));
+    const under = ops.map((e, i) => Object.assign({}, inner, { _laid: layer, effects: rest.concat(ops.slice(0, i + 1).filter(o => !o._hit)) }));
     const mb = ob ? ob.params || {} : null, num = (v, d) => { const n = FM.evalProp(v, t); return isFinite(n) ? n : d; };
     const dt = mb ? Math.max(0, Math.min(12, num(mb.shutter, 0.5))) / (P.fps || 30) : 0, ph = mb && mb.phase != null ? Math.max(-100, Math.min(100, num(mb.phase, 0))) / 100 : 0, tc = ph ? t + ph * dt / 2 : t;
     const way = dt > 0 ? layerMotionBetween(mSrc, tc - dt / 2, tc + dt / 2, scene, t) : 0, goes = way * ps >= 0.75; if (alone && !goes) return false;
@@ -5266,6 +5304,11 @@ window.FM = window.FM || {};
     const farBox = { x0: U.x0 - P.width * 0.6, y0: U.y0 - P.height * 0.6, x1: U.x1 + P.width * 0.6, y1: U.y1 + P.height * 0.6 };
     const wholeOver = ops.map((e, i) => ops.slice(i + 1).some(o => o.type === 'tiles' && Math.round(fparam(o.params || {}, 'source', 0, t)) === 1));
     const nth = ops.map((e, i) => ops.slice(0, i).filter(isHit).length);
+    const runs = (i, does, lay) => {
+      let j = i - 1; while (j >= 0 && (ops[j].type !== 'tiles' || ops[j]._hit)) j--; const T = does[j]; if (!T) return 0;
+      const w = (U.x1 - U.x0) / 2, h = (U.y1 - U.y0) / 2, n = (T.nx && T.all.x0 <= U.x0 - w && T.all.x1 >= U.x1 + w ? 1 : 0) + (T.ny && T.all.y0 <= U.y0 - h && T.all.y1 >= U.y1 + h ? 2 : 0);
+      return n === 3 || lay.every(z => Math.abs(z[0][1]) + Math.abs(z[0][2]) < 1e-5) ? n : 0;
+    };
     const stepAt = (tau, alone, u, k) => {
       const id = (alone ? 'a' : 's') + tau + (u ? '/' + u : ''); if (ways.has(id)) return ways.get(id);
       const M = goes && !alone ? six(pictureCTM(mSrc, tau, scene)) : null, D = M ? plMul(M, homeBack) : null, inD = D && !outside ? D : null, outD = D && outside ? D : null, when = movers ? tau : t, does = [], mid = u ? stepAt(tau, alone) : null, boxes = [];
@@ -5273,7 +5316,15 @@ window.FM = window.FM || {};
       ops.forEach((e, i) => {
         const b = layBox(shape, lay, px); boxes.push(b);
         if (e.type === 'tiles') {
-          const hq = e._hit ? poseOf(e._hit, layer, when, scene) : null, hb = hq ? hitBox(shape[0], lay[lay.length - 1][0], b, P) : null, ax = e._hit ? hitAxis(e._hit.params || {}, when, hb, P, mSrc, hq && hq.calm ? 0 : null, scene) : 0, T = e._hit ? (ax < 0 ? null : placeTile({ params: { gap: 0, axis: ax, mirror: Math.round(fparam(e._hit.params || {}, 'edges', 0, when)) !== 1 ? 1 : 0 } }, when, hb)) : placeTile(e, when, Math.round(fparam(e.params || {}, 'source', 0, when)) === 1 ? b : plCut(b, U)); does.push(T);
+          let T = null;
+          if (mid && !nth[i]) T = mid.does[i];
+          else if (!e._hit) T = placeTile(e, when, Math.round(fparam(e.params || {}, 'source', 0, when)) === 1 ? b : plCut(b, U));
+          else {
+            const on = runs(i, does, lay), q = on < 3 ? poseOf(e._hit, layer, when, scene) : null; let hb = q ? hitBox(shape[0], lay[lay.length - 1][0], b, P) : null, ax = hitAxis(e._hit.params || {}, when, hb, P, mSrc, q && q.calm ? 0 : null, scene);
+            if (on && hb) { ax = ax === 0 ? 3 - on : ax === on ? -1 : ax; if (ax === 3 - on) hb = on === 1 ? { x0: 2 * U.x0 - U.x1, x1: 2 * U.x1 - U.x0, y0: hb.y0, y1: hb.y1 } : { x0: hb.x0, x1: hb.x1, y0: 2 * U.y0 - U.y1, y1: 2 * U.y1 - U.y0 }; }
+            if (ax >= 0) T = placeTile({ params: { gap: 0, axis: ax, mirror: Math.round(fparam(e._hit.params || {}, 'edges', 0, when)) !== 1 ? 1 : 0 } }, when, hb);
+          }
+          does.push(T);
           if (T) {
             shape = [plEnds(plCut(T.all, U))]; lay = [[one, 1]];
             const c = copies[i] || (copies[i] = plEnds(U).map(q => [Math.max(-T.nx, Math.min(T.nx, Math.floor((q[0] - T.x) / T.sx))), Math.max(-T.ny, Math.min(T.ny, Math.floor((q[1] - T.y) / T.sy)))]));
@@ -5336,7 +5387,7 @@ window.FM = window.FM || {};
     if (blurs) {
       let far = 0; if (movers) { const at = []; for (let k = 0; k <= 8; k++) { const m = moment(tc + (k / 8 - 0.5) * dt); if (m != null) at.push(stepAt(m).corner); }
         for (let c = Math.min.apply(null, at.map(q => q.length)) - 1; c >= 0; c--) { let l = 0; for (let k = 1; k < at.length; k++) l += Math.hypot(at[k][c][0] - at[k - 1][c][0], at[k][c][1] - at[k - 1][c][1]); far = Math.max(far, l); } if (goes) far = Math.max(far, way); } else far = way;
-      if (ops.some(e => isHit(e) && hitLooks(dt).some(k => { const m = moment(tc + k); const q = m != null && poseOf(e, layer, m, scene); return q && !q.calm && !q.shutter; }))) far = Infinity;
+      if (ops.some(e => isHit(e) && !JOLTS[e.type] && hitLooks(dt).some(k => { const m = moment(tc + k); const q = m != null && poseOf(e, layer, m, scene); return q && !q.calm && !q.shutter; }))) far = Infinity;
       const asked = Math.max(2, Math.min(48, Math.round(num(mb.samples, 8)))), N = Math.max(2, Math.min(slow ? Math.min(asked, 8) : asked < 8 ? asked : Math.max(asked, alone ? 48 : 24), Math.ceil(far * ps / 1.5)));
       when = []; share = 1 / N;
       for (let k = 0; k < N; k++) { const m = moment(tc + ((k + 0.5) / N - 0.5) * dt); if (m != null) when.push(m); }
@@ -14557,6 +14608,10 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       if (l.type === 'text' || l.type === 'shape') all(w * (k > 0 ? k : 1));
       else if (l.type === 'group' && w > 0) all(cropMarginFor('stroke', { width: w }, t, 1));
     }
+    if (l.type === 'text' && FM.textTouched(l)) {
+      const src = (l.captions && l.captions.length) ? (FM.activeCaption(l, t) || '') : (l.text || ''), te = FM.applyTextEffects(l, src, l.letterSpacing || 0, t, FM.scene), r = FM.letters.reach(te, l, Math.max(1, Math.round(FM.layerSize(l).h / ((l.fontSize || 96) * (te.lineHeight || 1.15)))));
+      if (r) { const q = k > 0 ? k : 1; pl += r.x * q; pr += r.x * q; pt += r.y * q; pb += r.y * q; }
+    }
     const one = (e, inner) => {
       if (!e || e.enabled === false) return;
       const p = e.params || {}, ty = e.type;
@@ -15453,7 +15508,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     return { x: x[0], y: y[0], w: x[1], h: y[1] };
   }
   FM._wholeBox = wholeBox;
-  function moverSource(A, W, H, ps, expand, layer, t, scene, mats) {
+  function moverSource(A, W, H, ps, expand, layer, t, scene, mats, paint) {
     const same = { cv: A, x: 0, y: 0 };
     if (!expand || !layer || !scene || !scene.project || !mats || !mats.length) return same;
     let need = 0;
@@ -15465,7 +15520,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         need = Math.max(need, -x, x - W, -y, y - H);
       }
     }
-    return need > 0.5 ? wideSource(A, W, H, ps, expand, layer, t, scene, need) : same;
+    return need > 0.5 ? wideSource(A, W, H, ps, expand, layer, t, scene, need, paint) : same;
   }
   function wideSource(A, W, H, ps, expand, layer, t, scene, need, paint) {
     const same = { cv: A, x: 0, y: 0 }, P = scene.project, s = ps > 0 ? ps : 1, b = putAABB(layer, moversOf(layer, expand.fx, t), t, scene, true);
@@ -16940,22 +16995,24 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       flush();
     },
     hit: function (A, B, W, H, bb, p, t, tl, layer, ps, expand, scene, pose) {
-      const q = (pose || hitPose)(p, layer, t, scene), k = ps || 1; if (!q) { B.drawImage(A, 0, 0); return; }
+      const q = posed(pose || hitPose, p, layer, t, scene), k = ps || 1; if (!q) { B.drawImage(A, 0, 0); return; }
       const put = q.put || (u => ({ x: q.x + u * q.sx, y: q.y + u * q.sy, turn: q.turn, size: q.size }));
       const wb = wholeBox(A, W, H, bb, ps, expand, layer, t, scene), px = wb.x + wb.w / 2, py = wb.y + wb.h / 2;
-      const at = (pen, u) => { const v = put(u), z = pen.link && q.zoom ? v.size / q.zoom : v.size; pen.translate(px + v.x * k, py + v.y * k); if (v.turn) pen.rotate(v.turn); if (z !== 1) pen.scale(z, z); pen.translate(-px, -py); };
+      const by1 = q.mid ? 1 / q.zoom : 1, qx = q.mid ? px * by1 + (q.mid.x - (A.__fmOX || 0)) * k * (1 - by1) : px, qy = q.mid ? py * by1 + (q.mid.y - (A.__fmOY || 0)) * k * (1 - by1) : py;
+      const at = (pen, u) => { const v = put(u), own = pen.link && q.zoom, z = own ? v.size / q.zoom : v.size; pen.translate(px + v.x * k, py + v.y * k); if (v.turn) pen.rotate(v.turn); if (z !== 1) pen.scale(z, z); pen.translate(own ? -px : -qx, own ? -py : -qy); };
       if (!A.getContext) { B.save(); at(B, A.__fmStreak || 0); B.drawImage(A, 0, 0); B.restore(); return; }
       const n0 = Math.max(1, Math.min(16, Math.ceil((q.shutter && _mbDepth > 0 ? 0 : q.len) * k / 4))), n = n0 > 4 ? Math.ceil(n0 / 4) * 4 : n0, us = Array.from({ length: n }, (_, i) => n > 1 ? (i + 0.5) / n - 0.5 : 0), eb = exactBoxOf(A, bb), oX = A.__fmOX || 0, oY = A.__fmOY || 0;
-      const mats = us.map(u => { const v = put(u), m = new DOMMatrix().translateSelf(px + v.x * k, py + v.y * k); if (v.turn) m.rotateSelf(v.turn * 180 / Math.PI); return m.scaleSelf(v.size, v.size).translateSelf(-px, -py); });
+      const mats = us.map(u => { const v = put(u), m = new DOMMatrix().translateSelf(px + v.x * k, py + v.y * k); if (v.turn) m.rotateSelf(v.turn * 180 / Math.PI); return m.scaleSelf(v.size, v.size).translateSelf(-qx, -qy); });
       const P = scene.project, F = { x: -oX * k, y: -oY * k, w: P.width * k, h: P.height * k }, share = b => { try { const s = _fx2d(plScan(10, 32, 32)); s.clearRect(0, 0, 32, 32); s.drawImage(A, b.x, b.y, b.w, b.h, 0, 0, 32, 32); const d = s.getImageData(0, 0, 32, 32).data, top = inkTop(d, 4); let c = 0; for (let i = 3; i < 4096; i += 4) if (d[i] * 2 > top) c++; return c / 1024; } catch (err) { return 1; } };
       const by = expand && bareMedia(layer, expand.fx, t) && airRound(layer) === 2 && !(layer.mask && layer.mask.enabled) && !hasPenMask(layer) && !moversOf(layer, expand.fx, t).length ? layerCTM(layer, t, scene) : null, all = by && Math.abs(by.b) + Math.abs(by.c) < 1e-3 * (Math.abs(by.a) + Math.abs(by.d)) ? putAABB(layer, [], t, scene) : null; let S = { cv: A, x: 0, y: 0 }, box = null;
       if (all) { const x = Math.ceil((all.x0 - oX) * k - 0.01), y = Math.ceil((all.y0 - oY) * k - 0.01); box = { x: x, y: y, w: Math.max(1, Math.floor((all.x1 - oX) * k + 0.01) - x), h: Math.max(1, Math.floor((all.y1 - oY) * k + 0.01) - y) }; }
       else if (eb) box = !by && share(eb) >= 0.985 ? eb : share(F) >= HIT_FULL ? F : null;
-      const ax = box ? hitAxis(p, t, all || { x0: box.x / k + oX, y0: box.y / k + oY, x1: (box.x + box.w) / k + oX, y1: (box.y + box.h) / k + oY }, P, layer._ofGroup || layer, q.calm ? (all ? 0 : 2 / k) : null, scene) : -1; let src = null;
+      const tiled = tiledUnder(layer, p, t), ax = tiled ? 0 : box ? hitAxis(p, t, all || { x0: box.x / k + oX, y0: box.y / k + oY, x1: (box.x + box.w) / k + oX, y1: (box.y + box.h) / k + oY }, P, layer._ofGroup || layer, q.calm ? (all ? 0 : 2 / k) : null, scene) : -1; let src = null;
       if (ax < 0) { const w = moverSource(A, W, H, ps, expand, layer, t, scene, mats); src = { cv: w.cv, x: w.x, y: w.y, w: w.cv.width, h: w.cv.height }; }
       else {
         let v = null; mats.forEach(m => { const I = plBack([m.a, m.b, m.c, m.d, m.e, m.f]); if (I) v = plBoth(v, plBox([[0, 0], [W, 0], [W, H], [0, H]].map(c => plPut(I, c)))); }); if (!v) return;
-        if (all) S = moverSource(A, W, H, ps, expand, layer, t, scene, mats); const X = Math.max(box.x, S.x), Y = Math.max(box.y, S.y), cw = Math.min(box.x + box.w, S.x + S.cv.width) - X, ch = Math.min(box.y + box.h, S.y + S.cv.height) - Y; if (!(cw > 0 && ch > 0)) return;
+        if (all || tiled) S = moverSource(A, W, H, ps, expand, layer, t, scene, mats, tiled); if (tiled) box = { x: S.x, y: S.y, w: S.cv.width, h: S.cv.height };
+        const X = Math.max(box.x, S.x), Y = Math.max(box.y, S.y), cw = Math.min(box.x + box.w, S.x + S.cv.width) - X, ch = Math.min(box.y + box.h, S.y + S.cv.height) - Y; if (!(cw > 0 && ch > 0)) return;
         if (all) box = { x: X, y: Y, w: cw, h: ch };
         const x0 = ax === 2 ? box.x : Math.floor(v.x0) - 1, y0 = ax === 1 ? box.y : Math.floor(v.y0) - 1, w = ax === 2 ? box.w : Math.ceil(v.x1) + 1 - x0, h = ax === 1 ? box.h : Math.ceil(v.y1) + 1 - y0, s = Math.min(1, Math.sqrt(6 * W * H / Math.max(1, w * h)));
         const cv = plScan(9, Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))), r = cv.getContext('2d'), sx = cv.width / w, sy = cv.height / h, mir = Math.round(fparam(p, 'edges', 0, t)) !== 1, air = s < 1 ? 1 : 0;
@@ -17875,7 +17932,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       let src = (layer.captions && layer.captions.length) ? (FM.activeCaption(layer, t) || '') : (layer.text || '');
       const fx = effectiveFx(layer, t);
       let te = FM.applyTextEffects(fx === layer.effects ? layer : Object.assign({}, layer, { effects: fx }), src, (layer.letterSpacing || 0), t, FM.scene);
-      if (odoPlain(te) && (FM.textHasAnim(layer) || Math.abs(te.curve != null ? te.curve : (layer.textCurve || 0)) > 0.5)) te = odoToPlain(te);
+      if (odoPlain(te) && (FM.textHasAnim(layer) || te.touch || Math.abs(te.curve != null ? te.curve : (layer.textCurve || 0)) > 0.5)) te = odoToPlain(te);
       src = te.text;
       if (textSpacingOK().letter) c.letterSpacing = te.letterSpacing + 'px';
       if (textSpacingOK().word) c.wordSpacing = (te.wordSpacing || 0) + 'px';
@@ -18111,7 +18168,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     return { w: w || 1, h: h || 1, ax: anchorX(tr), ay: anchorY(tr) };
   }
   FM.layerUVToCanvas = function (layer, u, v, w, h, scene) {
-    const cv = FM.cameraView ? FM.cameraView(scene || FM.scene, FM.time) : null;
+    const cv = FM.cameraView ? FM.cameraView(scene || FM.scene, FM.time, layer) : null;
     const q = uvToPlate(layer, u, v, w, h, scene);
     return cv ? FM.sceneToFrame(q.x, q.y, cv) : q;
   };
@@ -18133,7 +18190,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     return { x: FM.evalProp(tr.x, t) + qx * c - qy * s, y: FM.evalProp(tr.y, t) + qx * s + qy * c };
   }
   FM.layerCanvasToUV = function (layer, cx, cy, w, h, scene) {
-    const cv = FM.cameraView ? FM.cameraView(scene || FM.scene, FM.time) : null;
+    const cv = FM.cameraView ? FM.cameraView(scene || FM.scene, FM.time, layer) : null;
     if (cv) { const q = FM.frameToScene(cx, cy, cv); cx = q.x; cy = q.y; }
     const b = uvBasis(layer, w, h);
     const M = (function () { try { return layerCTM(layer, FM.time, scene || FM.scene); } catch (e) { return null; } })();
@@ -19744,7 +19801,8 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       ctx.font = (layer.italic ? 'italic ' : '') + (layer.bold ? '700 ' : '') + (layer.fontSize || 96) + 'px ' + (layer.fontFamily || 'sans-serif');
       let textSrc = (layer.captions && layer.captions.length) ? (FM.activeCaption(layer, t) || '') : (layer.text || '');
       let _tEff = FM.applyTextEffects(layer, textSrc, (layer.letterSpacing || 0), t, scene);
-      if (odoPlain(_tEff) && (FM.textHasAnim(layer) || Math.abs(_tEff.curve != null ? _tEff.curve : (layer.textCurve || 0)) > 0.5)) _tEff = odoToPlain(_tEff);
+      const _ways = FM.textHasAnim(layer), _alive = _ways || !!_tEff.touch, _LT = FM.letters;
+      if (odoPlain(_tEff) && (_alive || Math.abs(_tEff.curve != null ? _tEff.curve : (layer.textCurve || 0)) > 0.5)) _tEff = odoToPlain(_tEff);
       textSrc = _tEff.text;
       if (textSpacingOK().letter) ctx.letterSpacing = _tEff.letterSpacing + 'px';
       if (textSpacingOK().word) ctx.wordSpacing = (_tEff.wordSpacing || 0) + 'px';
@@ -19760,7 +19818,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       if (layer.captionBg && !layer.box && String(textSrc).trim()) {
         const fs = layer.fontSize || 96;
         let maxW = 0;
-        for (const ln of lines) { const w2 = ctx.measureText(ln).width; if (w2 > maxW) maxW = w2; }
+        for (const ln of lines) { const w2 = ctx.measureText(ln).width + (_tEff.touch && _LT ? _LT.wider(_tEff, ln, fs) : 0); if (w2 > maxW) maxW = w2; }
         const padX = fs * 0.4, padY = fs * 0.24, align = layer.align || 'center';
         const bx0 = align === 'center' ? -maxW / 2 - padX : align === 'right' ? -maxW - padX : -padX;
         const up = fs * lookUp(lookTall(lines[0])), bw = maxW + 2 * padX, own = total + fs + 2 * padY, bh = own + up + fs * lookDown(lookTall(lines[lines.length - 1])), by0 = -own / 2 - up;
@@ -19780,12 +19838,12 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       if (layer.captionBg && layer.box && String(textSrc).trim()) {
         ctx.save();
         ctx.filter = 'none'; ctx.shadowColor = 'transparent'; ctx.shadowBlur = ctx.shadowOffsetX = ctx.shadowOffsetY = 0;
-        if (FM.textHasAnim(layer)) drawAnimatedText(ctx, layer, t, lines, lh, total, curve, ghost, null, _plan, _cUp, true);
-        else textBoxStill(ctx, layer, t, lines, lh, total, curve);
+        if (_ways) drawAnimatedText(ctx, layer, t, lines, lh, total, curve, ghost, null, _plan, _cUp, true, _tEff);
+        else textBoxStill(ctx, layer, t, lines, lh, total, curve, null, _tEff);
         ctx.restore();
       }
-      const letters = ctx => { if (FM.textHasAnim(layer)) {
-        drawAnimatedText(ctx, layer, t, lines, lh, total, curve, ghost, _hlLit ? _hl : null, _plan, _cUp);
+      const letters = (ctx, bare) => { if (_alive) {
+        drawAnimatedText(ctx, layer, t, lines, lh, total, curve, ghost, _hlLit && !bare ? _hl : null, _plan, _cUp, false, _tEff);
       } else {
         const stk = layer.stroke;
         const bw = stk ? (FM.evalProp(stk.width, t) || 0) : 0;
@@ -19799,7 +19857,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
           ctx.fillStyle = buildGradient(ctx, layer.fillGradient, { x: bx, y: -(total + fs) / 2, w: maxW, h: total + fs }, t);
         }
         if (Math.abs(curve) > 0.5) drawArcLine(ctx, layer.curveLines === true ? lines : lines.join(' '), layer, curve, drawStroke, bw, bcol, ghost, planJoin(lines, _plan), _cUp, bpos, lh);
-        else if (_hlLit) drawHighlightLines(ctx, layer, lines, lh, total, _hl, drawStroke, bw, bpos, bcol, ghost, _plan);
+        else if (_hlLit && !bare) drawHighlightLines(ctx, layer, lines, lh, total, _hl, drawStroke, bw, bpos, bcol, ghost, _plan);
         else if (_odo) drawOdometerLines(ctx, layer, lines, lh, _odo, drawStroke, bw, bpos, bcol, ghost);
         else lines.forEach((line, i) => {
           const yy = i * lh - total / 2;
@@ -19818,10 +19876,25 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
           inkText(ctx, line, 0, yy, textFillAlpha(layer), drawStroke, bw, bpos, bcol);
         });
       } };
-      const st = layer.stroke, pieces = lines.length > 1 || FM.textHasAnim(layer) || Math.abs(curve) > 0.5 || _odo || _plan;
-      _under = underFor(layer, !(FM.textHasAnim(layer) || Math.abs(curve) > 0.5 || _hlLit || _odo || _plan));
+      const st = layer.stroke, pieces = lines.length > 1 || _alive || Math.abs(curve) > 0.5 || _odo || _plan;
+      _under = underFor(layer, !(_alive || Math.abs(curve) > 0.5 || _hlLit || _odo || _plan));
       if (_hlLit && layer.looks && (_hl.H.style === 0 || _hl.H.style === 3)) { const c0 = ctx.fillStyle; ctx.fillStyle = _hl.H.color; _litInk = ctx.fillStyle; ctx.fillStyle = c0; }
-      if (!(st && st.enabled && st.position !== 'inside' && !_hlLit && (FM.evalProp(st.width, t) || 0) > 0 && seeThrough(layer, t) && (pieces || !(textFillAlpha(layer) < 1)) && inkWhole(ctx, letters))) letters(ctx);
+      const _papers = !!_tEff.touch && _tEff.touch.some(f => f.is === 'papers'), _edged = !!(st && st.enabled && st.position !== 'inside' && !_hlLit && !_papers && (FM.evalProp(st.width, t) || 0) > 0);
+      const words = ctx => { if (_edged && seeThrough(layer, t) && (pieces || !(textFillAlpha(layer) < 1)) && inkWhole(ctx, letters)) return; if (_edged && _tEff.touch) inkTwice(ctx, letters); else letters(ctx); };
+      if (_LT && (_tEff.stack || _tEff.marks)) {
+        const high = (Math.abs(curve) > 0.5 && layer.curveLines !== true ? 1 : lines.length) * lh, S = _tEff.stack, capt = !!(layer.captions && layer.captions.length);
+        const env = { fs: layer.fontSize || 96, since: ck => (capt && ck ? t - ck.t0 : FM.fxLocalTime(layer, t)) };
+        let at = null, lit = null;
+        const take = (rows, arc) => { at = [rows, arc]; }, marks = (over, again) => { if (at) (_tEff.marks || []).forEach(f => { if (again || !!f.over === over) _LT.mark(ctx, f, at[0], at[1], env, again, lit); }); };
+        if (_tEff.marks && _ways) drawAnimatedText(ctx, layer, t, lines, lh, total, curve, ghost, null, _plan, _cUp, take, _tEff);
+        else if (_tEff.marks) textBoxStill(ctx, layer, t, lines, lh, total, curve, take, _tEff);
+        if (_hlLit && (_hl.H.style === 0 || _hl.H.style === 3)) { const c0 = ctx.fillStyle; ctx.fillStyle = _hl.H.color; lit = ctx.fillStyle; ctx.fillStyle = c0; }
+        if (S) _LT.copies(ctx, letters, S, high);
+        marks(false);
+        if (S) _LT.middle(ctx, words, S, high); else words(ctx);
+        marks(true);
+        if (!_papers) marks(false, c => { if (S) _LT.middle(c, letters, S, high); else letters(c); });
+      } else words(ctx);
       _under = _litInk = null;
     } else if (layer.type === 'shape') {
       const sw = layer.shapeW || 400, sh = layer.shapeH || 300;
@@ -25801,10 +25874,10 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     if (textSpacingOK().letter) c.letterSpacing = te.letterSpacing + 'px';
     if (textSpacingOK().word) c.wordSpacing = (te.wordSpacing || 0) + 'px';
     try {
-      const lines = textPlanLines(c, layer, te).lines, key = [c.font, c.letterSpacing || '', c.wordSpacing || '', FM.fontGen || 0].concat(lines).join('\u001f');
+      const lines = textPlanLines(c, layer, te).lines, more = lines.map(l => rowSpan(te, l, 0, 0, 'left', fs)[1]), key = [c.font, c.letterSpacing || '', c.wordSpacing || '', FM.fontGen || 0, more.join()].concat(lines).join('\u001f');
       let m = layer.id != null ? _shownMemo.get(layer.id) : null;
       if (!m || m.key !== key) {
-        m = { key: key, w: 0 }; lines.forEach(l => { m.w = Math.max(m.w, c.measureText(l).width); });
+        m = { key: key, w: 0 }; lines.forEach((l, i) => { m.w = Math.max(m.w, c.measureText(l).width + more[i]); });
         if (layer.id != null) { if (_shownMemo.size >= 64 && !_shownMemo.has(layer.id)) _shownMemo.clear(); _shownMemo.set(layer.id, m); }
       }
       const w = m.w, s0 = FM.textAlignShift(layer, sz.w), s1 = FM.textAlignShift(layer, w), x0 = Math.min(s0 - sz.w / 2, s1 - w / 2), x1 = Math.max(s0 + sz.w / 2, s1 + w / 2);

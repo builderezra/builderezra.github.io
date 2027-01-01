@@ -39,15 +39,14 @@
     }
     out.x += cx * main - cy * across; out.y += cy * main + cx * across;
   }
-  function impact(p, c) {
-    const o = zero(); p.blows.forEach(b => blow(p, c - b.at, 1, b.i, p.bounces(b.at, c), p.trembles(b.at, c), b.len, b.end, o)); return o;
+  function struck(p, c, hard) {
+    const o = zero(); p.blows.forEach(b => blow(p, c - b.at, hard(b.i), b.i, p.bounces(b.at, c), p.trembles(b.at, c), b.len, b.end, o)); return o;
   }
-  function beat(p, c) {
-    const o = zero(), hard = i => (i & 3) === 0 ? 1 : 1 - 0.6 * p.accent / 100;
-    if (p.when) { p.blows.forEach(b => blow(p, c - b.at, hard(b.i), b.i, p.bounces(b.at, c), p.trembles(b.at, c), p.length, b.end, o)); return o; }
-    const far = p.beats(c), n = Math.floor(far + WIND / p.step), back = Math.ceil(p.length * 2.2 / p.step) + 1;
-    for (let i = n - back; i <= n; i++) { const u = (far - i) * p.step; blow(p, u, hard(i), i, p.bounces(c - u, c), p.trembles(c - u, c), p.length, p.step, o); }
-    return o;
+  const impact = (p, c) => struck(p, c, () => 1), beat = (p, c) => struck(p, c, i => (i & 3) === 0 ? 1 : 1 - 0.6 * p.accent / 100);
+  function heard(c, count, at, long, len) {
+    const L = []; let i = Math.floor(count(c + WIND + 0.1)), a = at(i, c), next = at(i + 1, c);
+    for (; c - a < 0.1 + Math.max(2.2 * long, next - a); next = a, a = at(--i, a)) L.push({ at: a, i: i, len: len(a), end: next - a });
+    return L;
   }
   const HF = [0.31, 0.73, 1.61, 4.3, 8.1], HA = [1, 0.62, 0.34, 0.105, 0.06];
   function held(p, ch, w) {
@@ -78,7 +77,7 @@
   }
   const MOVES = { impactshake: impact, beatshake: beat, handheldshake: handheld, rumbleshake: rumble };
   const ROW = {};
-  const EVERY = [0.5, 1, 2, 4];
+  const EVERY = [0.5, 1, 2, 4], _beats = new Map();
   function read(type, p, layer, t, scene) {
     const P = {}, rows = ROW[type], val = (k, at) => { const r = rows[k]; let v = p[k] == null ? r.def : Number(FM.evalProp(p[k], at)); if (!isFinite(v)) v = r.def; return r.options ? Math.round(v) : cl(v, r.past ? -r.past : r.min, r.past || r.max); };
     Object.keys(rows).forEach(k => { P[k] = val(k, t); }); P.seed = Math.round(P.seed);
@@ -87,52 +86,71 @@
     P.bounces = rate('speed'); if (rows.pace) P.trembles = rate('pace');
     const from = FM.hitFrom(layer, scene, p), bar = +(layer._clipStart != null ? layer._clipStart : layer.start) || 0;
     P.from = (P.base < 0 || (!P.delay && !FM.isAnimated(p.delay)) ? from : bar + P.base) + P.delay;
-    if (type === 'beatshake') { const on = EVERY[cl(P.on, 0, 3)], go = rate('tempo', v => v / 60 / on); P.step = 60 / P.tempo * on; P.beats = c => go(P.from, c); P.way = cl(P.way, 0, 2); }
+    const swings = at => FM.isAnimated(p.length) ? val('length', at) : P.length;
+    if (type === 'beatshake') P.way = cl(P.way, 0, 2);
+    if (type === 'beatshake' && !P.when) {
+      const f = u => val('tempo', u) / 60 / EVERY[cl(P.on, 0, 3)], step = 1 / f(t), sum = FM.isAnimated(p.tempo) ? c => FM.integrateExact(p.tempo, P.from, c, f) : null, id = sum && JSON.stringify([p.tempo, P.on, P.from]);
+      let known = sum && _beats.get(id); if (sum && !known) { if (_beats.size > 20) _beats.clear(); _beats.set(id, known = new Map()); }
+      const find = (i, c) => { let lo = -Infinity, hi = Infinity; for (let n = 0; n < 24; n++) { const d = sum(c) - i; if (Math.abs(d) < 1e-7) break; if (d > 0) hi = c; else lo = c; c -= d / f(c); if (!(c > lo && c < hi)) c = (lo + hi) / 2; } return c; };
+      P.blows = heard(t, sum || (c => (c - P.from) / step), sum ? (i, c) => { if (!known.has(i)) known.set(i, find(i, c)); return known.get(i); } : i => P.from + i * step, FM.isAnimated(p.length) ? rows.length.max : P.length, swings);
+    }
     if (type === 'impactshake' || P.when) {
-      const all = P.when ? ((scene.project && scene.project.markers) || []).filter(m => m && m.t >= from - 1e-6).map(m => m.t + P.delay) : [], L = [];
-      const add = (at, i, end) => { if (t - at > -0.5 && t - at < 20 && !L.some(b => Math.abs(b.at - at) < 0.02)) { const len = val('length', at); L.push({ at: at, i: i, len: len, end: end(len) }); } };
-      if (type === 'impactshake') { const end = at => len => P.rumble > 0 ? len + val('rest', at) : 0; P.way = 0; if (P.when !== 1) add(P.from, 0, end(P.from)); all.forEach(at => add(at, Math.round(at * 1000) + 1, end(at))); }
-      else all.forEach(at => { if (t - at > -0.5 && t - at < 20) add(at, all.reduce((n, v) => n + (v < at - 1e-6 ? 1 : 0), 0), () => all.reduce((m, v) => v > at + 1e-6 ? Math.min(m, v - at) : m, 1.5)); });
-      P.blows = L;
+      const all = [], L = [], out = bar + +(layer._clipDuration != null ? layer._clipDuration : layer.duration);
+      if (P.when) ((scene.project && scene.project.markers) || []).filter(m => m && !m.thumb && m.t >= from - 1e-6).map(m => m.t + P.delay).sort((a, b) => a - b).forEach(v => { if (!(v - all[all.length - 1] < 0.02)) all.push(v); });
+      const add = (at, i, over) => { if (!(t - at > -0.5 && t - at < 20) || L.some(b => Math.abs(b.at - at) < 0.02)) return; const len = swings(at), end = over(len); if (t - at < 0.1 + Math.max(2.2 * len, end)) L.push({ at: at, i: i, len: len, end: end }); };
+      if (type === 'impactshake') { const over = at => len => P.rumble > 0 ? len + val('rest', at) : 0; P.way = 0; if (P.when !== 1) add(P.from, 0, over(P.from)); all.forEach(at => add(at, Math.round(at * 1000) + 1, over(at))); }
+      else all.forEach((at, i) => add(at, i, () => Math.min(1.5, i + 1 < all.length ? all[i + 1] - at : 1.5)));
+      P.blows = L; P.none = P.when === 1 && !all.some(v => !(v >= out));
     }
     return P;
   }
   const still = q => Math.abs(q.x) < 1e-5 && Math.abs(q.y) < 1e-5 && Math.abs(q.r) < 1e-3 && Math.abs(q.z) < 1e-5;
   const _reach = new Map(), BIG = { strength: 1, amount: 1, twist: 1, lean: 1, walk: 1, tremble: 1, rumble: 1, jolts: 1 }, NOT = { blur: 1, delay: 1, base: 1, edges: 1 }, SIZES = [0.5, 0.7, 0.9, 1.2, 2];
-  function reach(type, p, P) {
+  function reach(type, p, P, turned) {
     const k = Object.assign({}, P), rows = ROW[type];
     Object.keys(rows).forEach(q => {
       const v = p[q]; if (!FM.isAnimated(v) || !v.kf || !v.kf.length) return;
       k[q] = cl(BIG[q] ? Math.max.apply(null, v.kf.map(z => Math.abs(+z.v) || 0)) : (+v.kf[0].v || 0), rows[q].min, rows[q].max);
     });
-    const id = type + Object.keys(rows).map(q => NOT[q] ? '' : +(+k[q]).toFixed(4)).join('/'); let R = _reach.get(id); if (R) return R;
-    const all = [], look = (end, pace) => { const step = Math.max(1 / 32 / pace, end / 2400); for (let c = 0; c < end; c += step) { const q = MOVES[type](k, c), a = q.r * RAD, u = Math.cos(a), v = Math.sin(a), g = 1 / Math.max(0.05, 1 + q.z); all.push([Math.abs(q.x * u + q.y * v) * g, Math.abs(q.y * u - q.x * v) * g, u * g, Math.abs(v) * g]); } };
+    const id = type + (turned ? turned.map(v => '/' + v.toFixed(3)).join('') : '') + Object.keys(rows).map(q => NOT[q] ? '' : +(+k[q]).toFixed(4)).join('/'); let R = _reach.get(id); if (R) return R;
+    const X = [], Y = [], C = [], D = [], look = (end, pace, set) => { const step = Math.max(1 / 32 / pace, end / 2400); for (let c = 0; c < end; c += step) { if (set) set(c); const q = MOVES[type](k, c), a = q.r * RAD, u = Math.cos(a), v = Math.sin(a), g = 1 / Math.max(0.05, 1 + q.z); X.push((q.x * u + q.y * v) * g); Y.push((q.y * u - q.x * v) * g); C.push(u * g); D.push(v * g); } };
     k.from = 0; k.bounces = (a, c) => k.speed * (c - a); k.trembles = (a, c) => k.pace * (c - a); k.walked = c => k.speed * c;
     if (type === 'impactshake') {
       const n = [0, 0], end = Math.max(k.length * 2.2, k.length + k.rest); for (let i = 0; i < 60 && n[0] + n[1] < (k.when ? 8 : 1); i++) { const s = hash(k.seed, 6, i) < 0.5 ? 0 : 1; if (n[s] > 3) continue; n[s]++; k.blows = [{ at: 0, i: i, len: k.length, end: k.length + k.rest }]; look(end, k.speed); }
     } else {
-      if (type === 'beatshake') { k.when = 0; k.step = 60 / k.tempo * EVERY[cl(k.on, 0, 3)]; k.beats = c => c / k.step; }
-      look(type === 'rumbleshake' && k.last > 0 ? k.last + k.die : 20, type === 'handheldshake' ? 2 * k.speed : k.speed / 2);
+      const step = type === 'beatshake' ? 60 / k.tempo * EVERY[cl(k.on, 0, 3)] : 0;
+      look(type === 'rumbleshake' && k.last > 0 ? k.last + k.die : 20, type === 'handheldshake' ? 2 * k.speed : k.speed / 2, step ? c => { k.blows = heard(c, v => v / step, i => i * step, k.length, () => k.length); } : null);
     }
-    R = []; SIZES.forEach(x => SIZES.forEach(y => { let a = null, b = null, A = -1, B = -1; all.forEach(q => { const u = q[0] + x * q[2] + y * q[3], v = q[1] + x * q[3] + y * q[2]; if (u > A) { A = u; a = q; } if (v > B) { B = v; b = q; } }); [a, b].forEach(q => { if (R.indexOf(q) < 0) R.push(q); }); }));
-    if (_reach.size > 60) _reach.clear(); _reach.set(id, R); return R;
+    const E = D.map(Math.abs), kept = new Set(), most = (a, b, c, d, Z) => { let m = 0, far = -1e9; for (let i = 0; i < X.length; i++) { const v = a * X[i] + b * Y[i] + c * C[i] + d * Z[i]; if (v > far) { far = v; m = i; } } kept.add(m); };
+    if (!turned) SIZES.forEach(x => SIZES.forEach(y => { most(1, 0, x, y, E); most(-1, 0, x, y, E); most(0, 1, x, y, E); most(0, -1, x, y, E); }));
+    else for (let j = 0; j < 16; j++) {
+      const c = Math.cos(Math.PI * j / 16), s = Math.sin(Math.PI * j / 16); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(w => {
+        const x = w[0] * turned[0] / 2, y = w[1] * turned[1] / 2, u = c * x + s * y, v = c * y - s * x, m = u < 0 ? -1 : 1, n = v < 0 ? -1 : 1; most(-m * c, -m * s, m * u, m * v, D); most(n * s, -n * c, n * v, -n * u, D);
+      });
+    }
+    R = Array.from(kept, i => [X[i], Y[i], C[i], D[i]]); if (_reach.size > 60) _reach.clear(); _reach.set(id, R); return R;
   }
-  function closer(box, W, H, R) {
-    const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, hw = (box.x1 - box.x0) / 2, hh = (box.y1 - box.y0) / 2, S = Math.min(W, H); if (!(hw > 0) || !(hh > 0)) return 1;
-    const span = r => cl((r - 0.75) / 0.25, 0, 1), kx = span(2 * hw / W), ky = span(2 * hh / H);
-    const ex = Math.max(cx - Math.max(box.x0, 0), Math.min(box.x1, W) - cx) / S, ey = Math.max(cy - Math.max(box.y0, 0), Math.min(box.y1, H) - cy) / S; let k = 1, X = 0, Y = 0;
-    R.forEach(q => { X = Math.max(X, q[0] + ex * q[2] + ey * q[3]); Y = Math.max(Y, q[1] + ex * q[3] + ey * q[2]); });
-    if (kx > 0 && ex > 0) k = Math.max(k, 1 + kx * (X * S / hw - 1)); if (ky > 0 && ey > 0) k = Math.max(k, 1 + ky * (Y * S / hh - 1));
-    return k;
+  function lies(layer, t, scene, b) {
+    const q = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, w: (b.x1 - b.x0) / 2, h: (b.y1 - b.y0) / 2, c: 1, s: 0 }, M = /^(image|video|shape)$/.test(layer.type) && FM._layerCTM ? FM._layerCTM(layer, t, scene) : null; if (!M) return q;
+    const z = (layer.crop && FM.cropOf && FM.cropOf(layer, t)) || (FM.layerSize && FM.layerSize(layer)), a = Math.hypot(M.a, M.b), d = Math.hypot(M.c, M.d); if (!z || !(a > 0 && d > 0) || Math.abs(M.a * M.c + M.b * M.d) > 1e-3 * a * d || Math.abs(M.b) < 1e-3 * a) return q;
+    return Object.assign(q, { w: a * z.w / 2, h: d * z.h / 2, c: M.a / a, s: M.b / a });
+  }
+  function closer(q, W, H, R) {
+    const S = Math.min(W, H), c = Math.abs(q.c), s = Math.abs(q.s), bw = q.w * c + q.h * s, bh = q.w * s + q.h * c, span = r => cl((r - 0.75) / 0.25, 0, 1); if (!(q.w > 0) || !(q.h > 0)) return 1;
+    const wide = span(2 * bw / W), high = span(2 * bh / H), kx = c * c * wide + s * s * high, ky = s * s * wide + c * c * high; if (!(kx > 0 || ky > 0)) return 1;
+    const pin = (m, r, all) => m + cl(8 * r / all - 3, 0, 1) * ((Math.max(m - r, 0) + Math.min(m + r, all)) / 2 - m), px = pin(q.x, bw, W), py = pin(q.y, bh, H), a = (q.x - px) * q.c + (q.y - py) * q.s, b = (q.y - py) * q.c - (q.x - px) * q.s;
+    const K = [[0, 0], [W, 0], [W, H], [0, H]].map(v => [cl((v[0] - px) * q.c + (v[1] - py) * q.s, a - q.w, a + q.w), cl((v[1] - py) * q.c - (v[0] - px) * q.s, b - q.h, b + q.h)]); let X = 0, Y = 0;
+    for (const z of R) { const u = (q.c * z[0] + q.s * z[1]) * S + a, v = (q.c * z[1] - q.s * z[0]) * S + b; for (const k of K) { X = Math.max(X, Math.abs(k[0] * z[2] + k[1] * z[3] - u)); Y = Math.max(Y, Math.abs(k[1] * z[2] - k[0] * z[3] - v)); } }
+    return 1 + 1.03 * Math.max(0, kx * (X / q.w - 1), ky * (Y / q.h - 1));
   }
   const calm = (type, P, t) => type === 'impactshake' ? P.blows.every(b => t < b.at || t - b.at > b.len) : type === 'rumbleshake' && grown(P, t - P.from) < 0.3;
   const pose = type => (p, layer, t, scene) => {
     const pr = scene && scene.project; if (!pr || !layer) return null;
     const P = read(type, p || {}, layer, t, scene), W = pr.width, H = pr.height, S = Math.min(W, H), open = P.blur / 100 / (pr.fps || 30), go = d => MOVES[type](P, t + d);
-    const box = P.edges === 3 ? FM._layerAABB(layer, t, scene) || { x0: 0, y0: 0, x1: W, y1: H } : null, z = box ? closer(box, W, H, reach(type, p || {}, P)) : 1;
+    const box = P.edges === 3 && !P.none && !(FM._edgeless && FM._edgeless(layer, p, t)) ? lies(layer, t, scene, FM._layerAABB(layer, t, scene) || { x0: 0, y0: 0, x1: W, y1: H }) : null, z = box ? closer(box, W, H, reach(type, p || {}, P, box.s ? [W / S, H / S] : null)) : 1;
     const q = go(0), a = open > 0 ? go(-open / 2) : q, b = open > 0 ? go(open / 2) : q; if (z === 1 && still(a) && still(q) && still(b)) return null;
     const at = m => ({ x: m.x * S, y: m.y * S, turn: m.r * RAD, size: Math.max(0.05, (1 + m.z) * z) }), way = (m, n) => Math.hypot(m.x - n.x, m.y - n.y) * S + (Math.abs(m.r - n.r) * RAD + Math.abs(m.z - n.z)) * Math.hypot(W, H) / 2;
-    return Object.assign(at(q), { len: way(a, q) + way(q, b), calm: calm(type, P, t), shutter: true, zoom: z, put: u => at(u ? go(u * open) : q) });
+    return Object.assign(at(q), { len: way(a, q) + way(q, b), calm: calm(type, P, t), shutter: true, zoom: z, mid: z > 1 ? { x: box.x, y: box.y } : null, put: u => at(u ? go(u * open) : q) });
   };
   const EDGES = def => ({ key: 'edges', label: 'Edges', def: def, options: [[0, 'Mirror'], [1, 'Repeat'], [3, 'Zoom in'], [2, 'Empty']] }), BLUR = def => ({ key: 'blur', label: 'Motion blur', min: 0, max: 100, step: 1, def: def, unit: '%' });
   const SEED = { key: 'seed', label: 'Pattern', min: 0, max: 999, step: 1, def: 1 }, DELAY = { key: 'delay', label: 'Delay', min: -10, max: 600, past: 360000, step: 0.01, def: 0, unit: 's' };

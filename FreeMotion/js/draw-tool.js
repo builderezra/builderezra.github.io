@@ -20,6 +20,11 @@ window.FM = window.FM || {};
     if (vOn(p[p.length - 1])) other.shift(); if (other.length && vOn(p[0])) other.pop();
     return p.concat(other);
   }
+  function vKept() {
+    const p = FM.drawTool.points; if (!vAxis() || p.every(q => vOn(q))) return p;
+    let i = 0, j = p.length; while (vOn(p[i]) && vOn(p[i + 1])) i++; while (vOn(p[j - 1]) && vOn(p[j - 2])) j--;
+    return vWhole(p.slice(i, j));
+  }
   function vAt(e, p) {
     const s = dispScale(); let best = -1, near = e.pointerType === 'touch' ? 16 : 9;
     FM.drawTool.points.forEach(function (q, i) { const d = Math.hypot((p[0] - q[0]) * s, (p[1] - q[1]) * s); if (d <= near) { near = d; best = i; } });
@@ -248,7 +253,7 @@ window.FM = window.FM || {};
   }
   function vUp(e) {
     const h = vHeld; vHeld = null;
-    if (!h.went && e && e.type === 'pointerup') { if (h.i === 0 && vWhole().length > 2) { finish(); return; } vPick = vPick === h.i ? -1 : h.i; vCross(); }
+    if (!h.went && e && e.type === 'pointerup') { if (h.i === 0 && vKept().length > 2) { finish(); return; } vPick = vPick === h.i ? -1 : h.i; vCross(); }
     redraw(); updateBar();
   }
   function vBack() { const h = vHeld; if (!h) return; if (h.went && vPast.length) { vPut(vPast.pop()); vNext = h.ahead; } vHeld = null; updateBar(); }
@@ -257,6 +262,7 @@ window.FM = window.FM || {};
     if (e.target !== overlay && e.target !== preview()) return;
     e.preventDefault(); e.stopPropagation();
     if (e.pointerType === 'touch') {
+      if (e.isPrimary) { dPtrs.clear(); dPinch = null; }
       if (dPtrs.size >= 2 && !dPtrs.has(e.pointerId)) return;
       dPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (dPtrs.size === 2) { beginDrawPinch(); return; }
@@ -547,8 +553,8 @@ window.FM = window.FM || {};
       if (last && FM.selectLayer) FM.selectLayer(last);
       return;
     }
-    if (t.mode === 'vector' && vWhole().length >= 3) {
-      var pts = vWhole().slice(), fill = t.color;
+    if (t.mode === 'vector' && vKept().length >= 3) {
+      var pts = vKept().slice(), fill = t.color;
       stop();
       FM.addPathLayer(pts, { closed: true, name: 'Custom shape', fill: fill });
       return;
@@ -653,7 +659,7 @@ window.FM = window.FM || {};
       var t = FM.drawTool;
       if (!t.cursor) return;
       if (vPick >= 0) { vPick = -1; vCross(); redraw(); updateBar(); return; }
-      if (t.points.length > 1 && vWhole().length > 2 && Math.hypot(t.cursor[0] - t.points[0][0], t.cursor[1] - t.points[0][1]) * dispScale() < 14) { finish(); return; }
+      if (t.points.length > 1 && vKept().length > 2 && Math.hypot(t.cursor[0] - t.points[0][0], t.cursor[1] - t.points[0][1]) * dispScale() < 14) { finish(); return; }
       vAdd();
       snapCursor();
       redraw(); updateBar();
@@ -912,7 +918,7 @@ window.FM = window.FM || {};
     if (document.body.classList.contains('n-aic-left') && FM.aiChat) FM.aiChat.hide();
     if (FM.fxSheetOpen && FM.fxSheetOpen() && FM.fxSheetExit) FM.fxSheetExit();
     FM.drawTool.active = true; FM.drawTool.mode = mode; FM.drawTool.points = []; drawing = false; erasing = false; FM.drawTool.erasing = false;
-    FM.drawTool.snapX = FM.drawTool.snapY = null; vFresh();
+    FM.drawTool.snapX = FM.drawTool.snapY = null; vFresh(); dPtrs.clear(); dPinch = null;
     var prefCol = defaultCol(); if (picked && picked.under !== prefCol) picked = null;
     FM.drawTool.color = picked ? picked.c : /^#[0-9a-f]{6}$/i.test(prefCol) ? prefCol.toLowerCase() : '#ffffff';
     if (bar) { var swEl = bar.querySelector('.db-color input'); if (swEl) swEl.value = FM.drawTool.color; }

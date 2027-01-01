@@ -78,8 +78,8 @@ window.FM = window.FM || {};
       y: (canvas.__fmOY || 0) + ((e.clientY - r.top) / r.height) * (canvas.height / sc),
     };
   }
-  function frameToScene(p) {
-    const v = FM.cameraView ? FM.cameraView(FM.scene, FM.time) : null;
+  function frameToScene(p, l) {
+    const v = FM.cameraView ? FM.cameraView(FM.scene, FM.time, l) : null;
     return v ? FM.frameToScene(p.x, p.y, v) : p;
   }
   function eventToProject(e) { return frameToScene(eventToFrame(e)); }
@@ -277,7 +277,7 @@ window.FM = window.FM || {};
     }
     if (sel) {
       e.preventDefault();
-      drag = { mode: 'move', pointerId: e.pointerId, layer: sel, startP: p, startF: pf, startX: FM.evalProp(sel.transform.x, FM.time), startY: FM.evalProp(sel.transform.y, FM.time), fromSelected: true,
+      drag = { mode: 'move', pointerId: e.pointerId, layer: sel, startP: p, startL: frameToScene(pf, sel), startF: pf, startX: FM.evalProp(sel.transform.x, FM.time), startY: FM.evalProp(sel.transform.y, FM.time), fromSelected: true,
                tx: FM.alignTargets ? FM.alignTargets(sel, 'x') : [FM.scene.project.width / 2, 0, FM.scene.project.width],
                ty: FM.alignTargets ? FM.alignTargets(sel, 'y') : [FM.scene.project.height / 2, 0, FM.scene.project.height] };
       if (sel.parent) { drag.pxf = parentXform(sel, FM.time); drag.tx = []; drag.ty = []; }
@@ -313,7 +313,7 @@ window.FM = window.FM || {};
       if (FM.collab && FM.collab.readOnly && FM.collab.readOnly()) return;
       if (drag) return;
       if (FM.playing) FM.pause();
-      const p = eventToProject(e);
+      const p = frameToScene(eventToFrame(e), layer);
       let cx = FM.evalProp(layer.transform.x, FM.time), cy = FM.evalProp(layer.transform.y, FM.time);
       let pivot = null;
       const pw = layer.parent ? parentXform(layer, FM.time) : null;
@@ -419,7 +419,7 @@ window.FM = window.FM || {};
       return;
     }
     if (drag.mode !== 'viewpan' && FM.collab && FM.collab.readOnly && FM.collab.readOnly()) return;
-    const pf = eventToFrame(e), p = frameToScene(pf);
+    const pf = eventToFrame(e), p = frameToScene(pf, drag.layer);
     const L = drag.layer;
     if (!drag.moved) {
       if (drag.startF) {
@@ -443,7 +443,7 @@ window.FM = window.FM || {};
       FM.requestRender(); update(); return;
     }
     if (drag.mode === 'move') {
-      let ddx = p.x - drag.startP.x, ddy = p.y - drag.startP.y;
+      let ddx = p.x - drag.startL.x, ddy = p.y - drag.startL.y;
       if (drag.pxf) {
         const q = parentUnapply(drag.pxf, ddx, ddy);
         if (q) { ddx = q.x; ddy = q.y; }

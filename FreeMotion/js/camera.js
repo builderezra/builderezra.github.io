@@ -121,7 +121,7 @@ window.FM = window.FM || {};
   }
   const KEYS = ['x', 'y', 'scale', 'rotation'], MOVES = {
     push: { name: 'Push in', end: (v, k) => ({ scale: v.scale * (1 + 0.5 * k) }) },
-    pull: { name: 'Pull out', from: (v, k) => ({ scale: v.scale * (1 + 0.5 * k) }), end: v => ({ scale: v.scale }) },
+    pull: { name: 'Pull out', from: (v, k, to, P, low) => ({ scale: low ? v.scale : v.scale * (1 + 0.5 * k) }), end: (v, k, to, P, low) => ({ scale: low ? Math.max(low, v.scale / (1 + 0.5 * k)) : v.scale }) },
     pan: { name: 'Pan', ways: ['Right', 'Left'], end: (v, k, to, P) => ({ x: v.x + 0.16 * k * to * P.width }) },
     swing: { name: 'Swing round', ways: ['Right', 'Left'], end: (v, k, to, P) => ({ x: v.x + 0.05 * k * to * P.width, rotation: v.rotation + 12 * k * to }) },
     tilt: { name: 'Tilt', ways: ['Up', 'Down'], end: (v, k, to, P) => ({ y: v.y - 0.16 * k * to * P.height }) }
@@ -141,13 +141,22 @@ window.FM = window.FM || {};
     const before = {}; KEYS.forEach(k => { const v = cam.transform[k]; before[k] = v === undefined ? undefined : JSON.stringify(v); });
     const t0 = FM.snapFrame(hold(FM.time, start, Math.max(start, stop - 2 * f))), t1 = FM.snapFrame(Math.min(t0 + S0.long, stop)), v = {}, k = S0.strong / 100; if (!(t1 > t0 + f / 2)) return false;
     KEYS.forEach(p => { v[p] = read(cam.transform[p], t0, p === 'scale' ? 1 : p === 'rotation' ? 0 : p === 'x' ? P.width / 2 : P.height / 2); });
-    const from = M.from ? Object.assign({}, v, M.from(v, k, S0.to, P)) : v, end = Object.assign({}, v, M.end(v, k, S0.to, P));
-    if (!('scale' in M.end(v, k, S0.to, P))) end.scale = Math.max(v.scale, close(cam, t1, P, end));
-    KEYS.filter(p => Math.abs(end[p] - from[p]) > 1e-9 || Math.abs(from[p] - v[p]) > 1e-9).forEach(p => {
-      const tr = cam.transform, own = FM.isAnimated(tr[p]), kf = own ? tr[p].kf : [], at = t => kf.find(q => Math.abs(q.t - t) < f / 2);
-      const key = (t, val, e) => { if (!at(t)) kf.push({ t: t, v: val, e: e }); };
-      if (from[p] !== v[p] && t0 > start + f / 2) key(FM.snapFrame(t0 - f), v[p], 'linear');
-      key(t0, from[p], 'linear'); key(t1, end[p], 'easeInOut'); kf.sort((a, b) => a.t - b.t); if (!own) tr[p] = { kf: kf };
+    const then = t => { const o = {}; KEYS.forEach(p => { o[p] = read(cam.transform[p], t, v[p]); }); return o; };
+    const least = Math.max(close(cam, t0, P, v), close(cam, t1, P, then(t1))), low = FM.isAnimated(cam.transform.scale) && v.scale > least * 1.02 ? least : 0;
+    const goes = M.end(v, k, S0.to, P, low), from = M.from ? Object.assign({}, v, M.from(v, k, S0.to, P, low)) : v, end = Object.assign({}, v, goes); let short = false;
+    if (!('scale' in goes)) {
+      const way = { kf: [{ t: t0, v: 0, e: 'linear' }, { t: t1, v: 1, e: 'easeInOut' }] };
+      for (let t = t0; t < t1 + f / 2; t += f) { const at = then(t), e = FM.evalProp(way, t); Object.keys(goes).forEach(p => { at[p] = v[p] + (goes[p] - v[p]) * e; }); if (at.scale < close(cam, t, P, at) - 1e-6) short = true; }
+      end.scale = Math.max(v.scale, close(cam, t1, P, end));
+    }
+    KEYS.filter(p => (p === 'scale' && !(p in goes) ? short : Math.abs(end[p] - from[p]) > 1e-9 || Math.abs(from[p] - v[p]) > 1e-9)).forEach(p => {
+      const tr = cam.transform, own = FM.isAnimated(tr[p]), only = !(p in goes), kf = own ? tr[p].kf.filter(q => q.t < t0 + f / 2 || q.t > t1 - f / 2 || (only && q.v >= end[p])) : [];
+      const at = t => kf.findIndex(q => Math.abs(q.t - t) < f / 2), lay = (t, val, e) => { const i = at(t), q = { t: i < 0 ? t : kf[i].t, v: val, e: e }; if (i < 0) kf.push(q); else kf[i] = q; };
+      const was = at(t0), now = at(t1), b = FM.snapFrame(t0 - f);
+      if (from[p] !== v[p] && t0 > start + f / 2 && at(b) < 0) kf.push(was < 0 ? { t: b, v: v[p], e: 'linear' } : Object.assign(JSON.parse(JSON.stringify(kf[was])), { t: b }));
+      if (was < 0 || from[p] !== v[p]) lay(t0, from[p], 'linear');
+      if (now < 0 || !only || kf[now].v < end[p]) lay(t1, end[p], 'easeInOut');
+      kf.sort((x, y) => x.t - y.t); if (own) tr[p].kf = kf; else tr[p] = { kf: kf };
     });
     last = { id: cam.id, t: FM.time, kind: kind, before: before, after: said(cam) }; return true;
   }
@@ -182,7 +191,7 @@ window.FM = window.FM || {};
     b.append(mk('span', 'cam-who-name')); b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>');
     whose(); b.setAttribute('aria-expanded', String(open === o.id));
     b.addEventListener('click', () => { open = open === o.id ? '' : o.id; FM.inspector.refresh(); if (open) inSight(open); });
-    row.append(dia, mk('span', 'fx-scrub-label', o.label), b);
+    row.append(dia, h.paramName('fx-scrub-label', o.label, o.cam, o.name), b);
     if (o.tap) {
       const k = mk('button', 'cam-tap'); k.type = 'button'; k.setAttribute('aria-label', 'Tap it in the picture'); k.title = 'Tap it in the picture'; k.setAttribute('aria-pressed', String(!!ask));
       k.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><circle cx="12" cy="12" r="2.6"/></svg>';
@@ -204,9 +213,9 @@ window.FM = window.FM || {};
     wrap.append(tiles, h.rangeRow('How strong', () => S0.strong, v => { S0.strong = Math.round(v); again(); }, 5, 100, 1, laid), h.rangeRow('How long (seconds)', () => S0.long, v => { S0.long = Math.round(v * 10) / 10; again(); }, 0.2, 10, 0.1, laid));
     const ways = (MOVES[now] || MOVES.pan).ways, goes = h.segRow('Goes', (ways || MOVES.pan.ways).map((w, i) => [i ? -1 : 1, w]), () => S0.to, v => { S0.to = v; again(); laid(); });
     if (!ways) { goes.classList.add('bs-rows-off'); goes.inert = true; } wrap.appendChild(goes);
-    wrap.append(h.kfNumRow(cam, 'camHand', 'Handheld', 0, 100, 1, 0, ''), who({ id: 'look', label: 'Look at', at: live, key: 'camLook' }, h)); body.appendChild(wrap);
+    wrap.append(h.kfNumRow(cam, 'camHand', 'Handheld', 0, 100, 1, 0, ''), who({ id: 'look', label: 'Look at', at: live, key: 'camLook', cam: cam, name: 'camLook' }, h)); body.appendChild(wrap);
   }
-  const focusRow = (cam, h) => who({ id: 'focus', label: 'Focus on', at: () => { const c = FM.layerById(FM.scene, cam.id) || cam; return c.focus || (c.focus = { enabled: false, distance: 0, dof: 200, blur: 0.5 }); }, key: 'on', tap: true, put: to => { if (to) (FM.layerById(FM.scene, cam.id) || cam).focus.enabled = true; } }, h);
+  const focusRow = (cam, h) => who({ id: 'focus', label: 'Focus on', cam: cam, name: 'focus.on', at: () => { const c = FM.layerById(FM.scene, cam.id) || cam; return c.focus || (c.focus = { enabled: false, distance: 0, dof: 200, blur: 0.5 }); }, key: 'on', tap: true, put: to => { if (to) (FM.layerById(FM.scene, cam.id) || cam).focus.enabled = true; } }, h);
 
   FM.film = { pose: pose, spread: spread, views: views, deep: deep, rows: rows, sway: sway, cover: cover, middle: middle, sharp: sharp, seen: seen, flat: flat, all: cams, filming: filming, another: another, follow: follow, renamed: renamed, safe: safe, clean: clean,
     MOVES: MOVES, set: S0, put: put, lit: lit, tap: tap, stop: stop, asking: () => !!ask, page: page, focusRow: focusRow };

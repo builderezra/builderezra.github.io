@@ -1368,6 +1368,7 @@ window.FM = window.FM || {};
       const step = (now) => {
         if (!node.isConnected) { raf = 0; settle(); return; }
         const dt = last === null ? 1000 / 60 : Math.min(48, now - last); last = now;
+        if (!(dt > 0)) { raf = requestAnimationFrame(step); return; }
         v *= Math.pow(GLIDE_FRICTION, dt / 16.67);
         const alive = applyDx(v * dt);
         if (alive && Math.abs(v) > GLIDE_STOP) raf = requestAnimationFrame(step);
@@ -2179,7 +2180,7 @@ window.FM = window.FM || {};
     kfb.title = FM.isAnimated(c0) ? kfb.getAttribute('aria-label') : 'Animate this';
     kfb.addEventListener('click', () => { FM.toggleProp(container, key, FM.time, dflt); afterKf(); });
     row.appendChild(kfb);
-    row.appendChild(el('span', 'fx-scrub-label', label));
+    row.appendChild(paramName('fx-scrub-label', label, container && container.type === 'camera' ? container : null, key));
     const valBox = el('input', 'fx-scrub-val'); valBox.type = 'text'; valBox.setAttribute('aria-label', label); valBox.value = read().toFixed(prec) + unit; typeInBox(valBox, min);
     function apply(v, commit) {
       v = Math.max(min, Math.min(max, Math.round(v / step) * step));
@@ -6322,7 +6323,7 @@ window.FM = window.FM || {};
     if (FM.tutorials && FM.tutorials.load && FM.tutorials.render) FM.tutorials.load('15-camera.md').then(src => { if (art.isConnected) FM.tutorials.render(src, art); }, () => {});
     try { back.focus({ preventScroll: true }); } catch (e) {}
   }
-  const camRows = () => ({ rangeRow: rangeRow, kfNumRow: kfNumRow, segRow: segRow, keyName: keyframeName, after: afterKf });
+  const camRows = () => ({ rangeRow: rangeRow, kfNumRow: kfNumRow, segRow: segRow, keyName: keyframeName, paramName: paramName, after: afterKf });
   function camPanel(layer, body) {
     const P = FM.scene.project;
     if (FM._camHelp && FM._camHelpFor === layer.id) { camHelp(body); return; }
@@ -6333,7 +6334,7 @@ window.FM = window.FM || {};
       const b = el('button', 'cam-tab' + (c.key === tab ? ' on' : ''));
       b.innerHTML = svgIcon(c.icon); b.title = c.label; b.type = 'button';
       b.appendChild(el('span', 'cam-tab-nm', c.name)); b.setAttribute('aria-label', c.label); b.setAttribute('aria-pressed', String(c.key === tab));
-      b.addEventListener('click', () => { FM._camTab = c.key; FM.inspector.refresh(); });
+      b.addEventListener('click', () => { FM._camTab = c.key; kfNavSync(); FM.inspector.refresh(); });
       rail.appendChild(b);
     });
     body.appendChild(rail);
@@ -7047,6 +7048,11 @@ window.FM = window.FM || {};
     if (view === 'blend') out.push({ key: 'tf:opacity', prop: layer.transform.opacity });
     else if (view === 'volume') out.push({ key: 'volume', prop: layer.volume });
     else if (view === 'speed') out.push({ key: 'speed', prop: layer.speed });
+    else if (view === 'moves') { ['x', 'y', 'scale', 'rotation'].forEach(k => out.push({ key: 'tf:' + k, prop: layer.transform[k] })); ['camHand', 'camLook'].forEach(k => out.push({ key: k, prop: layer[k] })); }
+    else if (view === 'cameraopts') {
+      const tab = CAM_TABS.some(c => c.key === FM._camTab) ? FM._camTab : 'view';
+      if (tab === 'view') out.push({ key: 'camDepth', prop: layer.camDepth }); else if (tab === 'focus') out.push({ key: 'focus.on', prop: layer.focus && layer.focus.on });
+    }
     else if (view === 'color') {
       const ck = layer.type === 'text' ? 'color' : 'fill';
       out.push({ key: 'color:' + ck, prop: layer[ck] });

@@ -156,7 +156,7 @@
   }
   FM.shapeNow = function (layer, w, h, t) {
     if (asking || !(layer.soft || layer.turns) || !(w > 0 && h > 0)) return null;
-    const T = when(t), soft = softly(layer, T), S = list(layer);
+    const T = when(t), soft = layer.shape === 'rect' ? 0 : softly(layer, T), S = list(layer);
     const mine = () => [layer.shape, layer.sides, layer.cornerRadius, layer.closed, soft, JSON.stringify(FM.shapeParams(layer, T))].join('|') + (layer.shape === 'path' ? JSON.stringify(FM.evalShapeSubs(layer, T)) + (layer.closed ? '' : num(layer.trimStart || 0, T) + ' ' + num(layer.trimEnd == null ? 100 : layer.trimEnd, T)) : '');
     const say = i => (i ? JSON.stringify(S[i - 1]) : mine()) + '|' + w + '|' + h, whole = i => keep(say(i), () => (i ? guest(S[i - 1], w, h, T) : own(layer, soft, w, h, T)));
     let at = S.length && !held(layer) ? stands(layer, T) : 0; if (at && whole(0).open) at = 0;

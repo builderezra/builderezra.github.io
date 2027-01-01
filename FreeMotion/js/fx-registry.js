@@ -70,6 +70,7 @@ window.FM = window.FM || {};
     filmdamage: 'stylize',
     wordhighlight: 'text',
     odometer: 'text',
+    textcolors: 'text', textswell: 'text', textflip: 'text', textmarker: 'text', textpen: 'text', textstack: 'text', textransom: 'text',
     audiospectrum: 'proc',
     clarity: 'color',
     bwmixer: 'color',
@@ -114,7 +115,8 @@ window.FM = window.FM || {};
   const CATEGORY_ORDER = ['color', 'matte', 'blur', 'stylize', 'drawing', 'distort', 'move', 'repeat', 'proc', 'threed', 'text', 'opacity'];
   const MEDIA_ONLY = { cutout: 1, chromakey: 1, lumakey: 1 };
   const TEXT_ONLY = { counter: 1, textprogress: 1, textrandomizer: 1, textspacing: 1, texttransform: 1, timecode: 1,
-                      textcurve: 1, textreverse: 1, textrepeat: 1, textpad: 1, wordhighlight: 1, odometer: 1 };
+                      textcurve: 1, textreverse: 1, textrepeat: 1, textpad: 1, wordhighlight: 1, odometer: 1,
+                        textcolors: 1, textswell: 1, textflip: 1, textmarker: 1, textpen: 1, textstack: 1, textransom: 1 };
   const ADJ_OK = {
     blur: 1, brightness: 1, contrast: 1, saturate: 1, hue: 1, grayscale: 1, sepia: 1, invert: 1, glow: 1,
     posterize: 1, tint: 1, threshold: 1, duotone: 1, rgbsplit: 1, pixelate: 1, levels: 1,
@@ -147,7 +149,7 @@ window.FM = window.FM || {};
       def.params.forEach(function (pp) {
         if (pp.layerPick) out.push({ key: pp.key, label: pp.label, type: 'layer', default: '', keyframable: false, selfLabel: pp.selfLabel || 'None' });
         else if (pp.toggle) out.push({ key: pp.key, label: pp.label, type: 'toggle', default: pp.def, legacy: pp.legacy, note: pp.note || '', keyframable: false });
-        else if (pp.swatch) { const sw = { key: pp.key, label: pp.label, type: 'color', default: pp.def || '#ffffff', keyframable: true, follows: pp.follows || '' }; if (pp.legacy !== undefined) sw.legacy = pp.legacy; if (pp.overriddenBy) { sw.overriddenBy = pp.overriddenBy; sw.liveWhen = pp.liveWhen; } out.push(sw); }
+        else if (pp.swatch) { const sw = { key: pp.key, label: pp.label, type: 'color', default: pp.def || '#ffffff', keyframable: true, follows: pp.follows || '' }; if (pp.legacy !== undefined) sw.legacy = pp.legacy; if (pp.overriddenBy) { sw.overriddenBy = pp.overriddenBy; sw.liveWhen = pp.liveWhen; } if (pp.showWhen) sw.showWhen = pp.showWhen; out.push(sw); }
         else if (pp.options) out.push({ key: pp.key, label: pp.label, type: 'segment', options: normOptions(pp.options), default: pp.def, legacy: pp.legacy, keyframable: false, overriddenBy: pp.overriddenBy || '', liveWhen: pp.liveWhen, liveAbove: pp.liveAbove, note: pp.note || '', showWhen: pp.showWhen, sets: pp.sets });
         else out.push({ key: pp.key, label: pp.label, type: 'range', min: pp.min, max: pp.max, past: pp.past, step: pp.step, default: pp.def, legacy: pp.legacy, plain: pp.plain, unit: pp.unit || '', keyframable: true, overriddenBy: pp.overriddenBy || '', liveWhen: pp.liveWhen, liveAbove: pp.liveAbove, q: pp.q, needs: pp.needs || '', note: pp.note || '', follows: pp.follows || '', alsoGate: pp.alsoGate, liveAlso: pp.liveAlso, liveAlsoText: pp.liveAlsoText, adjNo: pp.adjNo ? 1 : 0, showWhen: pp.showWhen, retired: pp.retired, followScale: pp.followScale });
         if (pp.ovrText && out.length && out[out.length - 1].key === pp.key) out[out.length - 1].ovrText = pp.ovrText;
@@ -422,6 +424,13 @@ window.FM = window.FM || {};
     audiospectrum:     ['audio spectrum', 'spectrum', 'visualiser', 'visualizer', 'equaliser', 'equalizer', 'eq', 'sound bars', 'audio bars', 'music', 'beat', 'sound wave', 'waveform', 'audio react'],
     wordhighlight:     ['karaoke', 'karaoke captions', 'word by word', 'active word', 'lyrics', 'tiktok captions', 'subtitle highlight', 'highlight words'],
     odometer:          ['odometer', 'counter', 'count up', 'rolling digits', 'rolling numbers', 'digit roll', 'mechanical counter', 'flip counter', 'scoreboard', 'tally'],
+      textcolors:        ['rainbow text', 'rainbow', 'colour text', 'color text', 'multicolour', 'multicolor', 'multi colour', 'running colours', 'colour changing', 'disco', 'chase lights'],
+      textswell:         ['wave', 'swell', 'grow letters', 'bulge text', 'pulse letters', 'loud', 'karaoke wave', 'bounce letters'],
+      textflip:          ['turn letters', 'rotate letters', 'spin letters', 'flip text', 'split flap', 'departure board', '3d letters'],
+      textmarker:        ['highlighter', 'highlight', 'highlight text', 'marker pen', 'text background', 'swipe', 'brush behind text'],
+      textpen:           ['underline', 'hand drawn', 'hand-drawn', 'scribble', 'circle word', 'circle text', 'strike through', 'strikethrough', 'cross out', 'squiggle', 'wavy line', 'doodle'],
+      textstack:         ['echo text', 'outline text', 'hollow text', 'repeated text', 'stacked text', 'text layers', 'scrolling text', 'copies'],
+      textransom:        ['cut out letters', 'cutout', 'collage', 'magazine letters', 'newspaper letters', 'paper letters', 'scrapbook', 'punk', 'zine'],
     clarity:           ['clarity', 'dehaze', 'de-haze', 'haze', 'remove haze', 'fog', 'defog', 'mist', 'structure', 'punch', 'local contrast', 'detail', 'crisp'],
     bwmixer:           ['black and white', 'black & white', 'b&w', 'mono', 'monochrome', 'grayscale', 'greyscale', 'infrared', 'channel mixer', 'bw mixer', 'colour filter', 'color filter', 'red filter'],
     cartoon:           ['cartoon', 'cartoonify', 'comic', 'comic book', 'toon', 'cel', 'cel shading', 'anime', 'animated', 'ink', 'inked', 'outline', 'outlines', 'drawing'],

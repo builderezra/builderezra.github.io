@@ -15,4 +15,6 @@ On a computer: the same. The text controls sit on a card at the bottom of the pi
 
 Tip: **Wave (keeps moving)** and **Jitter (keeps moving)** never settle. Use the others for an entrance. <!-- look instead: Tip: **Wave** and **Jitter** never settle. Use the others for an entrance. --> <!-- look computer instead: Tip: **Wave (keeps moving)** and **Jitter (keeps moving)** never settle. Use the others for an entrance. -->
 
+Tip: Some effects are made for words only. Tap **Add effect** on your title: **Marker** draws a highlighter behind the words, **Pen Line** underlines or circles them, **Letter Colours** runs colours through the letters. <!-- look instead: Tip: Some effects are made for words only. Tap **Add effect** on your title, then **Style**: **Marker** draws a highlighter behind the words, **Pen Line** underlines or circles them. Under **Colour**, **Letter Colours** runs colours through the letters. -->
+
 If it doesn't work: The animation starts when the title starts. If the playhead is later than that, the words are already in place. Slide back to the start of the title's bar.

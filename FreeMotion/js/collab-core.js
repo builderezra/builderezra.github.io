@@ -4,7 +4,7 @@ window.FM = window.FM || {};
 
   const C = FM.collab = FM.collab || {};
   C.PROTO = 1;
-  C.SCHEMA_REV = 59;
+  C.SCHEMA_REV = 60;
   C.active = false;
   C.role = 'owner';
   C.LIMITS = Object.freeze({
@@ -216,7 +216,7 @@ window.FM = window.FM || {};
     return P.cyrb53(P.canon(L) + '|' + P.canon(defs) + '|' + P.canon(adefs) + '|' + P.canon(C.OP_GRAMMAR) + '|' + der + '|r' + C.SCHEMA_REV +
                     '|p' + P.canon(PJ) + '|smv' + (FM.SM_V || 0));
   };
-  C.SCHEMA_FP = 2478145845437770;
+  C.SCHEMA_FP = 903808894820262;
   C.session = null;
 
   let undoHandover = false;

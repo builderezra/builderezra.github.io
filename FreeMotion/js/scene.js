@@ -597,7 +597,7 @@ window.FM = window.FM || {};
     return out;
   };
   const RUNS_ON = new Set(['speed', 'spin', 'rate', 'hz', 'drift', 'driftx', 'drifty', 'driftX', 'driftY', 'evolve', 'evolution', 'boil', 'roll', 'rollspeed', 'trackspeed', 'scroll', 'scrollx', 'scrolly', 'flow', 'flowx', 'flowy',
-    'expand', 'cycle', 'pulse', 'wind', 'rainbow', 'flicker', 'twinklespeed', 'bokeh angle', 'drift x', 'drift y', 'spinx', 'spiny', 'spinz', 'reroll', 'textprogress blink']);
+    'expand', 'cycle', 'pulse', 'wind', 'rainbow', 'flicker', 'twinklespeed', 'bokeh angle', 'drift x', 'drift y', 'spinx', 'spiny', 'spinz', 'reroll', 'textprogress blink', 'tempo', 'pace']);
   FM.runningProps = function (layer) {
     const out = new Set(), take = fx => { const p = fx && !(fx.smw && fx.type === 'drift') && fx.params; if (p) Object.keys(p).forEach(k => { if (isAnimated(p[k]) && (RUNS_ON.has(k) || RUNS_ON.has(fx.type + ' ' + k))) out.add(p[k]); }); };
     FM.eachFx({ effects: Array.isArray(layer.effects) ? layer.effects : [] }, take); (layer.audioFx || []).forEach(take);
