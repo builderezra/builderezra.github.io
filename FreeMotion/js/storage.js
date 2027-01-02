@@ -1363,6 +1363,7 @@ window.FM = window.FM || {};
     const fonts = {}, omitted = [];
     if (!FM.fonts) return { fonts, omitted };
     const used = new Set((layers || []).filter(l => l.type === 'text' && l.fontFamily).map(l => l.fontFamily));
+    if (FM.fxFaces) FM.fxFaces(layers).forEach(f => used.add(f));
     for (const f of FM.fonts.list()) {
       if (!f || typeof f.css !== 'string') continue;
       if (!used.has(f.css)) continue;
@@ -1743,6 +1744,7 @@ window.FM = window.FM || {};
       }
       return safeColor(v) ? { keep: true, value: v } : { keep: false };
     }
+    if (ty === 'words') return (typeof v === 'string' && v.length <= 240) ? { keep: true, value: v } : { keep: false };
     if (ty === 'layer') return (typeof v === 'string' && v.length <= FX_ID_MAX) ? { keep: true, value: v } : { keep: false };
     if (ty === 'toggle') return (typeof v === 'boolean' || v === 0 || v === 1) ? { keep: true, value: v } : { keep: false };
     if (ty === 'segment') {

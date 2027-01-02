@@ -97,6 +97,9 @@ window.FM = window.FM || {};
     hit: 'move',
     cartoonwobble: 'distort',
     rumbleshake: 'move', handheldshake: 'move', beatshake: 'move', impactshake: 'move',
+    ledscreen: 'stylize', filmburn: 'color', dustscratch: 'stylize', letterpicture: 'stylize',
+    starglint: 'color', floormirror: 'stylize', shatter: 'opacity', flames: 'drawing',
+    rainglass: 'distort', prism: 'distort', printshop: 'drawing', waterlight: 'color',
   };
   const CATEGORY_LABELS = {
     color: 'Colouring',
@@ -147,7 +150,8 @@ window.FM = window.FM || {};
     const out = [];
     if (Array.isArray(def.params)) {
       def.params.forEach(function (pp) {
-        if (pp.layerPick) out.push({ key: pp.key, label: pp.label, type: 'layer', default: '', keyframable: false, selfLabel: pp.selfLabel || 'None' });
+        if (pp.words) out.push({ key: pp.key, label: pp.label, type: 'words', default: pp.def, faces: !!pp.faces, keyframable: false });
+        else if (pp.layerPick) out.push({ key: pp.key, label: pp.label, type: 'layer', default: '', keyframable: false, selfLabel: pp.selfLabel || 'None' });
         else if (pp.toggle) out.push({ key: pp.key, label: pp.label, type: 'toggle', default: pp.def, legacy: pp.legacy, note: pp.note || '', keyframable: false });
         else if (pp.swatch) { const sw = { key: pp.key, label: pp.label, type: 'color', default: pp.def || '#ffffff', keyframable: true, follows: pp.follows || '' }; if (pp.legacy !== undefined) sw.legacy = pp.legacy; if (pp.overriddenBy) { sw.overriddenBy = pp.overriddenBy; sw.liveWhen = pp.liveWhen; } if (pp.showWhen) sw.showWhen = pp.showWhen; out.push(sw); }
         else if (pp.options) out.push({ key: pp.key, label: pp.label, type: 'segment', options: normOptions(pp.options), default: pp.def, legacy: pp.legacy, keyframable: false, overriddenBy: pp.overriddenBy || '', liveWhen: pp.liveWhen, liveAbove: pp.liveAbove, note: pp.note || '', showWhen: pp.showWhen, sets: pp.sets });
@@ -450,6 +454,18 @@ window.FM = window.FM || {};
     autograde:         ['auto grade', 'auto colour', 'auto color', 'auto levels', 'auto contrast', 'auto tone', 'auto fix', 'colour correction', 'color correction', 'colour correct', 'color correct', 'fix colour', 'fix color', 'dull', 'washed out', 'flat footage'],
     bokeh:             ['bokeh', 'bokeh lights', 'fairy lights', 'light orbs', 'orbs', 'out of focus lights', 'blurry lights', 'city lights', 'christmas lights', 'dreamy lights', 'circles of light', 'floating lights', 'glowing circles'],
     asciiart:          ['ascii', 'ascii art', 'text art', 'characters', 'letters', 'symbols', 'typed art', 'terminal', 'matrix', 'code', 'hacker', 'binary', 'zeros and ones', 'old computer', 'retro computer', 'teletext'],
+    ledscreen:         ['led', 'led wall', 'led screen', 'led panel', 'stadium screen', 'video wall', 'concert screen', 'lamps', 'light panel', 'big screen', 'pixel screen'],
+    filmburn:          ['film burn', 'burn', 'light leak', 'leak', 'film roll', 'end of the roll', 'burnt film', 'hot flash', 'orange flash', 'film transition'],
+    dustscratch:       ['dust', 'scratches', 'scratch', 'old film', 'old movie', 'projector', 'hairs', 'specks', 'dirt', 'dirty film', '8mm', '16mm', 'worn film', 'silent film', 'vintage film'],
+    letterpicture:     ['letter picture', 'letters', 'words', 'text portrait', 'typography portrait', 'made of text', 'made of words', 'picture of words', 'my words', 'type art', 'lyrics'],
+    starglint:         ['star glint', 'glint', 'stars', 'star filter', 'cross filter', 'sparkle', 'sparkles', 'twinkle', 'glitter', 'bling', 'shine', 'shiny', 'sun on water', 'headlights', 'chrome', 'jewellery', 'lens star'],
+    floormirror:       ['floor reflection', 'reflection', 'reflect', 'mirror floor', 'wet floor', 'wet ground', 'shiny floor', 'puddle', 'water reflection', 'glass floor', 'product shot'],
+    shatter:           ['shatter', 'broken glass', 'glass', 'smash', 'break', 'crack', 'cracks', 'pieces', 'explode', 'shards', 'fall apart', 'breaking glass', 'glass transition'],
+    flames:            ['flames', 'fire', 'burning', 'on fire', 'burn', 'flame', 'fire text', 'blaze', 'inferno', 'campfire', 'torch'],
+    rainglass:         ['rain on glass', 'rain', 'raindrops', 'drops', 'water drops', 'window', 'wet window', 'mist', 'fog', 'foggy glass', 'condensation', 'wet glass', 'storm', 'rainy'],
+    prism:             ['prism', 'crystal', 'glass', 'rainbow', 'ghost copies', 'lens prism', 'kaleidoscope', 'refraction', 'dreamy', 'fractal lens', 'copies'],
+    printshop:         ['screen print', 'poster print', 'poster', 'print', 'printed', 'spot colours', 'ink', 'inks', 'gig poster', 'misprint', 'paper', 'halftone', 'zine', 'three colours'],
+    waterlight:        ['water light', 'caustics', 'pool', 'pool light', 'underwater', 'under water', 'swimming pool', 'sea', 'ocean', 'ripples', 'water', 'light net'],
     thermal:           ['hot colour', 'hot color'],
     ripple:            ['circular ripple'],
     lightglow:         ['light glow'],

@@ -7497,6 +7497,232 @@ html:root[data-ui="cutline"][data-theme] #fx-browser.fxb-flt .flt-mfl2 > .flt-co
 html:root[data-ui="cutline"][data-theme] body :is(#home-screen #hm-searchbar, #inspector, #fx-browser, #afx-browser, #msx-sheet) :is(.flt-search, .afxb-csearch, .msx-find, .hm-search-wrap):focus-within,
 html:root[data-ui="cutline"][data-theme] body :is(#inspector, #fx-browser, #afx-browser, #el-browser, .sfx-card) :is(.fxb-search-input, .preset-search, .sfx-q):not(#_):focus-within { background: var(--n-s1); border-color: var(--n-accent-ink); outline: none; box-shadow: none; }
 html:root[data-ui="cutline"][data-theme] body :is(#home-screen #hm-searchbar, #inspector, #fx-browser, #afx-browser, #msx-sheet) :is(.flt-q, .afxb-csearch-input, .msx-q, #hm-search-input):focus { outline: none; box-shadow: none; }
+html:root[data-ui="cutline"][data-theme] .cam-tab.on[aria-label="Angle"] svg path { fill: currentColor !important; fill-opacity: .3 !important; }
+html:root[data-ui="cutline"][data-theme] .cam-tab.on[aria-label="Focus"] svg path { fill: currentColor !important; fill-opacity: .3 !important; }
+html:root[data-ui="cutline"][data-theme] .cam-tab.on[aria-label="Haze"] svg path { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .cam-tab.on[aria-label="Motion Blur"] svg path { stroke-width: 2.2 !important; }
+html:root[data-ui="cutline"][data-theme] .mt-mode.on { --sec-g: var(--n-t1); }
+@media (min-width: 701px) {
+  html:root[data-ui="cutline"][data-theme] .mt-mode.on { --sec-g: var(--n-s3); }
+}
+html:root[data-ui="cutline"][data-theme] .mt-mode.on[data-name="Move"] svg path { fill: currentColor !important; stroke-width: 2.5 !important; }
+html:root[data-ui="cutline"][data-theme] .mt-mode.on[data-name="Rotate"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .mt-mode.on[data-name="Scale"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .mt-mode.on[data-name="Scale"] svg path { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .mt-mode.on[data-name="Skew"] svg path { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .fill-tab:not(.on):is([title="Solid"], [title="Colour"]) svg path { fill: none; stroke: currentColor; stroke-width: 1.8; }
+html:root[data-ui="cutline"][data-theme] .fill-tab.on { --sec-g: var(--n-t1); }
+html:root[data-ui="cutline"][data-theme] .fill-tab.on[title="None"] svg circle { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .fill-tab.on[title="None"] svg path { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .fill-tab.on[title="Gradient"] svg path:last-of-type { opacity: 1 !important; clip-path: inset(0 round 3px) !important; }
+html:root[data-ui="cutline"][data-theme] .fill-tab.on[title="Media"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .fill-tab.on[title="Media"] svg path { fill: var(--sec-g) !important; stroke: none !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .grad-type.on { --sec-g: var(--n-t1); }
+html:root[data-ui="cutline"][data-theme] .grad-type.on[title="Linear"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .grad-type.on[title="Linear"] svg path { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .grad-type.on[title="Radial"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .grad-type.on[title="Radial"] svg circle { fill: var(--sec-g) !important; stroke: none !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .grad-type.on[title="Angular"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .grad-type.on[title="Angular"] svg path { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .bs-sw.cur { --sec-g: var(--n-chosen); }
+html:root[data-ui="cutline"][data-theme] .bs-sw.cur svg rect:last-of-type { fill: color-mix(in srgb, currentColor 24%, var(--sec-g)) !important; }
+html:root[data-ui="cutline"][data-theme] .bs-sw.cur svg rect:first-of-type:not(:last-of-type) { opacity: .7 !important; }
+html:root[data-ui="cutline"][data-theme] .te-tx2-seg > button.on svg path { stroke-width: 2.9 !important; }
+html:root[data-ui="cutline"][data-theme] .n-td-brush.on { --sec-g: var(--n-t1); }
+html:root[data-ui="cutline"][data-theme] .n-td-brush.on svg path:first-of-type { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .n-td-brush.on svg path:last-of-type { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .n-td-erase.on { --sec-g: var(--n-t1); }
+html:root[data-ui="cutline"][data-theme] .n-td-erase.on svg path:nth-of-type(2) { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .n-td-erase.on svg path:nth-of-type(3) { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] :is(.n-td-curve, .n-td-corner, .n-tm-smooth, .n-tm-corner, .pts-seg > .pep-btn).on svg :is(circle, rect) { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] :is(.n-td-curve, .n-td-corner, .n-tm-smooth, .n-tm-corner, .pts-seg > .pep-btn).on svg path { stroke-width: 2.5 !important; }
+html:root[data-ui="cutline"][data-theme] .n-td-mir.on svg path:not(:first-of-type) { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .n-sg.on svg :is(rect, circle, ellipse) { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .n-tc-sh > button.on { --sec-g: var(--n-t1); }
+html:root[data-ui="cutline"][data-theme] .n-tc-sh > button.on[data-s="free"] svg rect { fill: currentColor !important; fill-opacity: .3 !important; }
+html:root[data-ui="cutline"][data-theme] .n-tc-sh > button.on:not([data-s="free"]) svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .n-tc-sh > button.on:not([data-s="free"]) svg circle { fill: var(--sec-g) !important; stroke: none !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .n-tc-sh > button.on:not([data-s="free"]) svg path { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .xa-kind.on { --sec-g: var(--n-s3); }
+html:root[data-ui="cutline"][data-theme] .xa-kind.on[data-kind="video"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .xa-kind.on[data-kind="video"] svg path { fill: var(--sec-g) !important; stroke: none !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .xa-kind.on[data-kind="gif"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .xa-kind.on[data-kind="gif"] .xa-gif-word:not(.xa-gif-stroke) { fill: var(--sec-g) !important; stroke: none !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .xa-kind.on[data-kind="gif"] .xa-gif-stroke { stroke: var(--sec-g) !important; opacity: 1 !important; stroke-width: 1.6 !important; }
+html:root[data-ui="cutline"][data-theme] .xa-kind.on[data-kind="picture"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .xa-kind.on[data-kind="picture"] svg circle { fill: var(--sec-g) !important; stroke: none !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .xa-kind.on[data-kind="picture"] svg path { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .xa-kind.on[data-kind="sound"] svg path { stroke-width: 3 !important; }
+html:root[data-ui="cutline"][data-theme] .xa-kind.on[data-kind="frames"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] #vb-loop.on svg path { stroke-width: 2.1 !important; }
+html:root[data-ui="cutline"][data-theme] #vb-loop.on svg :is(path:nth-of-type(1), path:nth-of-type(3)) { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] #vb-snap.on svg path:first-of-type { stroke-width: 4.6 !important; stroke-linecap: butt !important; stroke-dasharray: 2.4 1.6 26.85 1.6 2.4 !important; }
+html:root[data-ui="cutline"][data-theme] #vb-snap.on svg path:last-of-type { stroke: none !important; }
+html:root[data-ui="cutline"][data-theme] #btn-snap.active svg path { stroke-width: 4.6 !important; stroke-linecap: butt !important; stroke-dasharray: 2.4 1.6 24.85 1.6 2.4 !important; }
+html:root[data-ui="cutline"][data-theme] #btn-snap.active svg line { stroke: none !important; }
+html:root[data-ui="cutline"][data-theme] #vb-onion.on svg path { fill: currentColor !important; fill-opacity: .3 !important; }
+html:root[data-ui="cutline"][data-theme] #vb-onion.on svg circle { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] #vb-guides.on svg rect { fill: currentColor !important; fill-opacity: .3 !important; }
+html:root[data-ui="cutline"][data-theme] #vb-guides.on svg path { opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] #vb-camera.on svg path { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] #btn-opts.active svg circle { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] :is(#btn-parent, #m-dup).active svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .cs-gear.on svg path { fill: currentColor !important; stroke-width: 1.3 !important; }
+html:root[data-ui="cutline"][data-theme] .cs-gear.on svg circle { stroke: none !important; }
+html:root[data-ui="cutline"][data-theme] .cs-gear.on svg { -webkit-mask: radial-gradient(circle closest-side, transparent 25%, #000 29%) !important; mask: radial-gradient(circle closest-side, transparent 25%, #000 29%) !important; }
+html:root[data-ui="cutline"][data-theme] .tfx-tab.all.on svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .hm-aspect.active .ac-frame:not(.ac-custom) { background: var(--n-t1) !important; }
+html:root[data-ui="cutline"][data-theme] .hm-aspect.active .ac-custom { background: color-mix(in srgb, var(--n-t1) 30%, transparent) !important; }
+html:root[data-ui="cutline"][data-theme] .aspect-chip.on .ac-frame:not(.ac-custom) { background: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .aspect-chip.on .ac-custom { background: color-mix(in srgb, currentColor 30%, transparent) !important; }
+html:root[data-ui="cutline"][data-theme] .shp-box.shp-rad.on svg path:first-of-type { stroke-width: 2.4 !important; }
+html:root[data-ui="cutline"][data-theme] .shp-box.shp-rad.on svg path:last-of-type { stroke-width: 3.2 !important; translate: -.8px -.8px !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on { --sec-g: color-mix(in srgb, var(--n-t1) 9%, var(--n-sbar)); }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="project"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="project"] svg path { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="friends"] svg :is(circle, path) { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="look"] svg path:first-of-type { fill: currentColor !important; opacity: 1 !important; stroke: none !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="recording"] svg circle:last-of-type { fill: currentColor !important; stroke: currentColor !important; stroke-width: 4.8 !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="editing"] svg path:first-of-type { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="playback"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="playback"] svg path { fill: var(--sec-g) !important; stroke: none !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="imports"] svg path { stroke-width: 2.3 !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="connect"] svg path:nth-of-type(2) { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="ai"] svg circle { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="ai"] svg path { stroke-width: 2 !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="files"] svg path:first-of-type { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="files"] svg rect { fill: currentColor !important; stroke: var(--sec-g) !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="files"] svg path:last-of-type { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="keys"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="keys"] svg path { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="reports"] svg path:first-of-type { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="reports"] svg path:not(:first-of-type) { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] .set-ixrow.on[data-ix="more"] svg circle { stroke: currentColor !important; stroke-width: 1.6 !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on { --sec-g: var(--n-s3); }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="★"] svg path { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Whooshes"] svg path { stroke-width: 2.5 !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Hits"] svg path { stroke-width: 2.6 !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Explosions"] svg path:first-of-type { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Bass"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Bass"] svg circle { fill: var(--sec-g) !important; stroke: none !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Risers"] svg path { stroke-width: 3 !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Glitch"] svg path:first-of-type { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Clicks"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Clicks"] svg circle { fill: var(--sec-g) !important; stroke: none !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Drums"] svg path { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Real life"] svg path:first-of-type { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Real life"] svg path:last-of-type { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Stings"] svg circle { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Stings"] svg path { stroke-width: 2 !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Game"] svg rect { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Game"] svg circle { fill: var(--sec-g) !important; stroke: none !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Game"] svg path { stroke: var(--sec-g) !important; opacity: 1 !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Fun"] svg circle { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] :is(.msx-rl, .msx-chip).on[data-key="Fun"] svg path { stroke-width: 2.1 !important; }
+html:root[data-ui="cutline"][data-theme] .afxb-rail-btn.on { --sec-g: color-mix(in srgb, var(--n-accent) 16%, var(--n-s1)); }
+html:root[data-ui="cutline"][data-theme] .afxb-rail-btn.on[data-cat="eq"] svg circle { fill: currentColor !important; stroke-width: 3.2 !important; }
+html:root[data-ui="cutline"][data-theme] .afxb-rail-btn.on[data-cat="eq"] svg path { stroke-width: 2.6 !important; }
+html:root[data-ui="cutline"][data-theme] .afxb-rail-btn.on[data-cat="space"] svg circle { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .afxb-rail-btn.on[data-cat="space"] svg path { stroke-width: 2.2 !important; }
+html:root[data-ui="cutline"][data-theme] .afxb-rail-btn.on[data-cat="dyn"] svg path { stroke-width: 2.4 !important; }
+html:root[data-ui="cutline"][data-theme] .afxb-rail-btn.on[data-cat="char"] svg path { stroke-width: 2.3 !important; }
+html:root[data-ui="cutline"][data-theme] .afxb-rail-btn.on[data-cat="voice"] svg path:first-of-type { fill: currentColor !important; }
+html:root[data-ui="cutline"][data-theme] .afxb-rail-btn.on[data-cat="voice"] svg path:last-of-type { stroke: var(--sec-g) !important; opacity: 1 !important; }
+@media (prefers-reduced-motion: no-preference) {
+  html:root[data-ui="cutline"][data-theme][data-sec="cam"] .cam-tab.on[aria-label="Angle"] svg path { transform-origin: 4px 12px; animation: sec-open .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="cam"] .cam-tab.on[aria-label="Focus"] svg path { transform-origin: 12px 12px; animation: sec-iris .5s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="cam"] .cam-tab.on[aria-label="Haze"] svg path { transform-origin: 12px 16px; animation: sec-rise .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="cam"] .cam-tab.on[aria-label="Motion Blur"] svg path { transform-origin: 12px 12px; animation: sec-run .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="mt"] .mt-mode.on[data-name="Move"] svg { transform-origin: 50% 50%; animation: sec-pop .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="mt"] .mt-mode.on[data-name="Rotate"] svg rect { transform-origin: 12px 12px; animation: sec-turn .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="mt"] .mt-mode.on[data-name="Scale"] svg { transform-origin: 50% 50%; animation: sec-grow .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="mt"] .mt-mode.on[data-name="Skew"] svg path { transform-origin: 12px 19px; animation: sec-lean .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="fill"] .fill-tab.on[title="None"] svg { transform-origin: 50% 50%; animation: sec-pop .35s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="fill"] .fill-tab.on:is([title="Solid"], [title="Colour"]) svg path { transform-origin: 12px 12px; animation: sec-drop .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="fill"] .fill-tab.on[title="Gradient"] svg path:last-of-type { transform-origin: 20px 20px; animation: sec-sweep .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="fill"] .fill-tab.on[title="Media"] svg path { transform-origin: 12px 12px; animation: sec-pop .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="grad"] .grad-type.on[title="Linear"] svg path { transform-origin: 12px 12px; animation: sec-run .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="grad"] .grad-type.on[title="Radial"] svg circle { transform-origin: 12px 12px; animation: sec-grow .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="grad"] .grad-type.on[title="Angular"] svg path { transform-origin: 12px 12px; animation: sec-turn .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="bs"] .bs-sw.cur svg rect:last-of-type { transform-origin: 22px 14px; animation: sec-pop .35s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="bs"] .bs-sw.cur svg rect:first-of-type:not(:last-of-type) { transform-origin: 22px 14px; animation: sec-slide .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="align"] .te-tx2-seg > button.on svg path { transform-origin: 12px 12px; animation: sec-run .35s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="pen"] .n-td-brush.on svg { transform-origin: 16.7% 83.3%; animation: sec-write .5s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="rub"] .n-td-erase.on svg path:not(:first-of-type) { transform-origin: 12px 12px; animation: sec-rub .5s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="point"] :is(.n-td-curve, .n-td-corner, .n-tm-smooth, .n-tm-corner, .pts-seg > .pep-btn).on svg { transform-origin: 50% 79.2%; animation: sec-bend .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="mirror"] .n-td-mir.on svg { transform-origin: 50% 50%; animation: sec-pop .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="touch"] .n-sg.on svg { transform-origin: 50% 50%; animation: sec-pop .35s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="crop"] .n-tc-sh > button.on[data-s="free"] svg { transform-origin: 50% 50%; animation: sec-pop .35s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="crop"] .n-tc-sh > button.on:not([data-s="free"]) svg { transform-origin: 50% 50%; animation: sec-pop .35s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="make"] .xa-kind.on[data-kind="video"] svg path { transform-origin: 12px 12px; animation: sec-pop .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="make"] .xa-kind.on[data-kind="gif"] svg { transform-origin: 50% 50%; animation: sec-pop .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="make"] .xa-kind.on[data-kind="picture"] svg circle { transform-origin: 9px 9.5px; animation: sec-rise .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="make"] .xa-kind.on[data-kind="sound"] svg path { transform-origin: 12px 12px; animation: sec-beat .5s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="make"] .xa-kind.on[data-kind="frames"] svg rect { transform-origin: 13px 13px; animation: sec-slide .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="loop"] #vb-loop.on svg { transform-origin: 50% 50%; animation: sec-round .55s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="snap"] #vb-snap.on svg { transform-origin: 50% 100%; animation: sec-snap .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="snap"] #btn-snap.active svg { transform-origin: 50% 100%; animation: sec-snap .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="onion"] #vb-onion.on svg { transform-origin: 50% 50%; animation: sec-open .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="guides"] #vb-guides.on svg path { transform-origin: 12px 12px; animation: sec-grow .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="camera"] #vb-camera.on svg { transform-origin: 50% 50%; animation: sec-pop .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="opts"] #btn-opts.active svg circle { transform-origin: 12px 12px; animation: sec-knob .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="parent"] :is(#btn-parent, #m-dup).active svg { transform-origin: 50% 50%; animation: sec-pop .35s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="gear"] .cs-gear.on svg { transform-origin: 50% 50%; animation: sec-gear .6s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="all"] .tfx-tab.all.on svg { transform-origin: 50% 50%; animation: sec-grow .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ratio"] .hm-aspect.active .ac-frame { transform-origin: 50% 50%; animation: sec-pop .35s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ratio"] .aspect-chip.on .ac-frame { transform-origin: 50% 50%; animation: sec-pop .35s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="rad"] .shp-box.shp-rad.on svg path:last-of-type { transform-origin: 5px 5px; animation: sec-pop .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="project"] svg path { transform-origin: 12px 12px; animation: sec-run .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="friends"] svg { transform-origin: 50% 50%; animation: sec-pop .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="look"] svg path:first-of-type { transform-origin: 12px 12px; animation: sec-round .55s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="recording"] svg circle:last-of-type { transform-origin: 12px 12px; animation: sec-grow .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="editing"] svg path:first-of-type { transform-origin: 12px 8px; animation: sec-drop .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="playback"] svg path { transform-origin: 12px 12px; animation: sec-pop .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="imports"] svg { transform-origin: 50% 50%; animation: sec-gear .6s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="connect"] svg { transform-origin: 50% 50%; animation: sec-rise .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="ai"] svg { transform-origin: 33.3% 65%; animation: sec-write .5s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="files"] svg rect { transform-origin: 12px 7px; animation: sec-drop .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="keys"] svg { transform-origin: 50% 100%; animation: sec-snap .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="reports"] svg { transform-origin: 50% 50%; animation: sec-pop .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="ix"] .set-ixrow.on[data-ix="more"] svg circle { transform-origin: 12px 12px; animation: sec-beat .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="★"] svg { transform-origin: 50% 50%; animation: sec-iris .5s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="Whooshes"] svg path { transform-origin: 12px 12px; animation: sec-run .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="Hits"] svg { transform-origin: 50% 50%; animation: sec-grow .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="Explosions"] svg path:first-of-type { transform-origin: 12px 19.5px; animation: sec-grow .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="Bass"] svg circle:first-of-type { transform-origin: 12px 14.2px; animation: sec-grow .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="Risers"] svg path { transform-origin: 12px 19.5px; animation: sec-bend .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="Glitch"] svg path:first-of-type { transform-origin: 12px 12px; animation: sec-run .35s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="Clicks"] svg circle { transform-origin: 12px 12px; animation: sec-knob .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="Drums"] svg { transform-origin: 50% 100%; animation: sec-snap .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="Real life"] svg { transform-origin: 20.8% 79.2%; animation: sec-grow .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="Stings"] svg { transform-origin: 50% 83.3%; animation: sec-write .5s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="Game"] svg { transform-origin: 50% 50%; animation: sec-pop .4s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="msx"] :is(.msx-rl, .msx-chip).on[data-key="Fun"] svg { transform-origin: 50% 87.5%; animation: sec-bend .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="afx"] .afxb-rail-btn.on[data-cat="eq"] svg circle { transform-origin: 12px 12px; animation: sec-rise .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="afx"] .afxb-rail-btn.on[data-cat="space"] svg path { transform-origin: 12px 12px; animation: sec-grow .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="afx"] .afxb-rail-btn.on[data-cat="dyn"] svg path:last-of-type { transform-origin: 12px 12px; animation: sec-beat .5s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="afx"] .afxb-rail-btn.on[data-cat="char"] svg path { transform-origin: 12px 12px; animation: sec-beat .45s cubic-bezier(.3, 1.55, .5, 1); }
+  html:root[data-ui="cutline"][data-theme][data-sec="afx"] .afxb-rail-btn.on[data-cat="voice"] svg path:last-of-type { transform-origin: 12px 10.5px; animation: sec-beat .45s cubic-bezier(.3, 1.55, .5, 1); }
+}
+@keyframes sec-beat { from { transform: scaleY(.35); } }
+@keyframes sec-bend { from { transform: scaleY(.3); } }
+@keyframes sec-drop { from { transform: translateY(-6px); } }
+@keyframes sec-gear { from { transform: rotate(-90deg); } }
+@keyframes sec-grow { from { transform: scale(.5); } }
+@keyframes sec-iris { from { transform: scale(.7) rotate(-60deg); } }
+@keyframes sec-knob { from { transform: translateX(-6px); } }
+@keyframes sec-lean { from { transform: skewX(17deg); } }
+@keyframes sec-open { from { transform: scaleY(.35); } }
+@keyframes sec-pop { from { transform: scale(.7); } }
+@keyframes sec-rise { from { transform: translateY(5px); } }
+@keyframes sec-round { from { transform: rotate(-180deg); } }
+@keyframes sec-rub { 25%, 75% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
+@keyframes sec-run { from { transform: translateX(-5px); } }
+@keyframes sec-slide { from { transform: translate(-5px, -4px); } }
+@keyframes sec-snap { from { transform: translateY(-4px); } 60% { transform: scaleY(.86); } }
+@keyframes sec-sweep { from { transform: scale(.1); } }
+@keyframes sec-turn { from { transform: rotate(-90deg); } }
+@keyframes sec-write { 30% { transform: translate(2px, -3px) rotate(8deg); } 65% { transform: translate(-1px, 1px) rotate(-5deg); } }
 html:root[data-ui="cutline"][data-theme] .set-panel.set-ix-on [hidden],
 html:root[data-ui="cutline"][data-theme] .set-key [hidden] { display: none !important; }
 html:root[data-ui="cutline"][data-theme] .set-panel.set-ix-on { box-sizing: border-box; background: var(--n-sbar); color: var(--n-t1); }

@@ -162,7 +162,7 @@ window.FM = window.FM || {};
     const ids = Object.keys(fontsIn || {});
     if (!ids.length || !FM.fonts || !FM.fonts.remove) return 0;
     const used = Object.create(null);
-    const see = function (ls) { (ls || []).forEach(function (l) { if (l && l.type === 'text' && typeof l.fontFamily === 'string') used[l.fontFamily] = 1; }); };
+    const see = function (ls) { (ls || []).forEach(function (l) { if (l && l.type === 'text' && typeof l.fontFamily === 'string') used[l.fontFamily] = 1; }); if (FM.fxFaces) FM.fxFaces(ls).forEach(function (f) { used[f] = 1; }); };
     try { see(FM.scene && FM.scene.layers); } catch (e) {}
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -255,6 +255,7 @@ window.FM = window.FM || {};
       if (FM.fonts && FM.fonts.list) {
         const used = Object.create(null);
         layers.forEach(function (l) { if (l && l.type === 'text' && l.fontFamily) used[l.fontFamily] = 1; });
+        if (FM.fxFaces) FM.fxFaces(layers).forEach(function (f) { used[f] = 1; });
         const list = FM.fonts.list() || [];
         for (let i = 0; i < list.length; i++) {
           const f = list[i];
@@ -450,6 +451,7 @@ window.FM = window.FM || {};
       byId[l.id] = l;
       if (l.type === 'text' && typeof l.fontFamily === 'string') usedFonts[l.fontFamily] = 1;
     });
+    if (FM.fxFaces) FM.fxFaces(layers).forEach(function (f) { usedFonts[f] = 1; });
     const fids = Object.keys(ctl.peer);
     const fresh = [];
     let want = 0;

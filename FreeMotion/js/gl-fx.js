@@ -1834,6 +1834,7 @@
     },
     twins: TWINS,
     recipes: RECIPES, needsSmooth: NEEDS_SMOOTH, _fragment: fragment,
+    gauss: gauss, half: HALVE,
     stats: function () { return Object.assign({ half: _half, two: _two, full: !!(_two && _gl && deep(_gl)), soft: _soft, textures: _pool.length, bytes: _pool.concat(_sheets).reduce((n, x) => n + x.size, 0) + Array.from(placesNow().values()).reduce((n, x) => n + x.w * x.h * 4, 0) }, _stats); },
     _asSoft: function (v) { _asSoft = v; },
     available: function () { return !FM._noGL && !!gl(); },

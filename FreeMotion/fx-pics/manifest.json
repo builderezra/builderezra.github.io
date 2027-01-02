@@ -64,7 +64,10 @@
   "tiles-c27.js",
   "tiles-c28.js",
   "tiles-c29.js",
-  "tiles-c30.js"
+  "tiles-c30.js",
+  "tiles-n1.js",
+  "tiles-n2.js",
+  "tiles-n3.js"
  ],
  "v": {
   "kit.js": "6345f27d5d",
@@ -132,6 +135,9 @@
   "tiles-c27.js": "18e0c41b66",
   "tiles-c28.js": "3a533e19e4",
   "tiles-c29.js": "ef6e221f0f",
-  "tiles-c30.js": "36276d503d"
+  "tiles-c30.js": "36276d503d",
+  "tiles-n1.js": "dc36b75551",
+  "tiles-n2.js": "03ce97cc94",
+  "tiles-n3.js": "046fde6968"
  }
 }

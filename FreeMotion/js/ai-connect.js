@@ -238,6 +238,7 @@ window.FM = window.FM || {};
       if (v === null) continue;
       out[k] = part(k, () => r.type === 'segment' ? (r.options.some(x => x[0] === v) ? v : wrong('one of ' + r.options.map(x => JSON.stringify(x[0]) + ' (' + x[1] + ')').join(', ')))
         : r.type === 'color' ? colour.read(v) : r.type === 'toggle' ? (v === true || v === 1 ? 1 : v === false || v === 0 ? 0 : wrong('true or false'))
+        : r.type === 'words' ? (r.faces ? font : words(240)).read(v)
         : r.type === 'layer' ? (v === '' || (layerRef.read(v, all) && all.get(v) !== l) ? v : wrong('another layer')) : num(r.min, r.max).read(v));
     }
     return out;
@@ -522,7 +523,7 @@ window.FM = window.FM || {};
   }
   function rowsOf(type) {
     const o = {};
-    FM.fxRegistry.paramsOf(type).filter(r => !r.retired).forEach(r => { o[r.key] = r.type === 'range' ? { is: tidy(r.label, 60), from: r.min, to: r.max, starts: round(r.default) } : r.type === 'segment' ? { is: tidy(r.label, 60), one: r.options.map(x => [x[0], x[1]]), starts: r.default } : { is: tidy(r.label, 60) + (r.type === 'layer' ? ', a layer' : r.type === 'color' ? ', a colour' : ', true or false'), starts: r.type === 'toggle' ? !!r.default : r.default }; });
+    FM.fxRegistry.paramsOf(type).filter(r => !r.retired).forEach(r => { o[r.key] = r.type === 'range' ? { is: tidy(r.label, 60), from: r.min, to: r.max, starts: round(r.default) } : r.type === 'segment' ? { is: tidy(r.label, 60), one: r.options.map(x => [x[0], x[1]]), starts: r.default } : { is: tidy(r.label, 60) + (r.type === 'words' ? r.faces ? ', a font by its name' : ', text' : r.type === 'layer' ? ', a layer' : r.type === 'color' ? ', a colour' : ', true or false'), starts: r.type === 'toggle' ? !!r.default : r.default }; });
     return o;
   }
   const FINDS = {

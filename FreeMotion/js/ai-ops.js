@@ -87,6 +87,8 @@ window.FM = window.FM || {};
         params[p.key] = hex(inp[p.key], p.default);
       } else if (p.type === 'toggle') {
         params[p.key] = (inp[p.key] === true || num(inp[p.key], p.default) === 1) ? 1 : 0;
+      } else if (p.type === 'words') {
+        params[p.key] = str(inp[p.key], 240) || p.default;
       } else if (p.type === 'layer') {
         params[p.key] = (byLink && refMap && refMap[inp[p.key]]) || str(inp[p.key], 64) || p.default;
       } else {

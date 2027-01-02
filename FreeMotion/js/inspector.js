@@ -2569,6 +2569,17 @@ window.FM = window.FM || {};
           markOverridden(crow, fx, p, reg);
           body.appendChild(crow);
         }
+        else if (p.type === 'words') {
+          const wr = el('div', 'prop-row'); wr.appendChild(el('label', null, p.label));
+          const inp = document.createElement(p.faces ? 'select' : 'input'); inp.setAttribute('aria-label', p.label);
+          const now = () => typeof fx.params[p.key] === 'string' ? fx.params[p.key] : p.default;
+          if (p.faces) {
+            const all = FONTS.map(css => [css, css.split(',')[0]]).concat(FM.fonts && FM.fonts.list ? FM.fonts.list().filter(f => f && f.css).map(f => [f.css, f.name]) : []); if (!all.some(f => f[0] === now())) all.push([now(), now().split(',')[0]]);
+            all.forEach(f => { const op = document.createElement('option'); op.value = f[0]; op.textContent = f[1]; op.style.fontFamily = f[0]; inp.appendChild(op); });
+          } else { inp.type = 'text'; inp.className = 'fx-line'; inp.maxLength = 240; inp.placeholder = p.default; inp.autocomplete = 'off'; inp.addEventListener('input', () => { fx.params[p.key] = inp.value; FM.requestRender(); }); }
+          inp.value = now(); inp.addEventListener('change', () => { fx.params[p.key] = inp.value; FM.requestRender(); if (FM.history) FM.history.commit(); });
+          wr.appendChild(inp); body.appendChild(wr);
+        }
         else if (p.type === 'layer') {
           const cr = el('div', 'prop-row'); cr.appendChild(el('label', null, p.label || 'Source'));
           const sel = document.createElement('select');

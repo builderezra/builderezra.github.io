@@ -133,6 +133,7 @@ window.FM = window.FM || {};
     for (const key of Object.keys(kinds)) {
       if (!Object.prototype.hasOwnProperty.call(rp, key)) continue;
       const v = rp[key];
+      if (kinds[key] === 'words') { if (typeof v === 'string' && v.length <= 240) params[key] = v; continue; }
       if (typeof v === 'number' && Number.isFinite(v)) params[key] = v;
       else if (typeof v === 'string' && v.length <= 32) params[key] = v;
       else if (v && typeof v === 'object' && Array.isArray(v.kf)) {

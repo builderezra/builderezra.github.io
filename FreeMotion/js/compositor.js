@@ -3160,7 +3160,14 @@ window.FM = window.FM || {};
   FM._inkText = inkText;
   let _inkHow = null;
   FM._letterKit = { text: inkText, fill: fillTextA, how(fn) { if (arguments.length) _inkHow = fn; return _inkHow; }, lit(c) { if (arguments.length) _litInk = c; return _litInk; }, round: () => _inkRound, run: (v, t, tl) => wClipIntegral(v, t, tl),
-    px: fontPx, coded: s => CODED.test(s), own: s => { const e = s && lookCoded(s[0]); return (e && e.look && e.look.color) || null; } , spacing: spacingOn, places: unitPlaces, rtl: s => rtl(s), bidi: bidiUnitXs };
+    px: fontPx, coded: s => CODED.test(s), own: s => { const e = s && lookCoded(s[0]); return (e && e.look && e.look.color) || null; } , spacing: spacingOn, places: unitPlaces, rtl: s => rtl(s), bidi: bidiUnitXs, faded: inkFaded, letters: graphemes };
+  function inkFaded(ctx, k, paint) {
+    if (k >= 0.999) { paint(ctx); return; }
+    const at = inkPlates(ctx, [-1e7, 1e7], [-1e7, 1e7]); if (at && !at.plate) return;
+    ctx.save();
+    if (at) { const P = at.plate(5); paint(P); ctx.globalAlpha *= k; at.lay(P); } else { ctx.globalAlpha *= k; paint(ctx); }
+    ctx.restore();
+  }
   let _inkRound = 0;
   function inkWhole(ctx, letters) {
     const at = inkPlates(ctx, [-1e7, 1e7], [-1e7, 1e7]);
@@ -3740,7 +3747,7 @@ window.FM = window.FM || {};
     const plainInk = ctx.fillStyle, giveRows = typeof box === 'function' ? box : (rows, arc) => paintTextBox(ctx, layer, t, rows, arc);
     const actsOf = (us, al, sp) => FM.letters.plan(touch, us.map(u => Object.assign(u, { ink: FM._letterKit.own(u.s) || (grad ? null : plainInk) })), { ctx: ctx, fs: fs, al: al, sp: sp, since: ck => (tracked ? t - ck.t0 : FM.fxLocalTime(layer, t)), edge: drawStroke ? scol : null });
     const restOf = ck => (durOut > 0 ? Object.assign({}, WAY_REST, { outA: Math.min(1, Math.max(0, (ck.t1 - t) / durOut)) }) : WAY_REST);
-    const inkPiece = (B, s, x, lit) => { if (!B) { inkText(ctx, s, x, 0, fillA, drawStroke, sbw, spos, scol); return; } FM.letters.paper(ctx, B, s, fs); FM.letters.ink(ctx, B, s, x, fillA, drawStroke, sbw, spos, scol, lit); };
+    const inkPiece = (B, s, x, lit) => { if (!B) { inkText(ctx, s, x, 0, fillA, drawStroke, sbw, spos, scol); return; } ctx.save(); FM.letters.paper(ctx, B, s, fs); FM.letters.ink(ctx, B, s, x, fillA, drawStroke, sbw, spos, scol, lit); ctx.restore(); };
     if (curveDeg != null && Math.abs(curveDeg) > 0.5) {
       const line = lines.join(' ');
       const prevBase = ctx.textBaseline;
@@ -5791,6 +5798,7 @@ window.FM = window.FM || {};
   const DRAFT_LATE = _names({ halftone: 1, halftonelines: 1, blockdissolve: 1, dissolve: 1, grid: 1, stripes: 1, checker: 1, dots: 1, mosaic: 1, hextiles: 1,
     hexarray: 1, asciiart: 1, pixelsort: 1, contourlines: 1, fractalridges: 1, grunge: 1, sketch: 1, edge: 1, emboss: 1, sharpen: 1, electricedges: 1,
     iridescence: 1, voronoi: 1, glitch: 1, noise: 1, scanlines: 1, compresscrunch: 1, vhstape: 1, ownriso: 1, ownthermal: 1, ownchrome: 1, ownlines: 1, ownbricks: 1 });
+  ['ledscreen', 'letterpicture', 'printshop'].forEach(k => { DRAFT_LATE[k] = 1; });
   const DRAFT_NEVER = _names({ temporaldenoise: 1, timewarp: 1, framestutter: 1, moshbloom: 1, deflicker: 1, autograde: 1 });
   const draftHeavy = (list, ms) => {
     let h = DRAFT_HEAVY;
@@ -14608,8 +14616,9 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
       if (l.type === 'text' || l.type === 'shape') all(w * (k > 0 ? k : 1));
       else if (l.type === 'group' && w > 0) all(cropMarginFor('stroke', { width: w }, t, 1));
     }
-    if (l.type === 'text' && FM.textTouched(l)) {
-      const src = (l.captions && l.captions.length) ? (FM.activeCaption(l, t) || '') : (l.text || ''), te = FM.applyTextEffects(l, src, l.letterSpacing || 0, t, FM.scene), r = FM.letters.reach(te, l, Math.max(1, Math.round(FM.layerSize(l).h / ((l.fontSize || 96) * (te.lineHeight || 1.15)))));
+    const list = l._cueFx ? (l.effects || []) : effectiveFx(l, t), lx = list === l.effects ? l : Object.assign({}, l, { effects: list });
+    if (l.type === 'text' && FM.textTouched(lx)) {
+      const src = (l.captions && l.captions.length) ? (FM.activeCaption(l, t) || '') : (l.text || ''), te = FM.applyTextEffects(lx, src, l.letterSpacing || 0, t, FM.scene), r = FM.letters.reach(te, l, Math.max(String(te.text || '').split('\n').length, Math.round(FM.layerSize(l).h / ((l.fontSize || 96) * (te.lineHeight || 1.15)))));
       if (r) { const q = k > 0 ? k : 1; pl += r.x * q; pr += r.x * q; pt += r.y * q; pb += r.y * q; }
     }
     const one = (e, inner) => {
@@ -14633,7 +14642,6 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         e.effects.forEach(c => one(c, true));
       }
     };
-    const list = l._cueFx ? (l.effects || []) : effectiveFx(l, t);
     for (let i = 0; i < list.length; i++) one(list[i], false);
     return (pl + pt + pr + pb > 0) ? { l: pl, t: pt, r: pr, b: pb } : null;
   }
@@ -19639,12 +19647,13 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     if (!layer || (layer.type !== 'text' && layer.type !== 'shape') || layer._olUnit) return false;
     const stk = layer.stroke;
     const outline = !!(stk && stk.enabled) && (layer.type === 'shape' || (FM.evalProp(stk.width, t) || 0) > 0);
-    const pill = layer.type === 'text' && !!layer.captionBg;
-    if (!outline && !pill) return false;
+    const pill = layer.type === 'text' && !!layer.captionBg, dressed = layer.type === 'text' && FM.textTouched(layer);
+    if (!outline && !pill && !dressed) return false;
     const shadowOn = !!(layer.shadow && layer.shadow.enabled);
     const blended = (BLEND[layer.blendMode] || 'source-over') !== 'source-over';
-    return opacity < 1 || blended || (shadowOn && !pill);
+    return opacity < 1 || blended || (shadowOn && !shadowsWithin(layer, t));
   }
+  function shadowsWithin(layer, t) { const s = layer.stroke; return layer.type === 'text' && (!!layer.captionBg || (!(s && s.enabled && (FM.evalProp(s.width, t) || 0) > 0) && FM.textTouched(layer))); }
   function unitPlate(ctx, d) {
     const cw = ctx.canvas.width, ch = ctx.canvas.height;
     if (!_olPool[d]) _olPool[d] = document.createElement('canvas');
@@ -19676,7 +19685,7 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
     } finally { _olDepth--; }
   }
   function drawOutlinedUnit(ctx, layer, t, scene, opacity) {
-    const pill = layer.type === 'text' && !!layer.captionBg;
+    const pill = shadowsWithin(layer, t);
     const d = _olDepth++;
     try {
       const pc = unitPlate(ctx, d);
@@ -19877,13 +19886,14 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         });
       } };
       const st = layer.stroke, pieces = lines.length > 1 || _alive || Math.abs(curve) > 0.5 || _odo || _plan;
+      try {
       _under = underFor(layer, !(_alive || Math.abs(curve) > 0.5 || _hlLit || _odo || _plan));
       if (_hlLit && layer.looks && (_hl.H.style === 0 || _hl.H.style === 3)) { const c0 = ctx.fillStyle; ctx.fillStyle = _hl.H.color; _litInk = ctx.fillStyle; ctx.fillStyle = c0; }
       const _papers = !!_tEff.touch && _tEff.touch.some(f => f.is === 'papers'), _edged = !!(st && st.enabled && st.position !== 'inside' && !_hlLit && !_papers && (FM.evalProp(st.width, t) || 0) > 0);
       const words = ctx => { if (_edged && seeThrough(layer, t) && (pieces || !(textFillAlpha(layer) < 1)) && inkWhole(ctx, letters)) return; if (_edged && _tEff.touch) inkTwice(ctx, letters); else letters(ctx); };
       if (_LT && (_tEff.stack || _tEff.marks)) {
         const high = (Math.abs(curve) > 0.5 && layer.curveLines !== true ? 1 : lines.length) * lh, S = _tEff.stack, capt = !!(layer.captions && layer.captions.length);
-        const env = { fs: layer.fontSize || 96, since: ck => (capt && ck ? t - ck.t0 : FM.fxLocalTime(layer, t)) };
+        const env = { fs: layer.fontSize || 96, since: ck => (capt && ck ? t - ck.t0 : FM.fxLocalTime(layer, t)) }, tall = !S || _alive || _hlLit || layer.looks || (layer.shadow && layer.shadow.enabled) || Math.abs(curve) > 0.5 ? null : _LT.tall(ctx, layer, lines, lh, total, t);
         let at = null, lit = null;
         const take = (rows, arc) => { at = [rows, arc]; }, marks = (over, again) => { if (at) (_tEff.marks || []).forEach(f => { if (again || !!f.over === over) _LT.mark(ctx, f, at[0], at[1], env, again, lit); }); };
         if (_tEff.marks && _ways) drawAnimatedText(ctx, layer, t, lines, lh, total, curve, ghost, null, _plan, _cUp, take, _tEff);
@@ -19891,11 +19901,11 @@ var eeAdd=eeMag*eeAmt*eeFlick*3.6; if(eeAdd<=0)continue; if(eeAdd>1)eeAdd=1; var
         if (_hlLit && (_hl.H.style === 0 || _hl.H.style === 3)) { const c0 = ctx.fillStyle; ctx.fillStyle = _hl.H.color; lit = ctx.fillStyle; ctx.fillStyle = c0; }
         if (S) _LT.copies(ctx, letters, S, high);
         marks(false);
-        if (S) _LT.middle(ctx, words, S, high); else words(ctx);
+        if (S) _LT.middle(ctx, words, S, high, tall); else words(ctx);
+        if (!_papers) marks(false, c => { if (S) _LT.middle(c, letters, S, high, tall); else letters(c); });
         marks(true);
-        if (!_papers) marks(false, c => { if (S) _LT.middle(c, letters, S, high); else letters(c); });
       } else words(ctx);
-      _under = _litInk = null;
+      } finally { _under = _litInk = null; }
     } else if (layer.type === 'shape') {
       const sw = layer.shapeW || 400, sh = layer.shapeH || 300;
       const ox = -sw * anchorX(tr), oy = -sh * anchorY(tr);

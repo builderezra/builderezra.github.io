@@ -22,6 +22,7 @@ window.FM = window.FM || {};
           if (pp.toggle) return pp.key + '(0|1, def ' + pp.def + ')';
           if (pp.options) return pp.key + '(modes: ' + pp.options.map(function (o) { return (Array.isArray(o) ? o[0] + '=' + o[1] : o); }).join(', ') + ', def ' + pp.def + ')';
           if (pp.swatch) return pp.key + '(colour hex, def ' + pp.def + ')';
+          if (pp.words) return pp.key + '(text, def ' + JSON.stringify(pp.def) + ')';
           if (pp.layerPick) return pp.key + '(layer id)';
           return pp.key + '(' + pp.min + '..' + pp.max + ', def ' + pp.def + ')';
         }).join(', ');

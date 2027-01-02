@@ -19,13 +19,18 @@
     const l = Math.pow(q[0] + 0.3963377774 * q[1] + 0.2158037573 * q[2], 3), m = Math.pow(q[0] - 0.1055613458 * q[1] - 0.0638541728 * q[2], 3), s = Math.pow(q[0] - 0.0894841775 * q[1] - 1.291485548 * q[2], 3);
     return '#' + out(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s) + out(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s) + out(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
   };
+  const there = c => {
+    let m = /^#(?:[0-9a-f]{3}([0-9a-f])|[0-9a-f]{6}([0-9a-f]{2}))$/i.exec(c); if (m) return parseInt(m[1] ? m[1] + m[1] : m[2], 16) / 255;
+    m = /^(?:rgb|hsl)a?\((.*)\)$/i.exec(c); m = m && m[1].match(/[\d.]+%?/g);
+    return m && m.length > 3 ? cl(parseFloat(m[3]) / (/%$/.test(m[3]) ? 100 : 1), 0, 1) : 1;
+  };
   const _between = new Map();
   function between(a, b, k) {
     k = Math.round(cl(k, 0, 1) * 64) / 64;
     if (k <= 0 || a === b) return a;
     if (k >= 1) return b;
     const key = a + '|' + b + '|' + k; let v = _between.get(key);
-    if (!v) { const p = lab(a), q = lab(b); v = unlab(p.map((x, i) => mix(x, q[i], k))); if (_between.size > 4000) _between.clear(); _between.set(key, v); }
+    if (!v) { const p = lab(a), q = lab(b); const o = mix(there(a), there(b), k); v = unlab(p.map((x, i) => mix(x, q[i], k))) + (o < 0.998 ? Math.round(255 * o).toString(16).padStart(2, '0') : ''); if (_between.size > 4000) _between.clear(); _between.set(key, v); }
     return v;
   }
 
@@ -49,9 +54,11 @@
     add(st, 'touch', { is: 'flip', by: BY[pick(p, 'by', 0, t, 1)], over: pick(p, 'axis', 0, t, 1) === 1, secs: num(p, 'secs', 0.7, t, 0.05, 60), gap: num(p, 'delay', 0.07, t, 0, 10), rest: num(p, 'rest', 1, t, 0, 120), place: at,
       back: pick(p, 'back', 1, t, 1) === 1 ? tint(p, 'color', '#ff4b54', t) : null, shade: num(p, 'shade', 0.4, t, 0, 1) });
   };
+  const turns = (v, t, tl) => { const n = v == null ? 0 : FM.isAnimated(v) ? FM.integrateProp(v, t - (isFinite(tl) ? tl : t), t, u => Math.max(0, +FM.evalProp(v, u) || 0)) : K.run(v, t, tl); return n > 0 && isFinite(n) ? n + 1e-9 : 0; };
   TX.textransom = function (st, p, t, info) {
+    if (st.touch) st.touch = st.touch.filter(f => f.is !== 'papers');
     add(st, 'touch', { is: 'papers', by: 'char', set: pick(p, 'papers', 0, t, 2), a: tint(p, 'paper', '#f4efe2', t), b: tint(p, 'ink', '#17150f', t), twist: num(p, 'twist', 7, t, 0, 90) * Math.PI / 180, size: num(p, 'size', 0.3, t, 0, 1), room: num(p, 'space', 0.04, t, -0.3, 3),
-      torn: pick(p, 'edge', 0, t, 1) === 1, faces: pick(p, 'faces', 0, t, 1) === 0, cases: pick(p, 'cases', 0, t, 1) === 0, turn: K.run(p.rate == null ? 0 : p.rate, t, info.localT), seed: num(p, 'seed', 8, t, 0, 9999) | 0 });
+      torn: pick(p, 'edge', 0, t, 1) === 1, faces: pick(p, 'faces', 0, t, 1) === 0, cases: pick(p, 'cases', 0, t, 1) === 0, turn: turns(p.rate, t, info.localT), seed: num(p, 'seed', 8, t, 0, 9999) | 0 });
   };
   function plan(touch, units, env) {
     const acts = units.map(u => (INK.test(u.s) ? { sc: 1, scx: 1, scy: 1, dx: 0, dy: 0, rot: 0, along: 0, alpha: 1, ink: null, line: null, over: null, paper: null } : null));
@@ -116,10 +123,10 @@
       each.forEach((idx, k) => {
         const u = cl((s - k * f.gap) / f.secs, 0, 1), a = Math.PI * (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(2 - 2 * u, 3) / 2), c = Math.cos(a) * (r % 2 ? -1 : 1), z = Math.max(0.012, Math.abs(c));
         if (z > 0.99999 && c > 0) return;
-        const mid = idx.length > 1 ? (Math.min.apply(null, idx.map(i => units[i].m - units[i].w / 2)) + Math.max.apply(null, idx.map(i => units[i].m + units[i].w / 2))) / 2 : units[idx[0]].m;
+        const on = i => units[i].m + acts[i].along, mid = idx.length > 1 ? (Math.min.apply(null, idx.map(i => on(i) - units[i].w / 2)) + Math.max.apply(null, idx.map(i => on(i) + units[i].w / 2))) / 2 : on(idx[0]);
         idx.forEach(i => {
           const A = acts[i];
-          if (f.over) A.scy *= z; else { A.scx *= z; A.along += (units[i].m - mid) * (z - 1); }
+          if (f.over) A.scy *= z; else { A.scx *= z; A.along += (on(i) - mid) * (z - 1); }
           if (c < 0 && f.back) inked(A, units[i], f.back, 1);
           if (f.shade > 0 && z < 0.999) inked(A, units[i], '#000000', f.shade * Math.sqrt(1 - z * z));
         });
@@ -208,7 +215,7 @@
     if (f.place !== 0 && f.solid > 0) add(st, 'marks', f);
   };
   TX.textpen = function (st, p, t, info) {
-    const f = Object.assign(when(p, t, info), { is: 'pen', kind: pick(p, 'style', 4, t, 6), col: tint(p, 'color', '#ff4b54', t), thick: num(p, 'thick', 0.08, t, 0.004, 1), gap: num(p, 'gap', 0.08, t, -3, 3), rough: num(p, 'rough', 0.4, t, 0, 1), turn: K.run(p.boil == null ? 0 : p.boil, t, info.localT) });
+    const f = Object.assign(when(p, t, info), { is: 'pen', kind: pick(p, 'style', 4, t, 6), col: tint(p, 'color', '#ff4b54', t), thick: num(p, 'thick', 0.08, t, 0.004, 1), gap: num(p, 'gap', 0.08, t, -3, 3), rough: num(p, 'rough', 0.4, t, 0, 1), turn: turns(p.boil, t, info.localT) });
     if (f.place !== 0) { f.over = f.kind > 4; add(st, 'marks', f); }
   };
   function stands(f, s) {
@@ -299,7 +306,7 @@
     });
   }
   function follow(ctx, r) {
-    ctx.translate(r.dx || 0, r.dy || 0); let a = r.alpha * (r.fade == null ? 1 : r.fade);
+    const a = r.alpha * (r.fade == null ? 1 : r.fade);
     r.ways.forEach(w => { const A = w.A; ctx.translate(w.x, w.y); if (w.a) ctx.rotate(w.a); ctx.translate(A.dx, A.dy); if (A.rot) ctx.rotate(A.rot); if (A.sc !== 1 || A.scx !== 1 || A.scy !== 1) ctx.scale(A.sc * A.scx, A.sc * A.scy); if (w.a) ctx.rotate(-w.a); ctx.translate(-w.x, -w.y); });
     return a;
   }
@@ -314,7 +321,12 @@
       ctx.clip();
       ctx.filter = 'none'; ctx.shadowColor = 'transparent';
       const l0 = K.lit(); if (lit && !apart(lit, f.col)) lit = null;
-      K.how((c, s, x, y, fa) => { if (!lit || c.fillStyle !== lit) { c.fillStyle = f.ink; K.lit(c.fillStyle); } K.fill(c, s, x, y, fa); });
+      const how = (c, s, x, y, fa, on, w, pos, col) => {
+        const a = c.globalAlpha; if (!lit || c.fillStyle !== lit) { c.fillStyle = f.ink; K.lit(c.fillStyle); }
+        c.globalAlpha = a * f.solid; K.how(null);
+        try { K.text(c, s, x, y, fa, on && pos === 'inside', w, pos, col); } finally { K.how(how); c.globalAlpha = a; }
+      };
+      K.how(how);
       try { words(ctx); } finally { K.how(null); K.lit(l0); }
       ctx.restore();
       return;
@@ -331,9 +343,10 @@
   }
   TX.textstack = function (st, p, t, info) {
     const n = Math.round(num(p, 'copies', 2, t, 0, 12)), run = K.run(p.scroll == null ? 0 : p.scroll, t, info.localT) + num(p, 'phase', 0, t, -1e5, 1e5);
-    if (n > 0) st.stack = { n: n, side: pick(p, 'sides', 0, t, 2), gap: num(p, 'gap', 95, t, 10, 600) / 100, w: num(p, 'line', 2, t, 0.1, 60), fade: num(p, 'fade', 0.55, t, 0, 1), dx: num(p, 'shift', 0, t, -4000, 4000), at: run - Math.floor(run), moves: !!run || FM.isAnimated(p.scroll) || (p.scroll != null && +FM.evalProp(p.scroll, t) !== 0), col: pick(p, 'tint', 2, t, 2) ? tint(p, 'color', '#ff4b54', t) : null, runs: pick(p, 'tint', 2, t, 2) === 2 };
+    if (n > 0) st.stack = { more: st.stack || null, n: n, side: pick(p, 'sides', 0, t, 2), gap: num(p, 'gap', 95, t, 10, 600) / 100, w: num(p, 'line', 2, t, 0.1, 60), fade: num(p, 'fade', 0.55, t, 0, 1), dx: num(p, 'shift', 0, t, -4000, 4000), at: run - Math.floor(run), moves: !!run || FM.isAnimated(p.scroll) || (p.scroll != null && +FM.evalProp(p.scroll, t) !== 0), col: pick(p, 'tint', 2, t, 2) ? tint(p, 'color', '#ff4b54', t) : null, runs: pick(p, 'tint', 2, t, 2) === 2 };
   };
   function copies(ctx, letters, S, high) {
+    if (S.more) copies(ctx, letters, S.more, high);
     const a = ctx.globalAlpha, step = high * S.gap, lo = S.side === 1 ? 0 : -S.n, hi = S.side === 0 || S.side === 1 ? S.n : 0;
     let share = 1;
     K.how((c, s, x, y) => {
@@ -346,32 +359,43 @@
       for (let j = lo; j <= hi + (S.moves ? 1 : 0); j++) {
         const at = j - S.at, far = Math.abs(at);
         if (!S.moves && !j) continue;
-        const edge = S.moves ? cl(at < 0 ? at - lo + 1 : hi + 1 - at, 0, 1) : 1, k = (1 - S.fade * Math.max(0, far - (S.moves ? 0 : 1)) / Math.max(1, S.n)) * edge * (S.moves ? 1 : 1 - S.fade * 0.35);
+        const edge = !S.moves ? 1 : cl(at < 0 ? (lo ? at - lo + 1 : 1 + 2 * at) : hi ? hi + 1 - at : 1 - 2 * at, 0, 1) * soft(4 * far), k = (1 - S.fade * Math.max(0, far - 1) / Math.max(1, S.n)) * (1 - S.fade * 0.35) * edge;
         if (!(k > 0.004)) continue;
         share = S.runs ? cl(far / Math.max(1, S.n), 0, 1) : 1;
         ctx.save(); ctx.globalAlpha = a * cl(k, 0, 1); ctx.translate(S.dx * at, step * at); letters(ctx, true); ctx.restore();
       }
     } finally { K.how(null); }
   }
-  function middle(ctx, paint, S, high) {
-    if (!S.moves) { paint(ctx); return; }
-    const step = high * S.gap;
+  function middle(ctx, paint, S, high, tall) {
+    while (S && !S.moves) S = S.more;
+    if (!S) { paint(ctx); return; }
+    const step = high * S.gap, window = tall && tall[1] - tall[0] <= step, c = S.side === 1 ? 0.5 : S.side === 2 ? 1.5 : 1, y0 = !window ? 0 : c < 1 ? tall[0] : c > 1 ? tall[1] - step : (tall[0] + tall[1] - step) / 2;
     for (let j = 0; j < 2; j++) {
-      const at = j - S.at;
-      if (Math.abs(at) >= 1) continue;
-      ctx.save(); ctx.beginPath(); ctx.rect(-1e5, -step / 2, 2e5, step); ctx.clip(); ctx.translate(S.dx * at, step * at); paint(ctx); ctx.restore();
+      const at = j - S.at, k = window ? 1 : soft(j ? 2 * S.at - c + 0.5 : c + 0.5 - 2 * S.at);
+      if (Math.abs(at) >= 1 || !(k > 0)) continue;
+      ctx.save();
+      if (window) { ctx.beginPath(); ctx.rect(-1e5, y0, 2e5, step); ctx.clip(); }
+      ctx.translate(S.dx * at, step * at); K.faded(ctx, k, paint); ctx.restore();
     }
+  }
+  function tall(ctx, layer, lines, lh, total, t) {
+    const fs = layer.fontSize || 96, s = layer.stroke, rim = s && s.enabled && s.position !== 'inside' ? Math.max(0, FM.evalProp(s.width, t) || 0) / (s.position === 'center' ? 2 : 1) : 0, or = v => (isFinite(v) ? v : fs / 2);
+    return lines.reduce((r, l, i) => {
+      if (!INK.test(l)) return r;
+      const m = ctx.measureText(l), y = i * lh - total / 2;
+      return [Math.min(r[0], y - or(m.actualBoundingBoxAscent) - rim), Math.max(r[1], y + Math.max(or(m.actualBoundingBoxDescent), layer.underline ? fs * 0.465 : 0) + rim)];
+    }, [0, 0]);
   }
   function reach(te, layer, lines) {
     let x = 0, y = 0; const fs = layer.fontSize || 96, on = v => { x = Math.max(x, v[0]); y = Math.max(y, v[1]); };
     (te.touch || []).forEach(f => on(f.is === 'swell' ? [Math.max(0, f.a) * Math.max(1, f.wide) * 0.4, Math.max(0, f.a) + Math.abs(f.lift)] : f.is === 'papers' ? [0.25 + Math.max(0, f.room), 0.45] : [0, 0]));
     (te.marks || []).forEach(f => on(f.is === 'marker' ? [0.3, Math.max(0, f.tall / 2 - 0.5) + Math.abs(f.at) + 1.2 * Math.abs(Math.sin(f.lean * Math.PI / 180))] : [0.5 + Math.max(0, f.gap), 0.35 + Math.max(0, f.gap) + f.thick * 3]));
-    if (te.stack) { const h = lines * (te.lineHeight || 1.15) * te.stack.gap * (te.stack.n + 1); on([Math.abs(te.stack.dx) * (te.stack.n + 1) / fs, h]); }
+    for (let S = te.stack; S; S = S.more) on([Math.abs(S.dx) * (S.n + 1) / fs, lines * (te.lineHeight || 1.15) * S.gap * (S.n + 1)]);
     return x || y ? { x: x * fs, y: y * fs } : null;
   }
-  const wider = (te, line, fs) => (te.touch || []).reduce((n, f) => (f.is !== 'papers' ? n : n + fs * (OVER + Array.from(line).filter(c => INK.test(c)).length * Math.max(0, f.room - ROOM))), 0);
+  const wider = (te, line, fs) => (te.touch || []).reduce((n, f) => (f.is !== 'papers' ? n : n + fs * (OVER + K.letters(line).filter(c => INK.test(c)).length * Math.max(0, f.room - ROOM))), 0);
 
-  FM.letters = { types: { textcolors: 1, textswell: 1, textflip: 1, textransom: 1, textmarker: 1, textpen: 1, textstack: 1 }, moves: { textswell: 1, textflip: 1, textransom: 1 } , unit: touch => touch.reduce((u, f) => (FINER[f.by] > FINER[u] ? f.by : u), 'line'), plan: plan, laid: laid, ink: ink, paper: paper, mark: mark, copies: copies, middle: middle, reach: reach, wider: wider,
+  FM.letters = { types: { textcolors: 1, textswell: 1, textflip: 1, textransom: 1, textmarker: 1, textpen: 1, textstack: 1 }, moves: { textswell: 1, textflip: 1, textransom: 1 } , unit: touch => touch.reduce((u, f) => (FINER[f.by] > FINER[u] ? f.by : u), 'line'), plan: plan, laid: laid, ink: ink, paper: paper, mark: mark, copies: copies, middle: middle, tall: tall, reach: reach, wider: wider,
     _parts: { hash: hash, between: between, stands: stands, stretches: stretches, FACES: FACES, PAPERS: PAPERS } };
   Object.setPrototypeOf(FM.letters.types, null); Object.setPrototypeOf(FM.letters.moves, null);
   const past = (key, label, def, min, max) => ({ key: key, label: label, min: min, max: max, step: 1, def: def, unit: '%' });
